@@ -525,6 +525,10 @@ void ADroneModelSwitcher::ApplyAppearanceFromBlueprint(AFlyingPawn* Pawn, UClass
             {
                 LiveRoot->SetStaticMesh(SourceRoot->GetStaticMesh());
             }
+            // 同步材质覆盖：蓝图里在组件 Elements 槽位指定的配色必须一并复制，
+            // 否则 Pawn 上残留的旧材质会盖住新网格自带的配色
+            LiveRoot->OverrideMaterials = SourceRoot->OverrideMaterials;
+            LiveRoot->MarkRenderStateDirty();
         }
     }
 
@@ -563,13 +567,16 @@ void ADroneModelSwitcher::ApplyAppearanceFromBlueprint(AFlyingPawn* Pawn, UClass
                 break;
             }
         }
-        const UStaticMeshComponent* SourceBlade = SourceRot ? Cast<UStaticMeshComponent>(SourceRot->UpdatedComponent) : nullptr;
+        UStaticMeshComponent* SourceBlade = SourceRot ? Cast<UStaticMeshComponent>(SourceRot->UpdatedComponent) : nullptr;
 
         if (SourceBlade && SourceBlade->GetStaticMesh())
         {
             LiveBlade->SetStaticMesh(SourceBlade->GetStaticMesh());
             LiveBlade->SetRelativeTransform(SourceBlade->GetRelativeTransform());
             LiveBlade->SetVisibility(SourceBlade->IsVisible(), true);
+            // 同步桨叶的材质覆盖，避免沿用 AirSim 原配色
+            LiveBlade->OverrideMaterials = SourceBlade->OverrideMaterials;
+            LiveBlade->MarkRenderStateDirty();
         }
         else
         {
