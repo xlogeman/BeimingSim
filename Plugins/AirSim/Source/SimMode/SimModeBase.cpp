@@ -1367,9 +1367,12 @@ void ASimModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     FRecordingThread::stopRecording();
     FRecordingThread::killRecording();
+    // BEIMING patch: 先异步安全关停 API server（断开客户端会话、移交辅助线程
+    // quiesce worker），再销毁 provider——RPC handler 的调用目标是 world/provider API，
+    // 顺序反了会让在途调用悬空（关卡退出/PIE 结束时客户端在线同样会崩）
+    stopApiServer();
     world_sim_api_.reset();
     api_provider_.reset();
-    api_server_.reset();
     global_ned_transform_.reset();
 
     CameraDirector = nullptr;
@@ -1716,8 +1719,11 @@ void ASimModeBase::startApiServer()
 void ASimModeBase::stopApiServer()
 {
     if (api_server_ != nullptr) {
-        api_server_->stop();
-        api_server_.reset(nullptr);
+        // BEIMING patch: RPC server 的关停+销毁整体移交辅助线程，游戏线程立即返回。
+        // 客户端（地面站）在线时同步关停存在竞态崩溃与死锁风险，详见
+        // RpcLibServerBase.cpp 中 impl::stopAndDeleteAsync 的注释
+        api_server_->stopAndDestroyAsync();
+        api_server_.release(); // 所有权已随 pimpl 移交辅助线程
     }
 }
 bool ASimModeBase::isApiServerStarted()

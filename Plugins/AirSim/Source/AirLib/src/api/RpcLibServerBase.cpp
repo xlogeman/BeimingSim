@@ -57,13 +57,40 @@ namespace airlib
 
         void stop()
         {
-            server.close_sessions();
-            if (!is_async_) {
+            // 同步关停路径（仅对象未被 stopAndDestroyAsync 接管时使用）。
+            // BEIMING patch: async 模式下同样绝不能 close_sessions（会话释放与
+            // 队列中未执行的 strand 回调竞态，见外层 stopAndDestroyAsync 注释），
+            // 直接停 io_service + join，悬空回调被 asio 整体丢弃
+            if (is_async_) {
+                server.stop();
+            }
+            else {
+                server.close_sessions();
                 // this deadlocks UI thread if async_run was called while there are pending rpc calls.
                 server.stop();
             }
         }
 
+        // BEIMING patch: 异步安全关停。
+        // 背景：SimMode 重建（机型切换/配置切换）会在 RPC 客户端（地面站）在线时
+        // 调用 stopApiServer。上游原实现在 async 模式下只 close_sessions 不停
+        // io_service，存在两类致命竞态：
+        //   1) 崩溃：close_sessions 强断活动会话后，断开瞬间高频轮询的写完成回调
+        //      让 msgpack 发送队列 (std::deque<msgpack::sbuffer>) 失控增长，worker
+        //      线程抛出未捕获的 std::length_error -> std::terminate -> abort
+        //      （打包版切机型必崩，崩溃栈：asio strand do_complete ->
+        //      deque::_Growmap -> _Xlength_error）；
+        //   2) 死锁：rpc::server::stop() = io_.stop() + join_all worker 线程，若在
+        //      游戏线程调用，而某个在途 handler 正通过 RunCommandOnGameThread
+        //      等待游戏线程执行命令，二者互相等待。
+        // 方案：把 close_sessions -> server.stop() -> 销毁 的完整关停序列整体移交
+        // 辅助线程执行（见外层 RpcLibServerBase::stopAndDestroyAsync），游戏线程
+        // 立即返回继续 tick（在途 handler 排队的 GameThread 任务在后续帧得以执行，
+        // handler 随即完成，worker 顺利退出）。
+        // 约束：rpc::server 的 join_all 不可并发调用（rpclib thread_group 仅对
+        // 已 join 线程做 joinable 检查，并发 join 同一线程是 UB），因此关停与
+        // 析构必须由且仅由这一个辅助线程完成；调用方（SimModeBase::stopApiServer）
+        // 负责放弃所有权且此后不得再触碰本对象。
         void run(bool block, std::size_t thread_count)
         {
             if (block) {
@@ -652,7 +679,10 @@ namespace airlib
     //required for pimpl
     RpcLibServerBase::~RpcLibServerBase()
     {
-        stop();
+        // BEIMING patch: pimpl_ 可能已被 stopAndDestroyAsync 释放（所有权移交辅助线程）
+        if (pimpl_) {
+            stop();
+        }
     }
 
     void RpcLibServerBase::start(bool block, std::size_t thread_count)
@@ -663,6 +693,37 @@ namespace airlib
     void RpcLibServerBase::stop()
     {
         pimpl_->stop();
+    }
+
+    void RpcLibServerBase::stopAndDestroyAsync()
+    {
+        // BEIMING patch: 完整关停序列整体移交辅助线程；pimpl 与 wrapper（本对象，
+        // 经虚析构）都在辅助线程销毁。调用方（SimModeBase::stopApiServer）随后必须
+        // 放弃所有权（release 而非 delete）且不得再触碰本对象
+        impl* raw = pimpl_.release();
+        if (raw == nullptr) {
+            return;
+        }
+        std::thread([this, raw]() {
+            try {
+                // BEIMING patch v2: 不要调用 close_sessions！
+                // rpclib 2.3.0 的 server_session::close()/close_sessions 在写完成
+                // 回调仍在 io_service 队列排队时就释放 session（部分 strand 回调
+                // 只捕获裸 this、不捕获 shared_from_this 保活），未执行的回调随后
+                // 访问已释放的 write_queue_（std::deque<msgpack::sbuffer>），内存
+                // 损坏 -> _Growmap 抛 std::length_error -> terminate -> abort。
+                // 直接 server.stop()（io_.stop + join_all worker）：asio 保证
+                // io_service 停止后队列中未执行的 handler 永远不会被调用，悬空
+                // 回调被整体丢弃；session 随 ~server 在 worker 全部退出后安全
+                // 析构（socket 随之关闭，客户端感知为断线并自动重连）
+                raw->server.stop(); // io_.stop() + join_all worker 线程
+                delete raw;         // ~impl -> ~server（幂等 stop）-> session 安全析构
+            }
+            catch (...) {
+                // 关停失败也不能让辅助线程抛异常终止进程
+            }
+            delete this; // 虚析构（pimpl_ 已为空，见 ~RpcLibServerBase 的判空）
+        }).detach();
     }
 
     void* RpcLibServerBase::getServer() const

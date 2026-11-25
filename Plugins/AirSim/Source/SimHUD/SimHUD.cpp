@@ -283,16 +283,34 @@ FString ASimHUD::getSettingsFilePath() const
 
 void ASimHUD::RecreateSimMode()
 {
-    if (simmode_) {
-        simmode_->stopApiServer();
-        simmode_->Destroy();
-        simmode_ = nullptr;
+    // BEIMING patch: 防重入——0.5s 延迟窗口内再次触发重建时，仅更新
+    // ActiveSettingsFileName（调用方已先行覆盖），由已排队的重建读取生效
+    if (GetWorldTimerManager().IsTimerActive(RecreateTimerHandle_)) {
+        return;
     }
 
-    // 延迟一帧重建：AActor::Destroy 触发的 EndPlay 清理（车辆/传感器/物理世界）完成后，
-    // 再按 BeginPlay 相同顺序重新读入 settings.json 并重建 SimMode
-    GetWorldTimerManager().SetTimerForNextTick(
-        FTimerDelegate::CreateWeakLambda(this, [this]() { recreateSimModeInternal(); }));
+    if (simmode_) {
+        // BEIMING patch: stopApiServer 已把 RPC server 的关停+销毁移交辅助线程
+        // （客户端在线时同步关停存在竞态崩溃/死锁，见 RpcLibServerBase.cpp）。
+        // 旧 SimMode（api_provider_/各载具 API 是在途 RPC handler 的调用目标）
+        // 延迟销毁，给辅助线程留出 quiesce worker 的时间窗口，避免在途调用悬空
+        simmode_->stopApiServer();
+        ASimModeBase* old_simmode = simmode_;
+        simmode_ = nullptr;
+
+        GetWorldTimerManager().SetTimer(
+            RecreateTimerHandle_,
+            FTimerDelegate::CreateWeakLambda(this, [this, old_simmode]() {
+                if (IsValid(old_simmode)) {
+                    old_simmode->Destroy();
+                }
+                recreateSimModeInternal();
+            }),
+            0.5f, false);
+    }
+    else {
+        recreateSimModeInternal();
+    }
 }
 
 void ASimHUD::SetSettingsFileAndRecreate(const FString& FileName)

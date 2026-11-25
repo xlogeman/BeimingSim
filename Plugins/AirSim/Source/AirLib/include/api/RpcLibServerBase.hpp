@@ -21,6 +21,8 @@ namespace airlib
 
         virtual void start(bool block, std::size_t thread_count) override;
         virtual void stop() override;
+        // BEIMING patch: 异步安全关停并销毁（含 pimpl 与自身），见 RpcLibServerBase.cpp
+        virtual void stopAndDestroyAsync() override;
 
         class ApiNotSupported : public std::runtime_error
         {
