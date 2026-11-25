@@ -32,6 +32,13 @@ public:
     UPROPERTY(Category = Camera, VisibleDefaultsOnly, BlueprintReadOnly, meta = (AllowPrivateAccess = "true"))
     USpringArmComponent *SpringArm;
 
+    /**
+     * BEIMING patch: 前方/左侧/右侧追拍机位的距离倍率（相对 follow_distance），
+     * 让这三个视角比后方视角更远，便于观察整机。后方视角固定为 1.0。
+     */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "Modes", meta = (ClampMin = "1.0", ClampMax = "5.0"))
+    float side_view_distance_scale_ = 1.8f;
+
     UPROPERTY(Category = Camera, VisibleDefaultsOnly, BlueprintReadOnly, meta = (AllowPrivateAccess = "true"))
     APIPCamera *ExternalCamera;
 
@@ -44,6 +51,13 @@ public:
     void inputEventBackupView();
     void inputEventNoDisplayView();
     void inputEventFrontView();
+
+    /**
+     * BEIMING patch: 设置追拍相机相对机体的方位（0=后方 1=前方 2=左侧 3=右侧）。
+     * 若当前不在追拍模式会自动切入；相机 lag 会让镜头平滑过渡到新方位。
+     */
+    UFUNCTION(BlueprintCallable, Category = "Modes")
+    void inputEventChaseDirection(int direction);
 
 public:
     AAirSimCameraDirector();

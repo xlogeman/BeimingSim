@@ -27,6 +27,13 @@ public:
     UFUNCTION(BlueprintCallable, Category = "BeimingSim|FreeFly")
     void ToggleFreeFlyCamera();
 
+    /** 追拍视角方位切换：0=后方 1=前方 2=左侧 3=右侧（方向键 ↑前 ↓后 ←左 →右，自由视角期间不响应） */
+    void SwitchChaseDirection(int Direction);
+    void SwitchChaseDirectionRear()  { SwitchChaseDirection(0); }
+    void SwitchChaseDirectionFront() { SwitchChaseDirection(1); }
+    void SwitchChaseDirectionLeft()  { SwitchChaseDirection(2); }
+    void SwitchChaseDirectionRight() { SwitchChaseDirection(3); }
+
     /** 自由视角空闲态输入模式：光标可见、仅右键按下可触发捕获（供 FreeFlyCameraPawn 在松开右键时调用） */
     void ApplyFreeFlyIdleInputMode();
 
