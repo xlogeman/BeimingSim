@@ -19,6 +19,38 @@ void ABeimingSimPlayerController::SetupInputComponent()
 
     // F9：随时切换自由视角（Controller 级绑定，不依赖当前 possessed 的 Pawn）
     InputComponent->BindKey(EKeys::F9, IE_Pressed, this, &ThisClass::ToggleFreeFlyCamera);
+
+    // 方向键：追拍视角方位（↑=前方 ↓=后方 ←=左侧 →=右侧），自由视角期间不响应。
+    // 不用数字键 1-4：AirSim 自带用它们切换下方的小图窗口。
+    InputComponent->BindKey(EKeys::Up, IE_Pressed, this, &ThisClass::SwitchChaseDirectionFront);
+    InputComponent->BindKey(EKeys::Down, IE_Pressed, this, &ThisClass::SwitchChaseDirectionRear);
+    InputComponent->BindKey(EKeys::Left, IE_Pressed, this, &ThisClass::SwitchChaseDirectionLeft);
+    InputComponent->BindKey(EKeys::Right, IE_Pressed, this, &ThisClass::SwitchChaseDirectionRight);
+}
+
+void ABeimingSimPlayerController::SwitchChaseDirection(int Direction)
+{
+    if (bFreeFlyActive)
+    {
+        return;
+    }
+
+    bool bSwitched = false;
+    for (TActorIterator<AAirSimCameraDirector> It(GetWorld()); It; ++It)
+    {
+        // 手动相机模式（M 键）下方向键被 ManualPoseController 占用（移动相机），不切换追拍方位
+        if (It->getMode() == ECameraDirectorMode::CAMERA_DIRECTOR_MODE_MANUAL)
+        {
+            return;
+        }
+        It->inputEventChaseDirection(Direction);
+        bSwitched = true;
+        break;
+    }
+    if (!bSwitched)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SwitchChaseDirection: 场景中未找到 AirSimCameraDirector"));
+    }
 }
 
 void ABeimingSimPlayerController::ToggleFreeFlyCamera()

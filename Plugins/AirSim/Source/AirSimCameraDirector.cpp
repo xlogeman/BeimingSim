@@ -235,6 +235,36 @@ APIPCamera* AAirSimCameraDirector::getFrontCamera() const
     return front_camera_;
 }
 
+void AAirSimCameraDirector::inputEventChaseDirection(int direction)
+{
+    if (!ExternalCamera || !follow_actor_) {
+        UAirBlueprintLib::LogMessageString("ChaseDirection: ExternalCamera/follow_actor 不可用", "", LogDebugLevel::Failure);
+        return;
+    }
+
+    // 不在追拍模式则先切入（内部完成 SpringArm 挂接与显示切换）
+    if (mode_ != ECameraDirectorMode::CAMERA_DIRECTOR_MODE_SPRINGARM_CHASE) {
+        inputEventSpringArmChaseView();
+    }
+
+    // BEIMING patch: 以已知正确的"后方"机位（相对位置 +X、相对旋转 (10,0,0)，
+    // PIPCamera 沿其 -X 取景）为基准，对称推出前/左/右机位。
+    // 后方保持原距离；前/左/右把相机放远一点，观察视野更开阔。
+    const float dist = follow_distance_ * 100.0f *
+                       (direction == 0 ? 1.0f : side_view_distance_scale_);
+    static const FVector DirOffsets[4] = {
+        FVector( 1.f,  0.f, 0.f),  // 0 后方
+        FVector(-1.f,  0.f, 0.f),  // 1 前方
+        FVector( 0.f,  1.f, 0.f),  // 2 左侧
+        FVector( 0.f, -1.f, 0.f),  // 3 右侧
+    };
+    static const float DirYaws[4] = { 0.f, 180.f, 90.f, -90.f };
+
+    const int idx = FMath::Clamp(direction, 0, 3);
+    ExternalCamera->SetActorRelativeLocation(DirOffsets[idx] * dist);
+    ExternalCamera->SetActorRelativeRotation(FRotator(10.f, DirYaws[idx], 0.f));
+}
+
 void AAirSimCameraDirector::inputEventSpringArmChaseView()
 {
     if (ExternalCamera) {
