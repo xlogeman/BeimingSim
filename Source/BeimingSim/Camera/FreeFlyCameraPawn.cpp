@@ -27,6 +27,15 @@ AFreeFlyCameraPawn::AFreeFlyCameraPawn()
     // 旋转由本类直接驱动相机（ViewRotation），不经过 ControlRotation 管线
 }
 
+void AFreeFlyCameraPawn::ResetView(const FRotator& NewViewRotation)
+{
+    ViewRotation = NewViewRotation;
+    ViewRotation.Roll = 0.f;
+    bViewInitialized = true;
+    bSkipNextLookDelta = true;
+    Camera->SetWorldRotation(ViewRotation);
+}
+
 void AFreeFlyCameraPawn::Tick(float DeltaSeconds)
 {
     Super::Tick(DeltaSeconds);

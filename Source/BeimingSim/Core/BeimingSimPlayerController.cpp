@@ -63,6 +63,9 @@ void ABeimingSimPlayerController::ToggleFreeFlyCamera()
         }
 
         FreeFlyPawn->SetActorLocationAndRotation(SpawnLoc, SpawnRot);
+        // Pawn 会被复用，必须重置内部 ViewRotation，
+        // 否则按住右键转动时会跳回上一次自由视角的旧朝向。
+        FreeFlyPawn->ResetView(SpawnRot);
         SavedVehiclePawn = CurrentPawn;
 
         Possess(FreeFlyPawn);

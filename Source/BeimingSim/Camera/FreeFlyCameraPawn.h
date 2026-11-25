@@ -27,6 +27,9 @@ public:
     virtual void Tick(float DeltaSeconds) override;
     virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
+    /** 重置视角朝向（每次从载具视角切入自由视角时调用，避免复用 Pawn 时残留上次朝向） */
+    void ResetView(const FRotator& NewViewRotation);
+
 protected:
     // ---- 输入回调（UE5.8 BindKey 不支持附加参数，按下/松开分别绑定） ----
     void OnForwardPress() { ForwardInput = 1.f; }
