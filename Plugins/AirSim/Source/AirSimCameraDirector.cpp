@@ -103,10 +103,14 @@ void AAirSimCameraDirector::attachSpringArm(bool attach)
     if (attach) {
         //If we do have actor to follow AND don't have sprint arm attached to that actor, we will attach it
         if (follow_actor_ && ExternalCamera->GetRootComponent()->GetAttachParent() != SpringArm) {
-            //For car, we want a bit of camera lag, as that is customary of racing video games
-            //If the lag is missing, the camera will also occasionally shake.
-            //But, lag is not desired when piloting a drone
-            SpringArm->bEnableCameraRotationLag = camera_rotation_lag_enabled_;
+            //BEIMING patch: 第三人称追拍视角开启相机平滑（位置/旋转 lag），
+            //过滤机体高频物理抖动，保证观察画面稳定；机身本身仍会抖，但镜头不再跟着抖。
+            SpringArm->bEnableCameraLag = true;
+            SpringArm->CameraLagSpeed = 12.0f;
+            SpringArm->bEnableCameraRotationLag = true;
+            SpringArm->CameraRotationLagSpeed = 12.0f;
+            //观察视角不跟随机体侧倾（Roll），保持画面水平
+            SpringArm->bInheritRoll = false;
 
             //attach spring arm to actor
             SpringArm->AttachToComponent(follow_actor_->GetRootComponent(), FAttachmentTransformRules::KeepRelativeTransform);
