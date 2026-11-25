@@ -493,12 +493,14 @@ void ADroneModelSwitcher::SwitchModelSettings(const FString& ModelName)
         return;
     }
 
-    // 覆盖 HUD 的"生效文件名"并原地重建 SimMode（重读文件、重启 API server，延迟一帧完成）；
-    // 重置延迟到重建之后，让无人机回到新 SimMode 的初始位姿
+    // 覆盖 HUD 的"生效文件名"并原地重建 SimMode（重读文件、重启 API server）；
+    // BEIMING patch: 重建第二阶段（销毁旧 SimMode + 重建）现在延迟 0.5s（见
+    // ASimHUD::RecreateSimMode，给 RPC server 辅助关停线程留 quiesce 时间），
+    // 因此整体重置延迟到 1.0s，确保落在新 SimMode 创建之后
     UE_LOG(LogTemp, Log, TEXT("DroneSwitcher: 机型 %s 切换配置文件为 %s，重建 SimMode"), *ModelName, *TargetFile);
     HUD->SetSettingsFileAndRecreate(TargetFile);
     GetWorldTimerManager().SetTimer(ModelSettingsResetTimer,
-        FTimerDelegate::CreateWeakLambda(this, [this]() { ResetSimulation(); }), 0.5f, false);
+        FTimerDelegate::CreateWeakLambda(this, [this]() { ResetSimulation(); }), 1.0f, false);
 }
 
 void ADroneModelSwitcher::ApplyAppearanceFromBlueprint(AFlyingPawn* Pawn, UClass* SourceClass)

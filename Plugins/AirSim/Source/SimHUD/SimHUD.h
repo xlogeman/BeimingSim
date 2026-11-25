@@ -6,6 +6,7 @@
 #include "SimMode/SimModeBase.h"
 #include "PIPCamera.h"
 #include "api/ApiServerBase.hpp"
+#include "TimerManager.h"
 #include <memory>
 #include "SimHUD.generated.h"
 
@@ -92,4 +93,6 @@ private:
 
     APIPCamera* subwindow_cameras_[AirSimSettings::kSubwindowCount];
     bool map_changed_;
+    // BEIMING patch: 重建流程第二阶段（销毁旧 SimMode + 重建新 SimMode）的延迟定时器
+    FTimerHandle RecreateTimerHandle_;
 };
