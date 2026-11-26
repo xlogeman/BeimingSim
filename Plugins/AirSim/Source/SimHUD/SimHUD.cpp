@@ -3,11 +3,14 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/FileHelper.h"
 #include "TimerManager.h"
+#include "EngineUtils.h"
 
 #include "Vehicles/Multirotor/SimModeWorldMultiRotor.h"
 #include "Vehicles/Car/SimModeCar.h"
 #include "Vehicles/SkidSteer/SimModeSkidVehicle.h"
 #include "Vehicles/ComputerVision/SimModeComputerVision.h"
+// BEIMING patch: 多旋翼 Pawn 类型（初始起飞位姿记录/恢复按该类型遍历载具）
+#include "Vehicles/Multirotor/FlyingPawn.h"
 
 #include "common/AirSimSettings.hpp"
 #include <stdexcept>
@@ -32,6 +35,9 @@ void ASimHUD::BeginPlay()
 
         setUnrealEngineSettings();
         createSimMode();
+        // BEIMING patch: SimMode 同步生成载具 Pawn，此处立即记录初始起飞位姿；
+        // 个别时序下 Pawn 若还未生成，由 Tick 兜底重试
+        CaptureInitialVehiclePoses();
         createMainWidget();
         setupInputBindings();
         if (simmode_)
@@ -47,6 +53,9 @@ void ASimHUD::BeginPlay()
 
 void ASimHUD::Tick(float DeltaSeconds)
 {
+    // BEIMING patch: BeginPlay 时 Pawn 若尚未生成，此处兜底补记初始位姿（已记录则立即返回）
+    CaptureInitialVehiclePoses();
+
     if (simmode_ && simmode_->EnableReport)
         widget_->updateDebugReport(simmode_->getDebugReport());
 }
@@ -65,9 +74,46 @@ void ASimHUD::EndPlay(const EEndPlayReason::Type EndPlayReason)
         simmode_ = nullptr;
     }
 
+    // BEIMING patch: 关卡卸载/PIE 结束时清空初始位姿记录（新关卡需重新记录）
+    InitialVehiclePoses.Empty();
+
     UAirBlueprintLib::OnEndPlay();
 
     Super::EndPlay(EndPlayReason);
+}
+
+// BEIMING patch: 记录当前所有载具 Pawn 的位姿为"初始起飞位姿"（只在首次见到时记录）。
+// 机型切换/配置面板重建 SimMode 时旧 Pawn 会被新 SimMode 复用，若不先送回初始
+// 位置，Pawn 的当前位置就会成为新 SimMode 的 NED 原点与起飞点
+void ASimHUD::CaptureInitialVehiclePoses()
+{
+    for (TActorIterator<AFlyingPawn> It(GetWorld()); It; ++It)
+    {
+        TWeakObjectPtr<APawn> PawnPtr(*It);
+        if (!InitialVehiclePoses.Contains(PawnPtr))
+        {
+            InitialVehiclePoses.Add(PawnPtr, It->GetActorTransform());
+            UAirBlueprintLib::LogMessageString(
+                "BEIMING patch: recorded initial vehicle pose: ",
+                TCHAR_TO_UTF8(*It->GetName()), LogDebugLevel::Informational);
+        }
+    }
+}
+
+// BEIMING patch: 把所有记录过的载具 Pawn 传送回初始起飞位姿（TeleportPhysics）。
+// 只能在旧 SimMode 已销毁（物理/线程已停）且新 SimMode 尚未创建的窗口期调用，
+// 新 SimMode 随后会以此位姿为 NED 原点、初始起飞点与物理初始状态
+void ASimHUD::RestoreVehiclesToInitialPoses()
+{
+    for (const auto& Entry : InitialVehiclePoses)
+    {
+        APawn* Pawn = Entry.Key.Get();
+        if (IsValid(Pawn))
+        {
+            Pawn->SetActorLocationAndRotation(Entry.Value.GetLocation(), Entry.Value.GetRotation(),
+                false, nullptr, ETeleportType::TeleportPhysics);
+        }
+    }
 }
 
 void ASimHUD::toggleRecordHandler()
@@ -304,6 +350,10 @@ void ASimHUD::RecreateSimMode()
                 if (IsValid(old_simmode)) {
                     old_simmode->Destroy();
                 }
+                // BEIMING patch: 旧 SimMode 已销毁（物理已停）、新 SimMode 尚未创建，
+                // 在此窗口期把载具送回初始起飞位姿，避免新 SimMode 以"当前位置"
+                // 为 NED 原点/起飞点，导致机型切换后无人机原地重生
+                RestoreVehiclesToInitialPoses();
                 recreateSimModeInternal();
             }),
             0.5f, false);
