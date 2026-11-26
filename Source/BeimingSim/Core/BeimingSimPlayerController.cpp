@@ -148,7 +148,7 @@ void ABeimingSimPlayerController::ToggleFreeFlyCamera()
         bFreeFlyActive = false;
         bSavedDirectorModeValid = false;
 
-        // GameAndUI 解除自由视角遗留的高精度/锁定状态，恢复光标可见。
+        // 恢复空闲输入态（GameAndUI 机理见 ApplyFreeFlyIdleInputMode）
         SetInputMode(FInputModeGameAndUI());
         bShowMouseCursor = true;
         if (UGameViewportClient* GameViewport = GetWorld()->GetGameViewport())

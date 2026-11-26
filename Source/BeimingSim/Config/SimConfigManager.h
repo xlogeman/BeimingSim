@@ -45,7 +45,7 @@ struct FSimSensorParam
  *
  * 两个面板与两条生效通道：
  * - USimConfigWidget（O 键呼出）：环境调整——天气/风/暂停/时间模拟
- *   即时生效（UWeatherLib 与 ASimModeBase 的运行时 setter）；时钟速度走 settings.json 重建；
+ *   即时生效（UWeatherLib 与 ASimModeBase 的运行时 setter）；
  * - USimSettingsWidget（机型菜单各条目"设置"按钮呼出，屏幕居中）：settings.json 对象级编辑
  *   ——写回文件（自动备份 .bak）→ 调用 ASimHUD::RecreateSimMode() 原地销毁重建 SimMode
  *   （API server 一并重启）。各载具相机条目支持 FOV 编辑（相机参数归属相机条目）。
@@ -66,13 +66,6 @@ public:
 
     /** 时间模拟预设：0 清晨 06:30 / 1 正午 12:00 / 2 黄昏 18:30 / 3 夜晚 22:00 / 其它=关闭 */
     void ApplyTimeOfDay(int32 PresetIndex);
-
-    /**
-     * 写回 settings.json（自动备份为 .bak）并原地销毁重建 SimMode。
-     * ClockSpeed >= 0 时同时把时钟速度写入根设置（< 0 表示不改时钟）；
-     * 写回后 SimMode 按新配置重建，也可先手工编辑 json 再点重建（重建时以文件为准）。
-     */
-    bool ApplyAndRebuild(float ClockSpeed = -1.f);
 
     /** 当前实际生效的 settings.json 路径（找不到返回空串） */
     FString GetSettingsFilePath() const;
@@ -104,7 +97,7 @@ public:
     static int32 DetectValueType(const FString& Value);
 
     /**
-     * 展开/收起环境配置面板（O 键，USimConfigWidget：天气/风/时间/暂停/时钟速度）。
+     * 展开/收起环境配置面板（O 键，USimConfigWidget：天气/风/时间/暂停）。
      */
     UFUNCTION()
     void TogglePanel();

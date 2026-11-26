@@ -119,7 +119,7 @@ void ADroneModelSwitcher::DiscoverModels()
         }
         SeenPackages.Add(Asset.PackageName);
 
-        // 资产对象路径在打包版即生成的类（*_C）；编辑器下为蓝图资产路径，同样补 "_C"
+        // 补 "_C" 后缀（原理见头文件 DiscoveredClasses 注释）
         FString ClassPath = ObjectPath;
         if (!ClassPath.EndsWith(TEXT("_C")))
         {
@@ -331,7 +331,7 @@ void ADroneModelSwitcher::SyncInitialSelection()
         return;
     }
 
-    // 无人机 Pawn 由 AirSim SimMode 在 BeginPlay 流程中延迟生成，稍后重试
+    // Pawn 未就绪（AirSim 延迟生成），稍后重试
     if (++SyncSelectionAttempts >= MaxSyncAttempts)
     {
         if (MenuWidget)
@@ -539,7 +539,6 @@ void ADroneModelSwitcher::ApplyAppearanceFromBlueprint(AFlyingPawn* Pawn, UClass
     {
         const FName RotName = FName(*FString::Printf(TEXT("Rotation%d"), i));
 
-        // 当前正在飞的 Pawn 上的桨叶组件
         URotatingMovementComponent* LiveRot = nullptr;
         TArray<URotatingMovementComponent*> LiveRots;
         Pawn->GetComponents<URotatingMovementComponent>(LiveRots);
@@ -557,7 +556,6 @@ void ADroneModelSwitcher::ApplyAppearanceFromBlueprint(AFlyingPawn* Pawn, UClass
             continue;
         }
 
-        // 临时实例上的同槽位桨叶组件
         URotatingMovementComponent* SourceRot = nullptr;
         TArray<URotatingMovementComponent*> SourceRots;
         Source->GetComponents<URotatingMovementComponent>(SourceRots);
@@ -588,6 +586,5 @@ void ADroneModelSwitcher::ApplyAppearanceFromBlueprint(AFlyingPawn* Pawn, UClass
         }
     }
 
-    // 读完了，销毁临时实例
     Source->Destroy();
 }

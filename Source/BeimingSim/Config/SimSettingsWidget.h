@@ -14,7 +14,6 @@ class UComboBoxString;
 class UCanvasPanel;
 class UCanvasPanelSlot;
 class UEditableTextBox;
-class UScrollBox;
 class UTextBlock;
 class UVerticalBox;
 

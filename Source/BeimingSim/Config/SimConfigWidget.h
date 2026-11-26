@@ -3,11 +3,9 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "SimConfigManager.h"
-#include "Types/SlateEnums.h"
 #include "SimConfigWidget.generated.h"
 
 class ASimConfigManager;
-class UBorder;
 class UButton;
 class UCheckBox;
 class UCanvasPanel;
@@ -35,7 +33,7 @@ public:
     /** 构建面板并绑定管理器，需在 AddToViewport 之前调用 */
     void BuildPanel(ASimConfigManager* InManager);
 
-    /** 用场景当前状态刷新控件显示值（天气/暂停/时钟速度可回读，风与 FOV 保持用户输入） */
+    /** 回读天气与暂停状态刷新控件；风没有回读接口，保持用户输入 */
     void RefreshFromWorld();
 
     /** 展开/收起面板（带滑动动画） */

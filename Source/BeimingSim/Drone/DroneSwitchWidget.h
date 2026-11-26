@@ -100,7 +100,7 @@ protected:
     UFUNCTION() void OnPick6();
     UFUNCTION() void OnPick7();
 
-    // 悬停事件同样只支持无参动态委托，用固定槽位分发；取消悬停统一走 OnEntryUnhover
+    // 悬停/取消悬停也用固定槽位分发（同上；取消悬停统一走 OnEntryUnhover）
     UFUNCTION() void OnHover0();
     UFUNCTION() void OnHover1();
     UFUNCTION() void OnHover2();
@@ -110,7 +110,7 @@ protected:
     UFUNCTION() void OnHover6();
     UFUNCTION() void OnHover7();
     UFUNCTION() void OnEntryUnhover();
-    // 行尾"设置"按钮：同样受动态委托无参限制，按机型下标用固定槽位分发
+    // 行尾"设置"按钮：固定槽位分发（同上）
     UFUNCTION() void OnSettings0();
     UFUNCTION() void OnSettings1();
     UFUNCTION() void OnSettings2();

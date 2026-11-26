@@ -111,7 +111,7 @@ void ASimConfigManager::TogglePanelFromKey()
 
 void ASimConfigManager::TogglePanel()
 {
-    // O 键：切换环境配置面板（天气/风/FOV/时间/暂停/时钟速度）
+    // O 键：切换环境配置面板（天气/风/时间/暂停）
     if (PanelWidget)
     {
         PanelWidget->TogglePanel();
@@ -198,46 +198,6 @@ void ASimConfigManager::ApplyTimeOfDay(int32 PresetIndex)
     {
         Sim->setTimeOfDay(false, "", false, 1.f, 60.f, true);
     }
-}
-
-bool ASimConfigManager::ApplyAndRebuild(float ClockSpeed)
-{
-    const FString JsonPath = GetSettingsFilePath();
-    if (JsonPath.IsEmpty())
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 无法定位 settings.json，放弃写回"));
-        return false;
-    }
-
-    // 写前备份，防止写坏后无配置可用（AirSim 读不到合法 settings 会自动生成默认文件）
-    IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();
-    const FString BackupPath = JsonPath + TEXT(".bak");
-    PlatformFile.CopyFile(*BackupPath, *JsonPath);
-
-    // 把结构化修改写进 Settings 单例再落盘（Settings::saveJSonFile 会序列化整个文档）
-    msr::airlib::Settings& SettingsJson = msr::airlib::Settings::singleton();
-    // ClockSpeed < 0 表示本次不修改时钟速度（面板已移除时钟滑条，保持 json 原值）
-    if (ClockSpeed >= 0.f)
-    {
-        SettingsJson.setDouble("ClockSpeed", static_cast<double>(ClockSpeed));
-    }
-
-    // 固化 SimMode 类型，避免重载时弹出"选择载具"对话框
-    std::string SimModeName = msr::airlib::AirSimSettings::singleton().simmode_name;
-    SettingsJson.setString("SimMode", SimModeName.empty() ? std::string("Multirotor") : SimModeName);
-
-    SettingsJson.saveJSonFile(TCHAR_TO_UTF8(*JsonPath));
-    UE_LOG(LogTemp, Log, TEXT("SimConfig: settings.json 已写回 %s（备份 %s，ClockSpeed=%.2f）"),
-        *JsonPath, *BackupPath, ClockSpeed >= 0.f ? ClockSpeed : 0.f);
-
-    // 原地销毁重建 SimMode（延迟一帧，见 ASimHUD::RecreateSimMode）
-    for (TActorIterator<ASimHUD> It(GetWorld()); It; ++It)
-    {
-        It->RecreateSimMode();
-        return true;
-    }
-    UE_LOG(LogTemp, Warning, TEXT("SimConfig: 未找到 ASimHUD，SimMode 未重建"));
-    return false;
 }
 
 FString ASimConfigManager::GetSettingsFilePath() const
@@ -554,7 +514,7 @@ void ASimConfigManager::GetEntryParams(const FSimSettingsEntry& Entry, TArray<FS
     // 合成条目：json 里还没有，给一个最小骨架（Enabled/SensorType），应用时创建
     if (Entry.bSynthetic)
     {
-        // 必备传感器（内置默认四件套全是）不提供 Enabled 开关
+        // 必备传感器不提供 Enabled 开关（策略见 IsEssentialSensorType 注释）
         if (!IsEssentialSensorType(Entry.SensorType))
         {
             OutParams.Add({ TEXT("Enabled"), TEXT("true"), 0 });
@@ -601,8 +561,7 @@ void ASimConfigManager::GetEntryParams(const FSimSettingsEntry& Entry, TArray<FS
         OutParams.Add(Param);
     }
 
-    // 必备传感器（气压计/IMU/GPS/磁力计）不给用户开关 Enabled：
-    // 直接从参数列表移除（面板不再显示开关），写回时强制为 true（见 ApplyEntryParams）
+    // 必备传感器：Enabled 策略见 IsEssentialSensorType 注释
     if (IsEssentialSensorType(Entry.SensorType))
     {
         for (int32 i = 0; i < OutParams.Num(); ++i)
@@ -723,8 +682,7 @@ bool ASimConfigManager::ApplyEntryParams(const FSimSettingsEntry& Entry, const T
         }
     }
 
-    // 必备传感器（气压计/IMU/GPS/磁力计）强制启用：
-    // 面板不提供开关，历史配置里的 Enabled=false 也在本次写回时纠正为 true
+    // 必备传感器：Enabled 策略见 IsEssentialSensorType 注释
     if (IsEssentialSensorType(Entry.SensorType))
     {
         Target->SetBoolField(TEXT("Enabled"), true);
