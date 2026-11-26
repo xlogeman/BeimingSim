@@ -51,6 +51,15 @@ public:
     /** BEIMING patch: 切换生效的 settings 文件并原地重建 SimMode（重读文件、重启 API server） */
     void SetSettingsFileAndRecreate(const FString& FileName);
 
+    // BEIMING patch: 初始起飞位姿记录与恢复。
+    // 重建 SimMode 时旧无人机 Pawn 不会被销毁（EndPlay 只清 spawned_actors_ 数组），
+    // 新 SimMode 会复用它并把"当时的当前位置"当作 NED 原点与初始起飞点，
+    // 导致机型切换后无人机在当前位置原地重生。这里在首次启动时记录各载具
+    // Pawn 的初始位姿，重建第二阶段（旧 SimMode 已销毁、新 SimMode 尚未创建）
+    // 先把所有载具 Pawn 传送回初始位姿，使新 SimMode 以初始位置为原点/起飞点。
+    void CaptureInitialVehiclePoses();
+    void RestoreVehiclesToInitialPoses();
+
     ASimHUD();
     virtual void BeginPlay() override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
@@ -95,4 +104,6 @@ private:
     bool map_changed_;
     // BEIMING patch: 重建流程第二阶段（销毁旧 SimMode + 重建新 SimMode）的延迟定时器
     FTimerHandle RecreateTimerHandle_;
+    // BEIMING patch: 首次启动时记录的各载具 Pawn 初始位姿（键为弱引用，Pawn 销毁后条目自动失效）
+    TMap<TWeakObjectPtr<APawn>, FTransform> InitialVehiclePoses;
 };
