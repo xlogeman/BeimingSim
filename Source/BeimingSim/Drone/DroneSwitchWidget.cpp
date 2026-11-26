@@ -48,23 +48,26 @@ namespace
     constexpr float GearButtonPad = 10.f;         // 按钮四边内边距（与图标尺寸配合构成正方形按钮）
     constexpr int32 GearTextureSize = 64;         // 纹理分辨率（缩小显示获得更平滑边缘）
 
-    /** 生成白色齿轮图标纹理（透明背景 + 2px 抗锯齿），颜色由 UImage 着色；进程内缓存共用 */
+    /** 生成白色齿轮图标纹理（透明背景 + 2px 抗锯齿），颜色由 UImage 着色；进程内缓存共用。
+     *  缓存必须用 TWeakObjectPtr：裸 static 指针不阻止 GC，PIE 重启后旧纹理已被
+     *  回收，裸指针 IsValid() 会对失效对象槽位做 IndexToObject 导致断言崩溃 */
     UTexture2D* GetGearIconTexture()
     {
-        static UTexture2D* GearTex = nullptr;
-        if (GearTex && IsValid(GearTex))
+        static TWeakObjectPtr<UTexture2D> GearTex;
+        if (UTexture2D* Cached = GearTex.Get())
         {
-            return GearTex;
+            return Cached;
         }
-        GearTex = UTexture2D::CreateTransient(GearTextureSize, GearTextureSize, PF_B8G8R8A8);
-        if (!GearTex)
+        UTexture2D* NewTex = UTexture2D::CreateTransient(GearTextureSize, GearTextureSize, PF_B8G8R8A8);
+        if (!NewTex)
         {
             return nullptr;
         }
-        GearTex->SRGB = true;
-        GearTex->NeverStream = true;
+        GearTex = NewTex;
+        NewTex->SRGB = true;
+        NewTex->NeverStream = true;
 
-        FTexturePlatformData* PlatformData = GearTex->GetPlatformData();
+        FTexturePlatformData* PlatformData = NewTex->GetPlatformData();
         if (!PlatformData || PlatformData->Mips.Num() == 0)
         {
             GearTex = nullptr;
@@ -103,8 +106,8 @@ namespace
             }
         }
         PlatformData->Mips[0].BulkData.Unlock();
-        GearTex->UpdateResource();
-        return GearTex;
+        NewTex->UpdateResource();
+        return NewTex;
     }
 }
 

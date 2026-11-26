@@ -385,6 +385,13 @@ void ASimHUD::recreateSimModeInternal()
                 updateWidgetSubwindowVisibility();
         }
         UAirBlueprintLib::LogMessageString("SimMode re-created with new settings", "", LogDebugLevel::Informational);
+
+        // BEIMING patch: 每轮重建留下一大批垃圾 UObject（旧 SimMode 整棵对象树、
+        // 旧相机/组件/MID/RT 等）。PIE 下 GC 周期长，这些垃圾迟迟不回收，连续
+        // 切换机型时内存单调增长、GC 越来越慢，表现为"越换越卡"。重建完成后
+        // 立即强制全量 GC，把垃圾清干净，切断累积趋势（代价是切换瞬间一次
+        // 约 100~300ms 的卡顿，属于切换固有开销）
+        CollectGarbage(RF_NoFlags);
     }
     catch (std::exception& ex) {
         UAirBlueprintLib::LogMessageString("Error re-creating SimMode: ", ex.what(), LogDebugLevel::Failure);

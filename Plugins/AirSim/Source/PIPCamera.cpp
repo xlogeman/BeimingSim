@@ -294,6 +294,62 @@ void APIPCamera::Tick(float DeltaTime)
     }
 }
 
+// BEIMING patch: 摘除已挂到 captures_/camera_ 上的全部材质 MID 并清空记录
+// 数组。复用 Pawn 蓝图相机的场景下 (重建 SimMode 不销毁相机),
+// setupCameraFromSettings 每轮都会重新 Create MID 并 AddBlendable ——
+// AddBlendable 进 WeightedBlendables 的旧条目不会因数组槽位覆盖而消失,
+// GPU 后处理 pass 随 SimMode 重建次数线性叠加 (帧率持续下降主因之一)。
+// 移除逻辑与 EndPlay 保持一致 (capture 槽位 i 对应材质数组槽位 i+1,
+// camera_ 对应槽位 0); EndPlay 维持原实现 (含 static 材质置空), 不复用本方法
+void APIPCamera::clearMaterialBlendables()
+{
+    if (captures_.Num()) {
+        for (int capture_index = 0; capture_index < captures_.Num(); ++capture_index) {
+            USceneCaptureComponent2D* capture = captures_[capture_index];
+            if (!capture)
+                continue;
+            if (noise_materials_.IsValidIndex(capture_index + 1) && noise_materials_[capture_index + 1])
+                capture->PostProcessSettings.RemoveBlendable(noise_materials_[capture_index + 1]);
+            if (lens_distortion_materials_.IsValidIndex(capture_index + 1) && lens_distortion_materials_[capture_index + 1])
+                capture->PostProcessSettings.RemoveBlendable(lens_distortion_materials_[capture_index + 1]);
+            if (radial_blur_materials_.IsValidIndex(capture_index + 1) && radial_blur_materials_[capture_index + 1])
+                capture->PostProcessSettings.RemoveBlendable(radial_blur_materials_[capture_index + 1]);
+            if (guassian_blur_materials_.IsValidIndex(capture_index + 1) && guassian_blur_materials_[capture_index + 1])
+                capture->PostProcessSettings.RemoveBlendable(guassian_blur_materials_[capture_index + 1]);
+            if (fake_motion_blur_materials_.IsValidIndex(capture_index + 1) && fake_motion_blur_materials_[capture_index + 1])
+                capture->PostProcessSettings.RemoveBlendable(fake_motion_blur_materials_[capture_index + 1]);
+            if (distortion_materials_.IsValidIndex(capture_index + 1) && distortion_materials_[capture_index + 1])
+                capture->PostProcessSettings.RemoveBlendable(distortion_materials_[capture_index + 1]);
+        }
+        if (camera_) {
+            if (noise_materials_.IsValidIndex(0) && noise_materials_[0])
+                camera_->PostProcessSettings.RemoveBlendable(noise_materials_[0]);
+            if (lens_distortion_materials_.IsValidIndex(0) && lens_distortion_materials_[0])
+                camera_->PostProcessSettings.RemoveBlendable(lens_distortion_materials_[0]);
+            if (radial_blur_materials_.IsValidIndex(0) && radial_blur_materials_[0])
+                camera_->PostProcessSettings.RemoveBlendable(radial_blur_materials_[0]);
+            if (guassian_blur_materials_.IsValidIndex(0) && guassian_blur_materials_[0])
+                camera_->PostProcessSettings.RemoveBlendable(guassian_blur_materials_[0]);
+            if (fake_motion_blur_materials_.IsValidIndex(0) && fake_motion_blur_materials_[0])
+                camera_->PostProcessSettings.RemoveBlendable(fake_motion_blur_materials_[0]);
+            if (distortion_materials_.IsValidIndex(0) && distortion_materials_[0])
+                camera_->PostProcessSettings.RemoveBlendable(distortion_materials_[0]);
+        }
+    }
+    // BEIMING patch: 不能 Empty() —— 数组槽位大小是 BeginPlay 里一次性
+    // AddZeroed(imageTypeCount()+1) 定的, 本方法由 setupCameraFromSettings 在
+    // 开头调用, 同一函数后续的 setNoiseMaterial/setDistortionMaterial 等仍会
+    // 按下标写入这些数组, Empty 会导致数组大小 0 越界断言崩溃。这里保持槽位
+    // 大小不变、只把元素置回 nullptr, 等效于"全部清空但容量就绪"
+    const int32 SlotCount = imageTypeCount() + 1;
+    noise_materials_.Init(nullptr, SlotCount);
+    lens_distortion_materials_.Init(nullptr, SlotCount);
+    radial_blur_materials_.Init(nullptr, SlotCount);
+    guassian_blur_materials_.Init(nullptr, SlotCount);
+    fake_motion_blur_materials_.Init(nullptr, SlotCount);
+    distortion_materials_.Init(nullptr, SlotCount);
+}
+
 void APIPCamera::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     int image_count_to_delete = static_cast<int>(Utils::toNumeric(ImageType::Count));
@@ -612,7 +668,9 @@ void APIPCamera::addAnnotationCamera(FString name, FObjectAnnotator::AnnotatorTy
 
     setCaptureUpdate(captures_[render_index], true);    
 
-    if (sensor_params_.capture_settings.at(Utils::toNumeric(ImageType::Annotation)).ignore_marked)captures_[render_index]->HiddenActors.Append(ignore_actors_);
+    // BEIMING patch: AddUnique 防 append 语义随重建次数重复追加
+    if (sensor_params_.capture_settings.at(Utils::toNumeric(ImageType::Annotation)).ignore_marked)
+        for (AActor* IgnoreActor : ignore_actors_)captures_[render_index]->HiddenActors.AddUnique(IgnoreActor);
     
     captures_[render_index]->PrimitiveRenderMode = ESceneCapturePrimitiveRenderMode::PRM_UseShowOnlyList;
 
@@ -634,6 +692,11 @@ void APIPCamera::setupCameraFromSettings(const APIPCamera::CameraSetting& camera
 
     sensor_params_ = camera_setting;
 
+    // BEIMING patch: 复用相机 (Pawn 蓝图自带) 每轮重建都会走到这里,
+    // 先摘掉上一轮挂上的材质 MID 再重新生成, 否则 WeightedBlendables
+    // 随重建次数无限叠加 (spawned_cameras_ 的清理覆盖不到这类相机)
+    clearMaterialBlendables();
+
     gimbal_stabilization_ = Utils::clip(camera_setting.gimbal.stabilization, 0.0f, 1.0f);
     if (gimbal_stabilization_ > 0) {
         this->SetActorTickEnabled(true);
@@ -653,6 +716,8 @@ void APIPCamera::setupCameraFromSettings(const APIPCamera::CameraSetting& camera
     }
 
 	static const FName lidar_ignore_tag = TEXT("MarkedIgnore");
+    // BEIMING patch: 复用相机每轮重建都会重新全量收集, 不清空则叠加
+    ignore_actors_.Empty();
     for (TActorIterator<AActor> ActorIterator(this->GetWorld()); ActorIterator; ++ActorIterator)
     {
         AActor* Actor = *ActorIterator;
@@ -692,7 +757,9 @@ void APIPCamera::setupCameraFromSettings(const APIPCamera::CameraSetting& camera
                 updateCaptureComponentSetting(captures_[image_type], render_targets_[image_type], true, pixel_format, capture_setting, ned_transform, false);
                 break;
             }
-            if(capture_setting.ignore_marked)captures_[image_type]->HiddenActors.Append(ignore_actors_);
+            // BEIMING patch: AddUnique 防 append 语义随重建次数重复追加
+            if(capture_setting.ignore_marked)
+                for (AActor* IgnoreActor : ignore_actors_)captures_[image_type]->HiddenActors.AddUnique(IgnoreActor);
             setDistortionMaterial(image_type, captures_[image_type], captures_[image_type]->PostProcessSettings);
             setNoiseMaterial(image_type, captures_[image_type], captures_[image_type]->PostProcessSettings, noise_setting);
             copyCameraSettingsToSceneCapture(camera_, captures_[image_type]); //CinemAirSim

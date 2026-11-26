@@ -149,7 +149,22 @@ public:
 
         APlayerController* controller = actor->GetWorld()->GetFirstPlayerController();
 
-        controller->PlayerInput->AddActionMapping(action);
+        // BEIMING patch: AddActionMapping 是纯 append, 运行时重建 SimMode
+        // (机型切换) 每轮都绑定同一批按键, 相同映射无限追加且按键回调被
+        // 重复执行 —— 已存在相同映射则只补 BindAction 不重复加映射
+        bool action_exists = false;
+        for (const FInputActionKeyMapping& existing : controller->PlayerInput->ActionMappings) {
+            if (existing == action) { action_exists = true; break; }
+        }
+        // BEIMING patch: BindAction 同样是纯 append, 且 PlayerController 的
+        // InputComponent 跨 SimMode 重建持续存在 —— 每轮重建都会追加一批指向
+        // 旧(已销毁)SimMode 的委托, 无限累积。AirSim 的 ActionName 是插件专属
+        // 命名, 绑定前移除同名同事件的旧绑定是安全的
+        UInputComponent* Input = controller->InputComponent;
+        if (Input) {
+            Input->RemoveActionBinding(action_name, on_press_or_release ? IE_Pressed : IE_Released);
+        }
+
         return controller->InputComponent->BindAction(action_name, on_press_or_release ? IE_Pressed : IE_Released, actor, func);
     }
 

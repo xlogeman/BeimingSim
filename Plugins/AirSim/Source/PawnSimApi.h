@@ -180,10 +180,10 @@ private: //vars
     Params params_;
     common_utils::UniqueValueMap<std::string, APIPCamera*> cameras_;
     common_utils::UniqueValueMap<std::string, ALight*> lights_;
-    // BEIMING patch: 由本类 SpawnActor 生成的相机/灯光（Pawn 蓝图自带的除外）。
-    // 重建 SimMode 会复用旧 Pawn 并重新走 setupCameras/LightsFromSettings，
-    // 不销毁上一轮生成的同用途 Actor 会随切换次数无限堆积（相机含渲染目标，泄漏 GPU 显存）
-    TArray<APIPCamera*> spawned_cameras_;
+    // BEIMING patch: 由本类 SpawnActor 生成的灯光（Pawn 蓝图自带的除外），
+    // 重建 SimMode 时先销毁上一轮的再重新生成，避免无限堆积。
+    // 相机不走此数组：v3 起改为按 BEIMING_Cam_<载具>_<键> 稳定名跨轮复用
+    // （反复创建销毁 SceneCapture 会使渲染器 ViewState/显存池持续膨胀）
     TArray<ALight*> spawned_lights_;
     msr::airlib::GeoPoint home_geo_point_;
 

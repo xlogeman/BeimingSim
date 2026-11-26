@@ -7,6 +7,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Misc/OutputDeviceNull.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "Misc/FileHelper.h"
 #include <memory>
@@ -1343,6 +1344,10 @@ bool ASimModeBase::SetWorldLightVisibility(const std::string& light_name, bool i
     {
         UAirBlueprintLib::RunCommandOnGameThread([this, light_name, is_visible]() {
             ALight* light = world_lights_[FString(light_name.c_str())];
+            // BEIMING patch: 重建 SimMode 会销毁上一轮世界灯再重生, 此期间
+            // RPC 仍可能命中旧 SimMode 的残留指针, 加 IsValid 防悬空
+            if (!IsValid(light))
+                return;
             light->SetEnabled(is_visible);
         }, true);        
         return true;
@@ -1356,6 +1361,9 @@ bool ASimModeBase::SetWorldLightIntensity(const std::string& light_name, float i
     {
         UAirBlueprintLib::RunCommandOnGameThread([this, light_name, intensity]() {
             ALight* light = world_lights_[FString(light_name.c_str())];
+            // BEIMING patch: 同上, 防命中已销毁的旧世界灯
+            if (!IsValid(light))
+                return;
             light->SetBrightness(intensity);
         }, true);
         return true;
@@ -1850,6 +1858,28 @@ bool ASimModeBase::createVehicleAtRuntime(const std::string& vehicle_name, const
     return true;
 }
 
+// BEIMING patch: 运行时重建 SimMode (机型切换/配置面板) 只销毁旧 SimMode
+// Actor, 上一轮 spawn 的世界级 Actor (世界灯/信标) 既不在 spawned_actors_
+// 里也没 attach 到任何将被销毁的对象, 会随切换次数无限堆积 —— 世界灯带
+// 阴影时光照/阴影 pass 成本线性增长, 信标带 mesh 的渲染代理逐次累积。
+// spawn 前按 BEIMING 专用 Tag 销毁上一轮实例 (先收集再统一销毁, 避免边
+// 迭代边销毁; 新旧 settings 不一致时多出的旧 Actor 也一并清掉)
+static const FName kAirSimWorldLightTag = TEXT("AirSimWorldLight");
+static const FName kAirSimBeaconTag = TEXT("AirSimBeacon");
+
+void ASimModeBase::destroySpawnedActorsByTag(const FName& tag)
+{
+    TArray<AActor*> to_destroy;
+    for (TActorIterator<AActor> ActorIterator(GetWorld()); ActorIterator; ++ActorIterator)
+    {
+        AActor* Actor = *ActorIterator;
+        if (IsValid(Actor) && Actor != this && Actor->Tags.Contains(tag))
+            to_destroy.Add(Actor);
+    }
+    for (AActor* Actor : to_destroy)
+        Actor->Destroy();
+}
+
 void ASimModeBase::setupVehiclesAndCamera()
 {
     //get UU origin of global NED frame
@@ -1892,6 +1922,8 @@ void ASimModeBase::setupVehiclesAndCamera()
 
 
         //add beacons from settings
+        // BEIMING patch: 重生前清掉上一轮 spawn 的信标 (旧 SimMode 销毁带不走它们)
+        destroySpawnedActorsByTag(kAirSimBeaconTag);
         for (auto const& beacon_setting_pair : getSettings().beacons)
         {
             //if vehicle is of type for derived SimMode and auto creatable
@@ -1926,22 +1958,28 @@ void ASimModeBase::setupVehiclesAndCamera()
 
                 if (beacon_setting.beacon_type.compare("fiducialmarker") == 0) {
                     AFiducialBeacon* spawned_beacon = static_cast<AFiducialBeacon*>(GetWorld()->SpawnActor<AFiducialBeacon>(spawn_position, spawn_rotation, pawn_spawn_params));
+                    if (IsValid(spawned_beacon))spawned_beacon->Tags.Add(kAirSimBeaconTag);   // BEIMING patch: 标记供下轮重建前销毁
                     spawned_beacon->setScale(beacon_setting.scale);
                 }
                 else if (beacon_setting.beacon_type.compare("uwbbeacon") == 0) {
                     AUWBBeacon* spawned_beacon = static_cast<AUWBBeacon*>(GetWorld()->SpawnActor<AUWBBeacon>(spawn_position, spawn_rotation, pawn_spawn_params));
+                    if (IsValid(spawned_beacon))spawned_beacon->Tags.Add(kAirSimBeaconTag);   // BEIMING patch
                 }
                 else if (beacon_setting.beacon_type.compare("wifibeacon") == 0) {
                     AWifiBeacon* spawned_beacon = static_cast<AWifiBeacon*>(GetWorld()->SpawnActor<AWifiBeacon>(spawn_position, spawn_rotation, pawn_spawn_params));
+                    if (IsValid(spawned_beacon))spawned_beacon->Tags.Add(kAirSimBeaconTag);   // BEIMING patch
                 }
                 else if (beacon_setting.beacon_type.compare("dynamicblockbeacon") == 0) {
                     ADynamicBlockBeacon* spawned_beacon = static_cast<ADynamicBlockBeacon*>(GetWorld()->SpawnActor<ADynamicBlockBeacon>(spawn_position, spawn_rotation, pawn_spawn_params));
+                    if (IsValid(spawned_beacon))spawned_beacon->Tags.Add(kAirSimBeaconTag);   // BEIMING patch
                 }
                 else if (beacon_setting.beacon_type.compare("dynamicrackbeacon") == 0) {
                     ADynamicRackBeacon* spawned_beacon = static_cast<ADynamicRackBeacon*>(GetWorld()->SpawnActor<ADynamicRackBeacon>(spawn_position, spawn_rotation, pawn_spawn_params));
+                    if (IsValid(spawned_beacon))spawned_beacon->Tags.Add(kAirSimBeaconTag);   // BEIMING patch
                 }
                 else {
                     ATemplateBeacon* spawned_beacon = static_cast<ATemplateBeacon*>(GetWorld()->SpawnActor<ATemplateBeacon>(spawn_position, spawn_rotation, pawn_spawn_params));
+                    if (IsValid(spawned_beacon))spawned_beacon->Tags.Add(kAirSimBeaconTag);   // BEIMING patch
                 }
 
                 //this->GetWorld()->SpawnActor<AActor>(ATemplateBeacon)
@@ -1997,10 +2035,14 @@ void ASimModeBase::setupVehiclesAndCamera()
                 spawned_passive_echo_beacon->draw_debug_all_lines_ = passive_echo_beacon_setting.draw_debug_all_lines;
                 spawned_passive_echo_beacon->draw_debug_duration_ = passive_echo_beacon_setting.draw_debug_duration;
                 spawned_passive_echo_beacon->FinishSpawning(FTransform(spawn_rotation, spawn_position));
+                if (IsValid(spawned_passive_echo_beacon))spawned_passive_echo_beacon->Tags.Add(kAirSimBeaconTag);   // BEIMING patch: 标记供下轮重建前销毁
             }
         }
 
         // Add world lights from settings
+        // BEIMING patch: 重生前清掉上一轮 spawn 的世界灯 (旧 SimMode 销毁带不走它们,
+        // 带阴影的累积灯会线性抬高光照/阴影 pass 成本)
+        destroySpawnedActorsByTag(kAirSimWorldLightTag);
         for (auto const& world_light_setting_pair : getSettings().world_lights)
         {
             const auto& world_light_settings = *world_light_setting_pair.second;
@@ -2096,6 +2138,8 @@ void ASimModeBase::setupVehiclesAndCamera()
 
                 if (IsValid(light))
                 {
+                    // BEIMING patch: 标记供下轮重建前销毁 (世界灯不随旧 SimMode 销毁)
+                    light->Tags.Add(kAirSimWorldLightTag);
                     // Set other common settings
                     ULightComponent* lightComponent = light->GetComponentByClass<ULightComponent>();
                     lightComponent->SetIntensity(world_light_settings.intensity);            
