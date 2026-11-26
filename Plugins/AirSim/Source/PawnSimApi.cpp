@@ -201,13 +201,26 @@ void PawnSimApi::createCamerasFromSettings()
         const FString CameraName = VehiclePrefix + camera_setting_pair.first.c_str();
         APIPCamera* camera = Reusable.FindRef(CameraName);
         if (camera) {
-            // 复用：摆回 settings 指定位姿（与新建路径的世界坐标语义一致）
-            camera->SetActorLocationAndRotation(camera_transform.GetLocation(),
-                                                camera_transform.GetRotation().Rotator());
-            // 仅未挂接（external 相机）或父级变化时才重新挂接，保持相对变换
-            if (!setting.external && camera->GetRootComponent() &&
-                camera->GetRootComponent()->GetAttachParent() != bodyMesh) {
-                camera->AttachToComponent(bodyMesh, FAttachmentTransformRules::KeepRelativeTransform);
+            // 复用：摆回 settings 指定位姿。camera_transform 里的位置是
+            // "相对 NED 原点的纯偏移量"（原版新建路径靠 spawn 到该偏移量再
+            // KeepRelative 挂接，等效于 Pawn 的相对变换）。相机已挂在
+            // bodyMesh 上时必须直接写相对变换——SetActorLocationAndRotation
+            // 是世界坐标语义，会把相机摆到世界原点附近，相对偏移恒差 Pawn
+            // 的世界位置，导致机型切换后新 settings 的相机位姿不生效
+            if (camera->GetRootComponent() &&
+                camera->GetRootComponent()->GetAttachParent() == bodyMesh) {
+                camera->GetRootComponent()->SetRelativeLocationAndRotation(
+                    camera_transform.GetLocation(),
+                    camera_transform.GetRotation().Rotator());
+            }
+            else {
+                // 未挂接（如旧 Pawn 被销毁后父级悬空）：写世界坐标再挂接，
+                // KeepRelative 会把当前偏移量原样转为新 Pawn 的相对变换
+                camera->SetActorLocationAndRotation(camera_transform.GetLocation(),
+                                                    camera_transform.GetRotation().Rotator());
+                if (!setting.external && camera->GetRootComponent()) {
+                    camera->AttachToComponent(bodyMesh, FAttachmentTransformRules::KeepRelativeTransform);
+                }
             }
         }
         else {
