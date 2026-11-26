@@ -1379,6 +1379,13 @@ void ASimModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
     sky_sphere_ = nullptr;
     sun_ = nullptr;
 
+    // BEIMING patch: 移除加载屏 Widget。每个 SimMode 实例都有自己的加载屏并
+    // AddToViewport，重建 SimMode 时若不移除，僵尸 Widget 会随切换次数堆积在视口
+    if (loading_screen_widget_) {
+        loading_screen_widget_->RemoveFromParent();
+        loading_screen_widget_ = nullptr;
+    }
+
     spawned_actors_.Empty();
     vehicle_sim_apis_.clear();
 

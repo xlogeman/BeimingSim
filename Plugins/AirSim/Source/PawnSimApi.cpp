@@ -156,6 +156,15 @@ void PawnSimApi::createCamerasFromSettings()
     camera_spawn_params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
     const auto& transform = getNedTransform();
 
+    // BEIMING patch: 先销毁上一轮由本函数生成的相机再重新生成，否则重建 SimMode
+    // 时旧相机会一直附着在 Pawn 上无限堆积（每台含 SceneCapture + 渲染目标，泄漏显存）。
+    // Pawn 蓝图自带相机不在 spawned_cameras_ 里，不受影响
+    for (APIPCamera* OldCamera : spawned_cameras_) {
+        if (IsValid(OldCamera))
+            OldCamera->Destroy();
+    }
+    spawned_cameras_.Reset();
+
     //for each camera in settings
     for (const auto& camera_setting_pair : getVehicleSetting()->cameras) {
         const auto& setting = camera_setting_pair.second;
@@ -176,6 +185,8 @@ void PawnSimApi::createCamerasFromSettings()
         if (!setting.external){
             camera->AttachToComponent(bodyMesh, FAttachmentTransformRules::KeepRelativeTransform);
         }
+        // BEIMING patch: 记录本函数生成的相机，供下一轮重建时销毁
+        spawned_cameras_.Add(camera);
         //add on to our collection
         cameras_.insert_or_assign(camera_setting_pair.first, camera);
     }
@@ -188,6 +199,15 @@ void PawnSimApi::createAndInitializeFromSettings()
     light_spawn_params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
     light_spawn_params.bDeferConstruction = true;
     const auto& transform = getNedTransform();
+
+    // BEIMING patch: 先销毁上一轮由本函数生成的灯光再重新生成，否则重建 SimMode
+    // 时旧灯光会一直附着在 Pawn 上无限堆积（泄漏光照组件与阴影开销）。
+    // Pawn 蓝图自带灯光不在 spawned_lights_ 里，不受影响
+    for (ALight* OldLight : spawned_lights_) {
+        if (IsValid(OldLight))
+            OldLight->Destroy();
+    }
+    spawned_lights_.Reset();
 
     //for each light in settings
     for (const auto& light_setting_pair : getVehicleSetting()->lights) {
@@ -281,22 +301,25 @@ void PawnSimApi::createAndInitializeFromSettings()
         {
             // Set other common settings
             ULightComponent* lightComponent = light->GetComponentByClass<ULightComponent>();
-            lightComponent->SetIntensity(setting.intensity);            
+            lightComponent->SetIntensity(setting.intensity);
             lightComponent->SetCastShadows(setting.cast_shadows);
             if (setting.cast_shadows)
             {
-                lightComponent->SetCastVolumetricShadow(true);                
+                lightComponent->SetCastVolumetricShadow(true);
             }
             lightComponent->SetUseTemperature(true);
-            lightComponent->SetTemperature(setting.temperature);            
+            lightComponent->SetTemperature(setting.temperature);
             lightComponent->SetVisibility(setting.enable);
             lightComponent->SetLightColor(FColor(setting.color_r, setting.color_g, setting.color_b));
             // Attach to pawn
             light->AttachToComponent(bodyMesh, FAttachmentTransformRules::KeepRelativeTransform);
-            
+
+            // BEIMING patch: 记录本函数生成的灯光，供下一轮重建时销毁
+            spawned_lights_.Add(light);
+
             //add on to our collection
             lights_.insert_or_assign(light_setting_pair.first, light);
-        }      
+        }
     }
 }
 

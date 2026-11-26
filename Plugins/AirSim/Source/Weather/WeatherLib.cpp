@@ -38,6 +38,17 @@ void UWeatherLib::initWeather(UWorld* World, TArray<AActor*> ActorsToAttachTo)
         UClass* WeatherActorClass = getWeatherActorPath().TryLoadClass<AActor>();
         if (WeatherActorClass) {
             for (int32 i = 0; i < ActorsToAttachTo.Num(); i++) {
+                // BEIMING patch: 先销毁上一轮附着在同一目标上的旧天气 Actor 再生成，
+                // 否则运行时重建 SimMode（机型切换/配置面板）会随次数无限堆积
+                // 天气粒子 Actor（Niagara 粒子持续占用渲染与内存）
+                TArray<AActor*> AttachedActors;
+                ActorsToAttachTo[i]->GetAttachedActors(AttachedActors);
+                for (AActor* AttachedActor : AttachedActors) {
+                    if (IsValid(AttachedActor) && AttachedActor->IsA(WeatherActorClass)) {
+                        AttachedActor->Destroy();
+                    }
+                }
+
                 const FVector Location = ActorsToAttachTo[i]->GetActorLocation();
                 const FRotator Rotation = ActorsToAttachTo[i]->GetActorRotation();
                 FActorSpawnParameters WeatherActorSpawnInfo;
