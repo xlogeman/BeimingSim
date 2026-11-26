@@ -185,7 +185,7 @@ void AWalkerAIController::MoveToNextPoint()
 			return;
 		}
 
-		// Failed：本段退化为直线移动（下一段会重新尝试寻路）
+		// Failed：同上，退化直线移动
 		UE_LOG(LogTemp, Warning,
 			TEXT("[WalkerAI] %s 寻路请求失败，本段改用直线移动。"),
 			*GetNameSafe(ControlledNPC));

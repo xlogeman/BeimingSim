@@ -4,7 +4,6 @@
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
-#include "Components/ButtonSlot.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/CheckBox.h"
@@ -17,7 +16,6 @@
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
-#include "Styling/CoreStyle.h"
 #include "Blueprint/WidgetTree.h"
 
 // AirSim 运行时 API：天气/暂停回读
@@ -142,7 +140,7 @@ void USimConfigWidget::BuildPanel(ASimConfigManager* InManager)
     Box->AddChildToVerticalBox(MakeLabel(TEXT("O 展开 / 收起"), 12, FLinearColor::Gray))
         ->SetPadding(FMargin(4, 8, 0, 0));
 
-    // 统一绑定滑条回调（AddDynamic 宏要求成员函数表达式直接可见，逐个显式绑定）
+    // 统一绑定滑条回调（AddDynamic 限制同 L104 注释）
     Sliders[Rain]->OnValueChanged.AddDynamic(this, &USimConfigWidget::OnSlider0);
     Sliders[Snow]->OnValueChanged.AddDynamic(this, &USimConfigWidget::OnSlider1);
     Sliders[Dust]->OnValueChanged.AddDynamic(this, &USimConfigWidget::OnSlider2);
@@ -234,7 +232,7 @@ void USimConfigWidget::ApplyLiveNow()
     {
         return;
     }
-    // 天气随滑条值整体应用：四项均为 0 时自动关闭特效，否则启用（取代原"启用天气特效"复选框）
+    // 天气随滑条值整体应用：四项均为 0 时自动关闭特效，否则启用
     const bool bWeatherEnabled = Sliders[Rain]->GetValue() > 0.f || Sliders[Snow]->GetValue() > 0.f
         || Sliders[Dust]->GetValue() > 0.f || Sliders[Fog]->GetValue() > 0.f;
     Manager->ApplyLive(
@@ -266,7 +264,6 @@ USlider* USimConfigWidget::MakeSliderRow(UVerticalBox* Parent, const FString& Na
     UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
         *FString::Printf(TEXT("SliderRow%d"), static_cast<int32>(Index)));
 
-    // 参数名
     USizeBox* NameBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(),
         *FString::Printf(TEXT("NameBox%d"), static_cast<int32>(Index)));
     NameBox->SetWidthOverride(NameWidth);
@@ -274,7 +271,6 @@ USlider* USimConfigWidget::MakeSliderRow(UVerticalBox* Parent, const FString& Na
     UHorizontalBoxSlot* NameSlot = Row->AddChildToHorizontalBox(NameBox);
     NameSlot->SetVerticalAlignment(VAlign_Center);
 
-    // 滑条
     USlider* Slider = WidgetTree->ConstructWidget<USlider>(USlider::StaticClass(),
         *FString::Printf(TEXT("Slider%d"), static_cast<int32>(Index)));
     Slider->SetWidgetStyle(MakeSliderStyle());
@@ -286,7 +282,6 @@ USlider* USimConfigWidget::MakeSliderRow(UVerticalBox* Parent, const FString& Na
     SliderSlot->SetVerticalAlignment(VAlign_Center);
     SliderSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 
-    // 数值
     USizeBox* ValueBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(),
         *FString::Printf(TEXT("ValueBox%d"), static_cast<int32>(Index)));
     ValueBox->SetWidthOverride(ValueWidth);

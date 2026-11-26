@@ -211,7 +211,7 @@ FVector AWalkerNPC::GetPatrolPointLocation(int32 Index) const
 {
 	const int32 Idx = Index % 2;
 
-	// 开局后一律使用定格的世界坐标（点挂在角色身上会跟着移动）
+	// 开局后一律使用定格坐标（理由见 bPatrolPointsCached 缓存处注释）
 	if (bPatrolPointsCached)
 	{
 		return CachedPatrolPoints[Idx];
