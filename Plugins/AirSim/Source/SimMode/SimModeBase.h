@@ -334,6 +334,9 @@ private:
     TMap<FString, ALight*> world_lights_;
 
 private:
+    // BEIMING patch: 按专用 Tag 销毁上一轮重建 spawn 的世界级 Actor
+    // (世界灯/信标 —— 它们不随旧 SimMode 销毁, 会随切换次数无限堆积)
+    void destroySpawnedActorsByTag(const FName& tag);
     void InitializeInstanceSegmentation();
     void InitializeAnnotation();
     void AddAnnotatorCamera(FString name, FObjectAnnotator::AnnotatorType type, float max_view_distance = -1.0f);

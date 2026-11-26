@@ -1,5 +1,6 @@
 #include "PawnSimApi.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Camera/CameraComponent.h"
@@ -152,18 +153,36 @@ void PawnSimApi::createCamerasFromSettings()
 {
     //UStaticMeshComponent* bodyMesh = UAirBlueprintLib::GetActorComponent<UStaticMeshComponent>(this, TEXT("BodyMesh"));
     USceneComponent* bodyMesh = params_.pawn->GetRootComponent();
-    FActorSpawnParameters camera_spawn_params;
-    camera_spawn_params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
     const auto& transform = getNedTransform();
 
-    // BEIMING patch: 先销毁上一轮由本函数生成的相机再重新生成，否则重建 SimMode
-    // 时旧相机会一直附着在 Pawn 上无限堆积（每台含 SceneCapture + 渲染目标，泄漏显存）。
-    // Pawn 蓝图自带相机不在 spawned_cameras_ 里，不受影响
-    for (APIPCamera* OldCamera : spawned_cameras_) {
-        if (IsValid(OldCamera))
-            OldCamera->Destroy();
+    // BEIMING patch v3: 相机改为"按稳定名字复用"，不再每轮销毁重建。
+    // v2 的"销毁重建"虽堵住了 Actor 无限堆积，但打包版实测（perf CSV）每次切换
+    // GPU 显存仍净增 25~40MB：UObject 能被 GC 回收，但渲染器为反复创建/销毁的
+    // SceneCaptureComponent2D 维护的 ViewState 与显存池只增不减，池持续膨胀。
+    // 改为与 Pawn 蓝图相机相同的复用模式：按 BEIMING_Cam_<载具>_<键> 稳定名
+    // 查找上一轮相机，重新定位/挂接并重配；仅 settings 新增的相机才 spawn、
+    // 移除/禁用的才销毁。SceneCapture 组件从此不再反复重建，池不再增长
+    const FString VehiclePrefix = TEXT("BEIMING_Cam_") + FString(params_.vehicle_name.c_str()) + TEXT("_");
+
+    // 本轮 settings 期望的相机名 -> 配置
+    TMap<FString, const AirSimSettings::CameraSetting*> Expected;
+    for (const auto& camera_setting_pair : getVehicleSetting()->cameras) {
+        if (!camera_setting_pair.second.enabled)
+            continue;
+        Expected.Add(VehiclePrefix + camera_setting_pair.first.c_str(), &camera_setting_pair.second);
     }
-    spawned_cameras_.Reset();
+
+    // 遍历世界中由本函数命名法生成的相机：仍需要的收入复用表，多余的销毁
+    TMap<FString, APIPCamera*> Reusable;
+    for (TActorIterator<APIPCamera> It(params_.pawn->GetWorld()); It; ++It) {
+        const FString CameraName = It->GetName();
+        if (!CameraName.StartsWith(VehiclePrefix))
+            continue;
+        if (Expected.Contains(CameraName))
+            Reusable.Add(CameraName, *It);
+        else
+            It->Destroy();
+    }
 
     //for each camera in settings
     for (const auto& camera_setting_pair : getVehicleSetting()->cameras) {
@@ -179,14 +198,30 @@ void PawnSimApi::createCamerasFromSettings()
                                     position,
                                     FVector(1., 1., 1.));
 
-        //spawn and attach camera to pawn
-
-        APIPCamera* camera = params_.pawn->GetWorld()->SpawnActor<APIPCamera>(params_.pip_camera_class, camera_transform, camera_spawn_params);
-        if (!setting.external){
-            camera->AttachToComponent(bodyMesh, FAttachmentTransformRules::KeepRelativeTransform);
+        const FString CameraName = VehiclePrefix + camera_setting_pair.first.c_str();
+        APIPCamera* camera = Reusable.FindRef(CameraName);
+        if (camera) {
+            // 复用：摆回 settings 指定位姿（与新建路径的世界坐标语义一致）
+            camera->SetActorLocationAndRotation(camera_transform.GetLocation(),
+                                                camera_transform.GetRotation().Rotator());
+            // 仅未挂接（external 相机）或父级变化时才重新挂接，保持相对变换
+            if (!setting.external && camera->GetRootComponent() &&
+                camera->GetRootComponent()->GetAttachParent() != bodyMesh) {
+                camera->AttachToComponent(bodyMesh, FAttachmentTransformRules::KeepRelativeTransform);
+            }
         }
-        // BEIMING patch: 记录本函数生成的相机，供下一轮重建时销毁
-        spawned_cameras_.Add(camera);
+        else {
+            // 首次出现该相机：spawn 并挂接到 Pawn
+            FActorSpawnParameters camera_spawn_params;
+            camera_spawn_params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AdjustIfPossibleButAlwaysSpawn;
+            camera_spawn_params.Name = FName(*CameraName);
+            camera = params_.pawn->GetWorld()->SpawnActor<APIPCamera>(params_.pip_camera_class, camera_transform, camera_spawn_params);
+            if (!camera)
+                continue;
+            if (!setting.external){
+                camera->AttachToComponent(bodyMesh, FAttachmentTransformRules::KeepRelativeTransform);
+            }
+        }
         //add on to our collection
         cameras_.insert_or_assign(camera_setting_pair.first, camera);
     }

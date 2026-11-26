@@ -159,6 +159,11 @@ private: //methods
                                               bool force_linear_gamma);
     void setNoiseMaterial(int image_type, UObject* outer, FPostProcessSettings& obj, const NoiseSetting& settings);
     void setDistortionMaterial(int image_type, UObject* outer, FPostProcessSettings& obj);
+    // BEIMING patch: 摘除已挂到 captures_/camera_ 上的全部材质 MID
+    // (Blendable 列表只增不减, 复用相机每轮重建都会重新 Create+Add,
+    // 不清理则随 SimMode 重建次数无限叠加 GPU 后处理 pass)。逻辑取自
+    // 原 EndPlay, 提取成方法供 setupCameraFromSettings 重设前调用
+    void clearMaterialBlendables();
     static void updateCameraPostProcessingSetting(FPostProcessSettings& obj, const CaptureSetting& setting);
     //CinemAirSim
     static void updateCameraSetting(UCineCameraComponent* camera, const CaptureSetting& setting, const NedTransform& ned_transform);
