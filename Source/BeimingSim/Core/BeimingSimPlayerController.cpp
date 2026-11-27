@@ -114,42 +114,50 @@ void ABeimingSimPlayerController::ToggleFreeFlyCamera()
     }
     else
     {
-        // 切回载具
+        // 切回载具。先判定切回对象类别：无人机走相机导演恢复原视图模式；
+        // 人物直接 SetViewTarget 回人物自身相机（SpringArm 跟随，即人物身后），
+        // "从哪切的回哪去"，不能把人物视角恢复成无人机相机的追拍/FPV
+        const bool bReturnToDrone = IsValid(SavedVehiclePawn) && Cast<AFlyingPawn>(SavedVehiclePawn) != nullptr;
         if (IsValid(SavedVehiclePawn))
         {
             Possess(SavedVehiclePawn);
 
-            // 恢复进入自由视角前的视图模式（如飞机后方的 SpringArmChase 追拍视角）。
-            // inputEventXxxView 内部会 setMode + showToScreen（SetViewTarget 到对应相机）。
-            // 仅当找不到 Director 或没有记录时，才退回载具默认相机。
-            bool bRestored = false;
-            for (TActorIterator<AAirSimCameraDirector> It(GetWorld()); It; ++It)
+            if (bReturnToDrone)
             {
-                if (bSavedDirectorModeValid)
+                // 恢复进入自由视角前的视图模式（如飞机后方的 SpringArmChase 追拍视角）。
+                // inputEventXxxView 内部会 setMode + showToScreen（SetViewTarget 到对应相机）。
+                // 仅当找不到 Director 或没有记录时，才退回载具默认相机。
+                bool bRestored = false;
+                for (TActorIterator<AAirSimCameraDirector> It(GetWorld()); It; ++It)
                 {
-                    RestoreCameraDirectorView(*It);
-                    bRestored = true;
-                }
-                else
-                {
-                    APIPCamera* FpvCam = It->getFpvCamera();
-                    if (FpvCam && FpvCam->IsAttachedTo(SavedVehiclePawn))
+                    if (bSavedDirectorModeValid)
                     {
-                        It->inputEventFpvView();
+                        RestoreCameraDirectorView(*It);
                         bRestored = true;
                     }
+                    else
+                    {
+                        APIPCamera* FpvCam = It->getFpvCamera();
+                        if (FpvCam && FpvCam->IsAttachedTo(SavedVehiclePawn))
+                        {
+                            It->inputEventFpvView();
+                            bRestored = true;
+                        }
+                    }
+                    break;
                 }
-                break;
+                if (!bRestored)
+                {
+                    SetViewTarget(SavedVehiclePawn);
+                }
             }
-            if (!bRestored)
+            else
             {
                 SetViewTarget(SavedVehiclePawn);
             }
         }
 
-        // 恢复输入态：切回的是无人机则恢复载具空闲态；
-        // 否则（人物等其他操控对象）恢复其对应的操控输入模式
-        const bool bReturnToDrone = IsValid(SavedVehiclePawn) && Cast<AFlyingPawn>(SavedVehiclePawn) != nullptr;
+        // 恢复输入态：无人机恢复载具空闲态；人物恢复其对应的操控输入模式
         SavedVehiclePawn = nullptr;
         bFreeFlyActive = false;
         bSavedDirectorModeValid = false;
