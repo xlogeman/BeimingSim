@@ -1,0 +1,98 @@
+#include "DroneAppearanceApplier.h"
+
+#include "Engine/World.h"
+#include "Components/StaticMeshComponent.h"
+#include "GameFramework/RotatingMovementComponent.h"
+
+#include "Vehicles/Multirotor/FlyingPawn.h"
+
+void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWorld* World)
+{
+    if (!Pawn || !SourceClass || !World)
+    {
+        return;
+    }
+
+    // 注意：蓝图 CDO 上不包含在蓝图编辑器里添加的组件（SCS 组件只在实例构造时创建），
+    // 因此这里临时生成一个实例来读取装配状态，读完立刻销毁（同帧内，不会渲染出来）
+    FActorSpawnParameters Params;
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    Params.ObjectFlags |= RF_Transient;
+    AActor* Source = World->SpawnActor<AActor>(SourceClass, FTransform::Identity, Params);
+    if (!Source)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("DroneSwitcher: 生成机型 %s 的临时实例失败"),
+            *SourceClass->GetName());
+        return;
+    }
+
+    // 1. 机身：把蓝图根组件的网格套到当前 Pawn 的根组件（碰撞跟随网格资产）
+    if (UStaticMeshComponent* LiveRoot = Cast<UStaticMeshComponent>(Pawn->GetRootComponent()))
+    {
+        if (const UStaticMeshComponent* SourceRoot = Cast<UStaticMeshComponent>(Source->GetRootComponent()))
+        {
+            if (SourceRoot->GetStaticMesh())
+            {
+                LiveRoot->SetStaticMesh(SourceRoot->GetStaticMesh());
+            }
+            // 同步材质覆盖：蓝图里在组件 Elements 槽位指定的配色必须一并复制，
+            // 否则 Pawn 上残留的旧材质会盖住新网格自带的配色
+            LiveRoot->OverrideMaterials = SourceRoot->OverrideMaterials;
+            LiveRoot->MarkRenderStateDirty();
+        }
+    }
+
+    // 2. 旋翼槽位：按 Rotation0~3 逐个复制蓝图里对应桨叶的网格/位置/可见性
+    for (int32 i = 0; i < 4; ++i)
+    {
+        const FName RotName = FName(*FString::Printf(TEXT("Rotation%d"), i));
+
+        URotatingMovementComponent* LiveRot = nullptr;
+        TArray<URotatingMovementComponent*> LiveRots;
+        Pawn->GetComponents<URotatingMovementComponent>(LiveRots);
+        for (URotatingMovementComponent* Comp : LiveRots)
+        {
+            if (Comp->GetFName() == RotName)
+            {
+                LiveRot = Comp;
+                break;
+            }
+        }
+        UStaticMeshComponent* LiveBlade = LiveRot ? Cast<UStaticMeshComponent>(LiveRot->UpdatedComponent) : nullptr;
+        if (!LiveBlade)
+        {
+            continue;
+        }
+
+        URotatingMovementComponent* SourceRot = nullptr;
+        TArray<URotatingMovementComponent*> SourceRots;
+        Source->GetComponents<URotatingMovementComponent>(SourceRots);
+        for (URotatingMovementComponent* Comp : SourceRots)
+        {
+            if (Comp->GetFName() == RotName)
+            {
+                SourceRot = Comp;
+                break;
+            }
+        }
+        UStaticMeshComponent* SourceBlade = SourceRot ? Cast<UStaticMeshComponent>(SourceRot->UpdatedComponent) : nullptr;
+
+        if (SourceBlade && SourceBlade->GetStaticMesh())
+        {
+            LiveBlade->SetStaticMesh(SourceBlade->GetStaticMesh());
+            LiveBlade->SetRelativeTransform(SourceBlade->GetRelativeTransform());
+            LiveBlade->SetVisibility(SourceBlade->IsVisible(), true);
+            // 同步桨叶的材质覆盖，避免沿用 AirSim 原配色
+            LiveBlade->OverrideMaterials = SourceBlade->OverrideMaterials;
+            LiveBlade->MarkRenderStateDirty();
+        }
+        else
+        {
+            // 蓝图里该槽位为空：清空并隐藏
+            LiveBlade->SetStaticMesh(nullptr);
+            LiveBlade->SetVisibility(false, true);
+        }
+    }
+
+    Source->Destroy();
+}

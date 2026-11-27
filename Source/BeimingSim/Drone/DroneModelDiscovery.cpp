@@ -1,0 +1,223 @@
+#include "DroneModelDiscovery.h"
+
+#include "Engine/Blueprint.h"
+#include "AssetRegistry/AssetRegistryModule.h"
+#include "Modules/ModuleManager.h"
+#include "GameFramework/Character.h"
+
+#include "Vehicles/Multirotor/FlyingPawn.h"
+
+void FDroneModelDiscovery::DiscoverModels(const FString& ScanPath,
+    const FString& DefaultPawnBlueprintPath, const FString& DefaultModelName,
+    TArray<TSoftClassPtr<AFlyingPawn>>& OutClasses, TArray<FString>& OutNames)
+{
+    OutClasses.Reset();
+    OutNames.Reset();
+
+    // 第 0 项固定为 AirSim 自带的默认机型（支持"切回默认"）。
+    // 存的是蓝图生成的类（*_C）：UBlueprint 是编辑器专用类型，打包版无法加载，
+    // 资产路径追加 "_C" 后即指向其 BlueprintGeneratedClass（编辑器/打包版均可加载）
+    {
+        FString ClassPath = DefaultPawnBlueprintPath;
+        if (!ClassPath.EndsWith(TEXT("_C")))
+        {
+            ClassPath += TEXT("_C");
+        }
+        OutClasses.Add(TSoftClassPtr<AFlyingPawn>(FSoftObjectPath(ClassPath)));
+        OutNames.Add(DefaultModelName);
+    }
+
+    IAssetRegistry* Registry = nullptr;
+    if (FModuleManager::Get().IsModuleLoaded("AssetRegistry"))
+    {
+        Registry = &FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
+    }
+    if (!Registry)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("DroneSwitcher: AssetRegistry 不可用，菜单将只有默认机型"));
+        return;
+    }
+
+#if WITH_EDITOR
+    // 编辑器下确保扫描目录已入注册表（启动早期可能还没异步扫到）。
+    // 打包版绝不能调用（尤其带 ForceRescan）：打包资产在 pak 里、磁盘上不存在，
+    // 会把该路径的注册表条目按"磁盘已删除"清空，导致查不到任何机型
+    Registry->ScanPathsSynchronous({ ScanPath }, true);
+#endif
+
+    // 按目录扫描全部资产（打包版注册表不保证有类派生数据，不做类过滤），
+    // 循环里按"蓝图/生成的类"特征预筛后加载验证
+    FARFilter Filter;
+    Filter.PackagePaths.Add(FName(*ScanPath));
+    Filter.bRecursivePaths = true;
+
+    TArray<FAssetData> Assets;
+    Registry->GetAssets(Filter, Assets);
+    UE_LOG(LogTemp, Log, TEXT("DroneSwitcher: 扫描 %s 下资产 %d 个"), *ScanPath, Assets.Num());
+
+    TArray<FString> TempNames;
+    TArray<TSoftClassPtr<AFlyingPawn>> TempClasses;
+    TSet<FName> SeenPackages;
+    for (const FAssetData& Asset : Assets)
+    {
+        // 预筛：只要蓝图资产（编辑器下类为 Blueprint；打包下资产即生成的类，
+        // 对象路径以 "_C" 结尾）。材质/网格/纹理等直接跳过，避免无谓加载
+        const FString ObjectPath = Asset.ToSoftObjectPath().ToString();
+        const bool bIsBlueprintAsset =
+            Asset.AssetClassPath == UBlueprint::StaticClass()->GetClassPathName();
+        const bool bIsGeneratedClass = ObjectPath.EndsWith(TEXT("_C"));
+        if (!bIsBlueprintAsset && !bIsGeneratedClass)
+        {
+            continue;
+        }
+
+        // 编辑器下同一蓝图可能同时命中多个查询，按包名去重
+        if (SeenPackages.Contains(Asset.PackageName))
+        {
+            continue;
+        }
+        SeenPackages.Add(Asset.PackageName);
+
+        // 补 "_C" 后缀（原理见 DiscoveredClasses 注释）
+        FString ClassPath = ObjectPath;
+        if (!ClassPath.EndsWith(TEXT("_C")))
+        {
+            ClassPath += TEXT("_C");
+        }
+
+        // 同步加载验证：确为 AFlyingPawn 子类才收入菜单（花括号初始化避免 most vexing parse）
+        TSoftClassPtr<AFlyingPawn> ClassRef{ FSoftObjectPath(ClassPath) };
+        UClass* LoadedClass = ClassRef.LoadSynchronous();
+        if (!LoadedClass || !LoadedClass->IsChildOf(AFlyingPawn::StaticClass()))
+        {
+            continue;
+        }
+
+        TempClasses.Add(ClassRef);
+        // 显示名取蓝图资产名（BP_X450 -> X450）。打包版资产名可能带 "_C" 后缀
+        // （资产即生成的类），所以从包名推导更稳妥：/Game/UAV/BP_X450 -> X450
+        FString PackageName = Asset.PackageName.ToString();
+        int32 SlashIdx = 0;
+        PackageName.FindLastChar('/', SlashIdx);
+        FString Name = PackageName.Mid(SlashIdx + 1);
+        Name.RemoveFromStart(TEXT("BP_"));
+        TempNames.Add(Name);
+    }
+
+    // 按显示名字母序排序（不区分大小写），菜单展示与索引对应关系保持一致
+    TArray<int32> Order;
+    for (int32 i = 0; i < TempNames.Num(); ++i)
+    {
+        Order.Add(i);
+    }
+    Order.Sort([&TempNames](int32 A, int32 B)
+    {
+        return FCString::Stricmp(*TempNames[A], *TempNames[B]) < 0;
+    });
+    for (int32 Idx : Order)
+    {
+        OutClasses.Add(TempClasses[Idx]);
+        OutNames.Add(TempNames[Idx]);
+        UE_LOG(LogTemp, Log, TEXT("DroneSwitcher: 发现机型 %s (%s)"),
+            *TempNames[Idx], *TempClasses[Idx].ToSoftObjectPath().ToString());
+    }
+}
+
+void FDroneModelDiscovery::DiscoverCharacters(const FString& ScanPath,
+    const FString& DefaultClassPath, const FString& DefaultDisplayName,
+    const TArray<FString>& ExtraClassPaths, const TArray<FString>& ExtraDisplayNames,
+    TArray<TSoftClassPtr<APawn>>& OutClasses, TArray<FString>& OutNames)
+{
+    OutClasses.Reset();
+    OutNames.Reset();
+
+    // 第 0 项固定为自研 C++ 人物（传统输入绑定，不依赖任何蓝图/输入资产）
+    auto AddFixedCharacter = [&OutClasses, &OutNames](const FString& InPath, const FString& DisplayName)
+    {
+        if (InPath.IsEmpty())
+        {
+            return;
+        }
+        FString ClassPath = InPath;
+        if (!ClassPath.EndsWith(TEXT("_C")) && !ClassPath.StartsWith(TEXT("/Script/")))
+        {
+            ClassPath += TEXT("_C");
+        }
+        OutClasses.Add(TSoftClassPtr<APawn>(FSoftObjectPath(ClassPath)));
+        OutNames.Add(DisplayName);
+    };
+    AddFixedCharacter(DefaultClassPath, DefaultDisplayName);
+
+    // 其它纯 C++ 角色（如商城 SciFi Beast），按登记顺序排在默认人物之后
+    for (int32 i = 0; i < ExtraClassPaths.Num(); ++i)
+    {
+        AddFixedCharacter(ExtraClassPaths[i],
+            ExtraDisplayNames.IsValidIndex(i) ? ExtraDisplayNames[i] : TEXT("角色"));
+    }
+
+    // 扫描 CharacterScanPath（递归）下的 ACharacter 子类蓝图，新增角色零代码
+    IAssetRegistry* Registry = nullptr;
+    if (FModuleManager::Get().IsModuleLoaded("AssetRegistry"))
+    {
+        Registry = &FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
+    }
+    if (Registry && !ScanPath.IsEmpty())
+    {
+#if WITH_EDITOR
+        Registry->ScanPathsSynchronous({ ScanPath }, true);
+#endif
+        FARFilter Filter;
+        Filter.PackagePaths.Add(FName(*ScanPath));
+        Filter.bRecursivePaths = true;
+        TArray<FAssetData> Assets;
+        Registry->GetAssets(Filter, Assets);
+
+        TSet<FName> SeenPackages;
+        TArray<FString> TempNames;
+        TArray<TSoftClassPtr<APawn>> TempClasses;
+        for (const FAssetData& Asset : Assets)
+        {
+            const FString ObjectPath = Asset.ToSoftObjectPath().ToString();
+            const bool bIsBlueprintAsset =
+                Asset.AssetClassPath == UBlueprint::StaticClass()->GetClassPathName();
+            const bool bIsGeneratedClass = ObjectPath.EndsWith(TEXT("_C"));
+            if (!bIsBlueprintAsset && !bIsGeneratedClass)
+            {
+                continue;
+            }
+            if (SeenPackages.Contains(Asset.PackageName))
+            {
+                continue;
+            }
+            SeenPackages.Add(Asset.PackageName);
+
+            FString ClassPath = ObjectPath;
+            if (!ClassPath.EndsWith(TEXT("_C")))
+            {
+                ClassPath += TEXT("_C");
+            }
+            TSoftClassPtr<APawn> ClassRef{ FSoftObjectPath(ClassPath) };
+            UClass* LoadedClass = ClassRef.LoadSynchronous();
+            if (!LoadedClass || !LoadedClass->IsChildOf(ACharacter::StaticClass()))
+            {
+                continue;
+            }
+
+            TempClasses.Add(ClassRef);
+            FString PackageName = Asset.PackageName.ToString();
+            int32 SlashIdx = 0;
+            PackageName.FindLastChar('/', SlashIdx);
+            FString Name = PackageName.Mid(SlashIdx + 1);
+            Name.RemoveFromStart(TEXT("BP_"));
+            TempNames.Add(Name);
+        }
+
+        for (int32 i = 0; i < TempNames.Num(); ++i)
+        {
+            OutClasses.Add(TempClasses[i]);
+            OutNames.Add(TempNames[i]);
+            UE_LOG(LogTemp, Log, TEXT("DroneSwitcher: 发现人物 %s (%s)"),
+                *TempNames[i], *TempClasses[i].ToSoftObjectPath().ToString());
+        }
+    }
+}

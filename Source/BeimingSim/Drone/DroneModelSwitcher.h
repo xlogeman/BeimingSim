@@ -19,6 +19,11 @@ class UBlendSpace;
  * 当前多旋翼 Pawn 的外观（机身 + 桨叶），飞控/物理/API 完全不受影响。
  * 由 BeimingSimGameMode 在 BeginPlay 自动生成，无需在关卡里摆放。
  *
+ * 本类负责状态编排（UPROPERTY 保活、定时器、菜单绑定、Possession）；
+ * 纯逻辑已拆到同目录服务：FDroneModelDiscovery（扫描）、FDroneAppearanceApplier
+ * （换装）、FDroneThumbnailService（拍照）、FDroneSettingsSwitcher（配置切换）、
+ * FCharacterAssetPrewarmer（人物资产预热）。
+ *
  * 类别切换（BEIMING）：菜单顶部有类别页签（无人机 / 人物 / 车辆占位）。
  * 跨类别切换走 Possession 路线——所有 Pawn 常驻场景，只切换 PlayerController
  * 持有的对象，原对象不销毁：切到人物后无人机原地待命，地面站/外部 API 控制
@@ -28,8 +33,8 @@ class UBlendSpace;
  * 设计说明：
  * - 外观装配完全在内容浏览器的无人机蓝图里做（BP_X450 / BP_X300 / BP_X100 …），
  *   编辑器里随时打开蓝图即可看到装配效果；
- * - 切换时读取所选蓝图 Class Default Object 的组件配置（机身网格、桨叶网格、
- *   相对变换、可见性），原样套到正在飞的 Pawn 上；
+ * - 切换时读取所选蓝图临时实例的组件配置（机身网格、桨叶网格、相对变换、可见性），
+ *   原样套到正在飞的 Pawn 上；
  * - 菜单自动扫描 /Game/UAV 下所有 AFlyingPawn 子类蓝图，新增机型零代码。
  */
 UCLASS()
@@ -78,7 +83,7 @@ public:
 
     /**
      * 额外固定列出的 C++ 角色类（路径格式同 CharacterClassPath，如 /Script/BeimingSim.SciFiBeastCharacter）。
-     * 排在默认人物之后、扫描到的蓝图人物之前；新增纯 C++ 角色在此登记即可，无需改 DiscoverCharacters。
+     * 排在默认人物之后、扫描到的蓝图人物之前；新增纯 C++ 角色在此登记即可，无需改扫描逻辑。
      */
     UPROPERTY(EditAnywhere, Category = "DroneSwitch")
     TArray<FString> ExtraCharacterClasses;
@@ -95,10 +100,6 @@ private:
     void CreateWidgetInternal();
     void BindTabKey();
     void ToggleMenu();
-    /** 发现人物条目：默认人物 + ExtraCharacterClasses + 扫描 CharacterScanPath 下的 ACharacter 子类蓝图 */
-    void DiscoverCharacters();
-    /** 预热人物资产：同步加载全部人物类并硬引用钉住（防 GC 后首切整链重载卡顿），C++ 默认人物的外观软引用一并加载钉住 */
-    void PrewarmCharacters();
     /** 获取下标对应的人物 Pawn；不存在则生成（跨类别切换保留，不销毁） */
     APawn* EnsureCharacterPawn(int32 Index);
     /** 切到人物操控：Possession 换对象，无人机不销毁、地面站控制不受影响 */
@@ -109,36 +110,22 @@ private:
     void OnCharacterPicked(int32 Index);
     /** 同步初始选中态；无人机 Pawn 由 AirSim SimMode 延迟生成，未就绪时定时重试 */
     void SyncInitialSelection();
-    void DiscoverModels();
     /** 为每个机型生成 3D 预览缩略图并更新菜单（BeginPlay 后延迟调用） */
     void GenerateThumbnails();
     /** 缩略图阶段 2：等一拍后逐个拍照并销毁临时实例 */
     void CapturePendingThumbnails();
-    /** 把临时生成的机型实例拍成一张预览图（深色背景，只渲染该 Actor） */
-    UTextureRenderTarget2D* CaptureThumbnail(AActor* Source) const;
     AFlyingPawn* FindDronePawn() const;
     /** 获取当前机型对应的菜单下标（显式跟踪 CurrentModelIndex；未同步时返回 -1） */
     int32 GetCurrentModelIndex() const;
     /** 从无人机 Pawn 的类推断机型下标（仅初始同步用）：先精确匹配类，再退回
      *  IsChildOf 取最派生的一项。外观切换不换 Pawn 类，运行期不能靠它区分机型 */
     int32 InferModelIndexFromClass() const;
-    /** 通过 AirSim SimMode 重置仿真：无人机瞬移回初始起飞坐标并重置飞控/物理 */
-    void ResetSimulation();
-
-    /**
-     * 机型级配置切换（BEIMING）：Documents/AirSim 下存在 settings_<机型>.json 时，
-     * 把它设为 AirSim 当前生效的 settings 文件并原地重建 SimMode（该机型的
-     * 传感器/PhysicsParams/相机等配置随之生效）；不存在则沿用默认 settings.json。
-     * 两种情况最后都会整体重置仿真（重建场景下延迟到 SimMode 重建完成后执行）。
-     */
-    void SwitchModelSettings(const FString& ModelName);
-    void ApplyAppearanceFromBlueprint(AFlyingPawn* Pawn, UClass* SourceClass);
 
     UFUNCTION()
     void ApplyModel(int32 Index);
 
     /**
-     * 某机型条目行尾"设置"按钮：收起机型菜单并唤出居中的仿真配置面板，
+     * 某机型条目行尾"设置"按钮：保持菜单展开并唤出居中的仿真配置面板，
      * 面板自动选中该机型对应的载具 settings 条目（按菜单显示名匹配）
      */
     UFUNCTION()
@@ -194,7 +181,7 @@ private:
     // 人物资产预热的硬引用（UPROPERTY 引用阻止 GC）：资产被回收后首次切人物
     // 会整链同步重载（蓝图类/网格/动画），游戏线程卡顿可达数秒，足以令地面站
     // 全体 RPC 同时超时断连 → 云台误复位。蓝图人物的外观由蓝图类硬引用
-    // （钉住类即钉住外观）；C++ 默认人物的外观走软引用，由 PrewarmCharacters
+    // （钉住类即钉住外观）；C++ 默认人物的外观走软引用，由预热步骤
     // 单独加载并钉住（与 CharacterClasses 一一对应之外的资产按加载结果平铺）
     UPROPERTY(Transient)
     TArray<TObjectPtr<UClass>> PrewarmedClasses;
