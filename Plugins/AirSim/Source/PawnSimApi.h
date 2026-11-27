@@ -121,7 +121,10 @@ protected: //additional interface for derived class
 
 public: //Unreal specific methods
     PawnSimApi(const Params& params);
-    // BEIMING patch: 析构时断开 PawnEvents 上的信号槽位（重建 SimMode 后旧 Pawn 仍存活）
+    // BEIMING patch: 幂等断开 PawnEvents 上的信号槽位（重建 SimMode 后旧 Pawn 仍存活）。
+    // 析构前由 SimModeBase::EndPlay 在游戏线程提前调用——provider 销毁移交关停
+    // 辅助线程后，析构可能运行在 Pawn 已被销毁之后，不能再解引用 pawn_events
+    void disconnectPawnEvents();
     virtual ~PawnSimApi();
 
     //returns one of the cameras attached to the pawn

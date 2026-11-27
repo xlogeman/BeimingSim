@@ -23,14 +23,26 @@ PawnSimApi::PawnSimApi(const Params& params)
 // BEIMING patch: 重建 SimMode 时旧 PawnSimApi 会先于旧 Pawn 销毁（EndPlay 只 clear
 // vehicle_sim_apis_，不销毁 Pawn Actor），若不断开注册在 PawnEvents 上的槽位，
 // 僵尸 Pawn 下一次 Tick 仍会 emit 到已释放对象，导致 Signal.hpp emit 处 vcall 崩溃
-PawnSimApi::~PawnSimApi()
+void PawnSimApi::disconnectPawnEvents()
 {
     if (params_.pawn_events) {
-        if (pawn_tick_signal_id_ >= 0)
+        if (pawn_tick_signal_id_ >= 0) {
             params_.pawn_events->getPawnTickSignal().disconnect(pawn_tick_signal_id_);
-        if (collision_signal_id_ >= 0)
+            pawn_tick_signal_id_ = -1;
+        }
+        if (collision_signal_id_ >= 0) {
             params_.pawn_events->getCollisionSignal().disconnect(collision_signal_id_);
+            collision_signal_id_ = -1;
+        }
     }
+}
+
+PawnSimApi::~PawnSimApi()
+{
+    // BEIMING patch: 断连幂等化（断开后 id 置 -1）。正常路径由 SimModeBase::EndPlay
+    // 在游戏线程提前断连；provider 销毁移交关停辅助线程后，本析构可能运行在
+    // 辅助线程且 Pawn Actor 已被销毁，此时此处为空操作，不能再解引用 pawn_events
+    disconnectPawnEvents();
 }
 
 void PawnSimApi::initialize()

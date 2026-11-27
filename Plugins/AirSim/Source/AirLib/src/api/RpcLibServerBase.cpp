@@ -31,6 +31,8 @@ STRICT_MODE_OFF
 #include "api/RpcLibAdaptorsBase.hpp"
 #include <functional>
 #include <thread>
+#include <memory>
+#include <future>
 
 STRICT_MODE_ON
 
@@ -695,16 +697,26 @@ namespace airlib
         pimpl_->stop();
     }
 
-    void RpcLibServerBase::stopAndDestroyAsync()
+    std::shared_future<void> RpcLibServerBase::stopAndDestroyAsync(std::function<void()> deferred_cleanup)
     {
         // BEIMING patch: 完整关停序列整体移交辅助线程；pimpl 与 wrapper（本对象，
         // 经虚析构）都在辅助线程销毁。调用方（SimModeBase::stopApiServer）随后必须
         // 放弃所有权（release 而非 delete）且不得再触碰本对象
         impl* raw = pimpl_.release();
         if (raw == nullptr) {
-            return;
+            return std::shared_future<void>();
         }
-        std::thread([this, raw]() {
+        // BEIMING patch v3: 可选清理回调移交辅助线程，在 worker 全部 join 之后
+        // 执行 —— 用于释放在途 handler 可能仍在使用的对象（ApiProvider/
+        // WorldSimApi，随 handler 阻塞等待游戏线程），保证 handler 结束前对象
+        // 必然存活。quiesced future 在 join 完成后（清理回调之前）置就绪，
+        // 调用方可边泵任务边等待
+        auto quiesced = std::make_shared<std::promise<void>>();
+        std::shared_future<void> future = quiesced->get_future().share();
+        std::function<void()>* cleanup = deferred_cleanup
+            ? new std::function<void()>(std::move(deferred_cleanup))
+            : nullptr;
+        std::thread([this, raw, cleanup, quiesced]() {
             try {
                 // BEIMING patch v2: 不要调用 close_sessions！
                 // rpclib 2.3.0 的 server_session::close()/close_sessions 在写完成
@@ -722,8 +734,23 @@ namespace airlib
             catch (...) {
                 // 关停失败也不能让辅助线程抛异常终止进程
             }
+            try {
+                quiesced->set_value(); // join 完成：在途 handler 已全部结束
+            }
+            catch (...) {
+            }
+            if (cleanup != nullptr) {
+                try {
+                    (*cleanup)();
+                }
+                catch (...) {
+                    // 清理失败同样不能让辅助线程抛异常终止进程
+                }
+                delete cleanup;
+            }
             delete this; // 虚析构（pimpl_ 已为空，见 ~RpcLibServerBase 的判空）
         }).detach();
+        return future;
     }
 
     void* RpcLibServerBase::getServer() const

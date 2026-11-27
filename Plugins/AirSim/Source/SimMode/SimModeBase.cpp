@@ -11,6 +11,9 @@
 #include "Kismet/BlueprintFunctionLibrary.h"
 #include "Misc/FileHelper.h"
 #include <memory>
+#include <functional>
+#include <future>
+#include <chrono>
 #include "AirBlueprintLib.h"
 #include "Annotation/ObjectAnnotator.h"
 #include "LidarCamera.h"
@@ -1375,9 +1378,19 @@ void ASimModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     FRecordingThread::stopRecording();
     FRecordingThread::killRecording();
+    // BEIMING patch v2: 先在游戏线程断开各 PawnSimApi 与 Pawn 事件的信号注册
+    // （幂等，析构时跳过）。world_sim_api_/api_provider_ 的销毁随后移交关停
+    // 辅助线程，届时 Pawn 可能已被销毁，~PawnSimApi 不能再解引用 pawn_events
+    if (api_provider_) {
+        for (auto& api : api_provider_->getVehicleSimApis()) {
+            static_cast<PawnSimApi*>(api)->disconnectPawnEvents();
+        }
+    }
     // BEIMING patch: 先异步安全关停 API server（断开客户端会话、移交辅助线程
     // quiesce worker），再销毁 provider——RPC handler 的调用目标是 world/provider API，
-    // 顺序反了会让在途调用悬空（关卡退出/PIE 结束时客户端在线同样会崩）
+    // 顺序反了会让在途调用悬空（关卡退出/PIE 结束时客户端在线同样会崩）。
+    // v2: world_sim_api_/api_provider_ 的销毁已在 stopApiServer 中随清理回调
+    // 移交辅助线程，下面两行 reset 只是空指针兜底
     stopApiServer();
     world_sim_api_.reset();
     api_provider_.reset();
@@ -1733,12 +1746,38 @@ void ASimModeBase::startApiServer()
 }
 void ASimModeBase::stopApiServer()
 {
-    if (api_server_ != nullptr) {
-        // BEIMING patch: RPC server 的关停+销毁整体移交辅助线程，游戏线程立即返回。
-        // 客户端（地面站）在线时同步关停存在竞态崩溃与死锁风险，详见
-        // RpcLibServerBase.cpp 中 impl::stopAndDeleteAsync 的注释
-        api_server_->stopAndDestroyAsync();
-        api_server_.release(); // 所有权已随 pimpl 移交辅助线程
+    if (api_server_ == nullptr) {
+        return;
+    }
+    // BEIMING patch v3: RPC server 的关停+销毁整体移交辅助线程；world_sim_api_/
+    // api_provider_ 的销毁随清理回调一并移交（在 join 全部 worker 之后执行）。
+    // 在途 handler（地面站在线时持续拉图）阻塞等待游戏线程执行渲染任务，
+    // 游戏线程立即 reset 会与之竞态（ESC 停止 PIE 时表现为 RPC 线程
+    // getWorldSimApi 访问违例，崩掉整个编辑器）；同步 join 则会死锁
+    std::shared_ptr<msr::airlib::WorldSimApiBase> world_api(world_sim_api_.release());
+    std::shared_ptr<msr::airlib::ApiProvider> provider(api_provider_.release());
+    std::shared_future<void> quiesced = api_server_->stopAndDestroyAsync([world_api, provider]() mutable {
+        world_api.reset();
+        provider.reset();
+    });
+    api_server_.release(); // 所有权已随 pimpl 移交辅助线程
+
+    // 游戏线程边泵任务边等待 quiesce：worker 阻塞的渲染任务由本线程执行，
+    // 使其尽快结束并 join。等待期间 world/provider/vehicle/camera 全部存活
+    // （本函数尚未返回、EndPlay 未继续），在途 handler 不会悬空；
+    // quiesce 后 io 已停、不会再有新 handler，辅助线程清理即安全
+    constexpr double QUIESCE_TIMEOUT_SEC = 5.0;
+    const double t_start = FPlatformTime::Seconds();
+    while (quiesced.valid() &&
+           quiesced.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
+        FTaskGraphInterface::Get().ProcessThreadUntilIdle(ENamedThreads::GameThread);
+        if (FPlatformTime::Seconds() - t_start > QUIESCE_TIMEOUT_SEC) {
+            UE_LOG(LogTemp, Warning,
+                   TEXT("SimModeBase::stopApiServer: RPC 关停等待超时（%.1fs），剩余在途请求随辅助线程清理兜底"),
+                   QUIESCE_TIMEOUT_SEC);
+            break;
+        }
+        FPlatformProcess::Sleep(0.002f);
     }
 }
 bool ASimModeBase::isApiServerStarted()
@@ -2294,7 +2333,7 @@ void ASimModeBase::drawDistanceSensorDebugPoints()
                         10, // size
                         FColor::Green,
                         false, // persistent (never goes away)
-                        0.03 // LifeTime: point leaves a trail on moving object
+                        0.03f // LifeTime: point leaves a trail on moving object
                     );
                 }
             }
