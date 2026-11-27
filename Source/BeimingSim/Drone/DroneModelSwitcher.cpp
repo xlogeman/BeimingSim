@@ -367,7 +367,9 @@ void ADroneModelSwitcher::SyncInitialSelection()
 {
     if (FindDronePawn())
     {
-        // 根据场景中实际飞行的机型同步初始选中态（选中项不可点击）
+        // 根据场景中实际飞行的机型同步初始选中态（选中项不可点击）。
+        // 仅此处从 Pawn 类推断一次，之后以 ApplyModel 的显式跟踪为准
+        CurrentModelIndex = InferModelIndexFromClass();
         if (MenuWidget)
         {
             MenuWidget->HighlightSelected(GetCurrentModelIndex());
@@ -415,22 +417,41 @@ void ADroneModelSwitcher::ResetSimulation()
 
 int32 ADroneModelSwitcher::GetCurrentModelIndex() const
 {
+    // BEIMING：外观切换只换网格/材质、不换 Pawn 类，且机型蓝图派生自默认机型
+    // 蓝图时 IsChildOf 会把一切 Pawn 都判成第 0 项（默认机型）→"重复选择当前
+    // 机型"早退，永远切不回默认。故运行期一律以此处显式跟踪值为准
+    return CurrentModelIndex;
+}
+
+int32 ADroneModelSwitcher::InferModelIndexFromClass() const
+{
     const AFlyingPawn* Pawn = FindDronePawn();
     if (!Pawn)
     {
         return -1;
     }
-    // 与已发现的机型类逐一比对。启动时机型类都还是未加载的软引用，
-    // 必须同步加载后才能比较（缩略图阶段本就会全部加载，无额外开销）
+    // 机型类仍是未加载的软引用，必须同步加载后才能比较
+    // 1) 精确匹配：Pawn 类就是某机型的蓝图生成类（settings.json 指定的机型）
     for (int32 i = 0; i < DiscoveredClasses.Num(); ++i)
     {
         UClass* ModelClass = DiscoveredClasses[i].LoadSynchronous();
-        if (ModelClass && Pawn->GetClass()->IsChildOf(ModelClass))
+        if (ModelClass && Pawn->GetClass() == ModelClass)
         {
             return i;
         }
     }
-    return -1;
+    // 2) 派生匹配：机型蓝图互为派生链时 IsChildOf 会同时命中多项，取最派生的一项
+    int32 Best = -1;
+    for (int32 i = 0; i < DiscoveredClasses.Num(); ++i)
+    {
+        UClass* ModelClass = DiscoveredClasses[i].LoadSynchronous();
+        if (ModelClass && Pawn->GetClass()->IsChildOf(ModelClass) &&
+            (Best == -1 || ModelClass->IsChildOf(DiscoveredClasses[Best].LoadSynchronous())))
+        {
+            Best = i;
+        }
+    }
+    return Best;
 }
 
 void ADroneModelSwitcher::OpenSettingsPanel(int32 ModelIndex)
@@ -513,6 +534,8 @@ void ADroneModelSwitcher::ApplyModel(int32 Index)
         return;
     }
     ApplyAppearanceFromBlueprint(Pawn, ModelClass);
+    // 显式跟踪当前机型（外观切换不换 Pawn 类，不能靠类推断，见 GetCurrentModelIndex）
+    CurrentModelIndex = Index;
     const FString Name = DisplayNames.IsValidIndex(Index) ? DisplayNames[Index]
         : DiscoveredClasses[Index].ToSoftObjectPath().GetAssetName();
     // 换外观后按机型切换 settings 文件并整体重置（等效重新点击 Play）：
