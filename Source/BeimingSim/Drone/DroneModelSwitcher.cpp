@@ -33,6 +33,7 @@
 #include "Character/SciFiBeastCharacter.h"
 #include "Engine/SkeletalMesh.h"
 #include "Animation/AnimSequence.h"
+#include "Animation/BlendSpace.h"
 
 ADroneModelSwitcher::ADroneModelSwitcher()
 {
@@ -805,6 +806,7 @@ void ADroneModelSwitcher::PrewarmCharacters()
     PrewarmedMeshes.Reset();
     PrewarmedAnimClasses.Reset();
     PrewarmedAnims.Reset();
+    PrewarmedBlendSpaces.Reset();
     for (const TSoftClassPtr<APawn>& ClassRef : CharacterClasses)
     {
         UClass* Loaded = ClassRef.LoadSynchronous();
@@ -831,6 +833,10 @@ void ADroneModelSwitcher::PrewarmCharacters()
         if (ASciFiBeastCharacter* BeastCDO = Cast<ASciFiBeastCharacter>(Loaded->GetDefaultObject()))
         {
             BeastCDO->PinAnimationAssets(PrewarmedAnims);
+            if (UBlendSpace* BlendSpace = BeastCDO->LocomotionAsset.LoadSynchronous())
+            {
+                PrewarmedBlendSpaces.Add(BlendSpace);
+            }
         }
     }
 }

@@ -12,6 +12,7 @@ class UTexture;
 class UTextureRenderTarget2D;
 class USkeletalMesh;
 class UAnimSequence;
+class UBlendSpace;
 
 /** 当前被 PlayerController 操控的类别 */
 enum class EControlCategory : uint8
@@ -209,9 +210,13 @@ private:
     UPROPERTY(Transient)
     TArray<TObjectPtr<USkeletalMesh>> PrewarmedMeshes;
 
-    /** 裸动画角色的动画资产硬引用（SciFiBeast 等，无 AnimBP 时由 C++ 状态机播放） */
+    /** 裸动画角色的动画资产硬引用（SciFiBeast 等，无 AnimBP 时由混合空间播放） */
     UPROPERTY(Transient)
     TArray<TObjectPtr<UAnimSequence>> PrewarmedAnims;
+
+    /** 移动混合空间资产硬引用，防首次切换时 GC 回收导致卡顿 */
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UBlendSpace>> PrewarmedBlendSpaces;
 
     UPROPERTY(Transient)
     TArray<TObjectPtr<UClass>> PrewarmedAnimClasses;

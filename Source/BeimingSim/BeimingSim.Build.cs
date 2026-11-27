@@ -16,6 +16,13 @@ public class BeimingSim : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[] { "AIModule", "NavigationSystem", "GameplayTasks", "Slate", "SlateCore" });
 
+		// 编辑器首次启动时生成 SciFi Beast 的混合空间资产（AddSample/ResampleData 是 editor-only API）；
+		// 打包目标完全不包含这部分代码，也不链接这些编辑器模块
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "AssetTools", "EditorScriptingUtilities" });
+		}
+
 		// Source 按功能分子目录（Core/Camera/Drone/Walker），
 		// 代码中以 "Core/xxx.h" 这种模块根相对路径 include，需把模块根目录加入搜索路径。
 		PrivateIncludePaths.Add(ModuleDirectory);

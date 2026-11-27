@@ -3,7 +3,6 @@
 #include "Animation/AnimationAsset.h"
 #include "Animation/BlendSpace.h"
 #include "Animation/AnimSingleNodeInstance.h"
-#include "UObject/UnrealType.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "GameFramework/CharacterMovementComponent.h"
@@ -16,30 +15,6 @@ namespace
     FSoftObjectPath BeastAnimPath(const TCHAR* AnimName)
     {
         return FSoftObjectPath(FString::Printf(TEXT("%s%s.%s"), AnimPathPrefix, AnimName, AnimName));
-    }
-
-    // UBlendSpace 的轴参数在 protected 区，且引擎是 MinimalAPI 不能跨模块派生，
-    // 这里用反射直接改运行时实例的轴配置（不生成/依赖任何资产）
-    void SetBlendAxis(UBlendSpace* BlendSpace, int32 Index, const TCHAR* Name,
-        float Min, float Max, int32 GridNum, bool bWrapInput)
-    {
-        FArrayProperty* ArrayProp = FindFProperty<FArrayProperty>(
-            UBlendSpace::StaticClass(), TEXT("BlendParameters"));
-        if (!ArrayProp)
-        {
-            return;
-        }
-        FScriptArrayHelper Helper(ArrayProp, ArrayProp->ContainerPtrToValuePtr<void>(BlendSpace));
-        if (!Helper.IsValidIndex(Index))
-        {
-            return;
-        }
-        FBlendParameter& Param = *reinterpret_cast<FBlendParameter*>(Helper.GetRawPtr(Index));
-        Param.DisplayName = Name;
-        Param.Min = Min;
-        Param.Max = Max;
-        Param.GridNum = GridNum;
-        Param.bWrapInput = bWrapInput;
     }
 }
 
@@ -88,21 +63,18 @@ void ASciFiBeastCharacter::BeginPlay()
     Super::BeginPlay();
 
     PinAnimationAssets(LoadedAnims);
-    AnimIdle = IdleAnim.LoadSynchronous();
-    AnimWalkF = WalkForwardAnim.LoadSynchronous();
-    AnimWalkB = WalkBackAnim.LoadSynchronous();
-    AnimWalkL = WalkLeftAnim.LoadSynchronous();
-    AnimWalkR = WalkRightAnim.LoadSynchronous();
-    AnimRun = RunAnim.LoadSynchronous();
     AnimJumpLoop = JumpLoopAnim.LoadSynchronous();
     AnimJumpEnd = JumpEndAnim.LoadSynchronous();
 
-    if (LoadedAnims.Num() == 0)
+    // 混合空间资产由编辑器首次启动时生成（BS_BeastLocomotion），运行时只加载播放，
+    // 不调用 AddSample/ResampleData 等 WITH_EDITOR API，打包目标可正常编译
+    LocomotionBlendSpace = LocomotionAsset.LoadSynchronous();
+    if (!LocomotionBlendSpace)
     {
         UE_LOG(LogTemp, Warning,
-            TEXT("SciFiBeastCharacter: 动画资产全部加载失败，请检查 /Game/SciFi_Beast06/Animations"));
+            TEXT("SciFiBeastCharacter: 混合空间资产加载失败：%s（请重启编辑器重新生成）"),
+            *LocomotionAsset.ToSoftObjectPath().ToString());
     }
-    BuildLocomotionBlendSpace();
     PlayAsset(LocomotionBlendSpace, true);
 }
 
@@ -110,63 +82,6 @@ void ASciFiBeastCharacter::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
     UpdateAnimation(DeltaTime);
-}
-
-void ASciFiBeastCharacter::BuildLocomotionBlendSpace()
-{
-    if (!AnimIdle || !AnimWalkF || !AnimWalkB || !AnimWalkL || !AnimWalkR || !AnimRun)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SciFiBeastCharacter: 移动动画缺失，跳过混合空间构造"));
-        return;
-    }
-
-    LocomotionBlendSpace = NewObject<UBlendSpace>(this, TEXT("BeastLocomotionBS"));
-    LocomotionBlendSpace->SetSkeleton(const_cast<USkeleton*>(AnimIdle->GetSkeleton()));
-
-    const float S = FMath::Max(WalkSpeed, 1.f);
-    const float R = FMath::Max(RunSpeed, S + 1.f);
-    SetBlendAxis(LocomotionBlendSpace, 0, TEXT("Speed"), 0.f, R, 8, false);
-    SetBlendAxis(LocomotionBlendSpace, 1, TEXT("Direction"), -180.f, 180.f, 8, true);
-
-    // 输入平滑：起步/停车/转向连续过渡；damping 0.7 柔和且不过冲
-    for (int32 Axis = 0; Axis < 2; ++Axis)
-    {
-        LocomotionBlendSpace->InterpolationParam[Axis].InterpolationTime = AnimSmoothTime;
-        LocomotionBlendSpace->InterpolationParam[Axis].DampingRatio = 0.7f;
-    }
-    LocomotionBlendSpace->AddSample(AnimIdle, FVector(0.f, 0.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimWalkF, FVector(S, 0.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimWalkB, FVector(S, 180.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimWalkB, FVector(S, -180.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimWalkL, FVector(S, -90.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimWalkR, FVector(S, 90.f, 0.f));
-
-    // 四个斜向（左前/右前/左后/右后）：资源包没有斜向动画，
-    // 在 45°/135° 两侧各放一个相邻方向的采样点，让斜向精确落在两种步态的过渡区，
-    // 转向斜向时是连续的混合而不是直接跳到某个正交方向
-    LocomotionBlendSpace->AddSample(AnimWalkF, FVector(S, 44.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimWalkR, FVector(S, 46.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimWalkF, FVector(S, -44.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimWalkL, FVector(S, -46.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimWalkB, FVector(S, 136.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimWalkR, FVector(S, 134.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimWalkB, FVector(S, -136.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimWalkL, FVector(S, -134.f, 0.f));
-
-    // 包里只有一份向前 Run，四个方向都放同一序列：高速时步频一致，不会再突变回 Walk
-    LocomotionBlendSpace->AddSample(AnimRun, FVector(R, 0.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimRun, FVector(R, 90.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimRun, FVector(R, -90.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimRun, FVector(R, 180.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimRun, FVector(R, -180.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimRun, FVector(R, 45.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimRun, FVector(R, -45.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimRun, FVector(R, 135.f, 0.f));
-    LocomotionBlendSpace->AddSample(AnimRun, FVector(R, -135.f, 0.f));
-    LocomotionBlendSpace->ValidateSampleData();
-    // 关键：ValidateSampleData 只校验采样点；运行时新建的 BlendSpace 没有资源加载流程，
-    // 必须显式生成三角剖分（BlendSpaceData），否则采样返回空 → 只有参考姿势的"平移"
-    LocomotionBlendSpace->ResampleData();
 }
 
 void ASciFiBeastCharacter::PlayAsset(UAnimationAsset* Asset, bool bLooping)
