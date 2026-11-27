@@ -3,9 +3,9 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "DroneTypes.h"
+#include "DroneSwitchEntryWidget.h"
 #include "DroneSwitchWidget.generated.h"
 
-class UButton;
 class UBorder;
 class UCanvasPanel;
 class UCanvasPanelSlot;
@@ -22,6 +22,9 @@ class UVerticalBox;
  * 支持悬停高亮与当前选中机型高亮；点击当前选中机型仍广播（从人物等类别切回
  * 无人机的入口），同机型重复换装由 Switcher 侧守卫忽略。
  * 悬停条目时在菜单面板左侧弹出固定位置的大图预览与机型介绍/参数（不随鼠标移动）。
+ *
+ * 条目与页签都是独立 UUserWidget，通过带 Index 的动态委托向上广播，
+ * 因此机型/人物数量不再有硬上限，也不需要固定槽位 UFUNCTION。
  */
 UCLASS()
 class BEIMINGSIM_API UDroneSwitchWidget : public UUserWidget
@@ -76,55 +79,16 @@ public:
 protected:
     virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
-    // UButton 的 OnClicked 只支持动态委托，这里用固定槽位的 UFUNCTION 分发（最多 8 个机型）
-    UFUNCTION() void OnPick0();
-    UFUNCTION() void OnPick1();
-    UFUNCTION() void OnPick2();
-    UFUNCTION() void OnPick3();
-    UFUNCTION() void OnPick4();
-    UFUNCTION() void OnPick5();
-    UFUNCTION() void OnPick6();
-    UFUNCTION() void OnPick7();
-
-    // 悬停/取消悬停也用固定槽位分发（同上；取消悬停统一走 OnEntryUnhover）
-    UFUNCTION() void OnHover0();
-    UFUNCTION() void OnHover1();
-    UFUNCTION() void OnHover2();
-    UFUNCTION() void OnHover3();
-    UFUNCTION() void OnHover4();
-    UFUNCTION() void OnHover5();
-    UFUNCTION() void OnHover6();
-    UFUNCTION() void OnHover7();
-    UFUNCTION() void OnEntryUnhover();
-    // 行尾"设置"按钮：固定槽位分发（同上）
-    UFUNCTION() void OnSettings0();
-    UFUNCTION() void OnSettings1();
-    UFUNCTION() void OnSettings2();
-    UFUNCTION() void OnSettings3();
-    UFUNCTION() void OnSettings4();
-    UFUNCTION() void OnSettings5();
-    UFUNCTION() void OnSettings6();
-    UFUNCTION() void OnSettings7();
-
-    // 类别页签：固定槽位分发（仅 3 个类别）
-    UFUNCTION() void OnCategory0();
-    UFUNCTION() void OnCategory1();
-    UFUNCTION() void OnCategory2();
-
-    // 人物条目：固定槽位分发（最多 4 个人物）
-    UFUNCTION() void OnPickChar0();
-    UFUNCTION() void OnPickChar1();
-    UFUNCTION() void OnPickChar2();
-    UFUNCTION() void OnPickChar3();
+    // 行/页签委托入口：下标由委托携带，不再需要固定槽位函数
+    UFUNCTION() void HandleEntryClicked(int32 Index);
+    UFUNCTION() void HandleEntryHovered(int32 Index);
+    UFUNCTION() void HandleEntryUnhovered();
+    UFUNCTION() void HandleEntrySettings(int32 Index);
+    UFUNCTION() void HandleCharacterClicked(int32 Index);
+    UFUNCTION() void HandleCategoryClicked(int32 Index);
 
 private:
     UTextBlock* MakeLabel(const FString& Text, int32 FontSize, FLinearColor Color) const;
-    UButton* MakeEntryButton(int32 Index);
-    void ApplyEntryStyle(int32 Index);
-    UButton* MakeCategoryButton(int32 Index);
-    void ApplyCategoryStyle(int32 Index);
-    UButton* MakeCharacterEntryButton(int32 Index);
-    void ApplyCharacterEntryStyle(int32 Index);
     /** 统一的人物选中入口：广播人物下标并收起面板 */
     void RequestPickCharacter(int32 Index);
     /** 统一的选中入口：无效下标直接忽略；点击当前选中机型也广播（切回无人机入口），同机型重复换装由 Switcher 侧忽略 */
@@ -144,9 +108,9 @@ private:
     UPROPERTY()
     UCanvasPanelSlot* PanelSlot = nullptr;
 
-    /** 类别页签按钮（与 CategoryNames 一一对应） */
+    /** 类别页签（与 CategoryNames 一一对应） */
     UPROPERTY()
-    TArray<TObjectPtr<UButton>> CategoryButtons;
+    TArray<TObjectPtr<UDroneSwitchCategoryWidget>> CategoryRows;
 
     /** 无人机条目容器（按类别切换可见性） */
     UPROPERTY()
@@ -160,24 +124,13 @@ private:
     UPROPERTY()
     TObjectPtr<UTextBlock> VehicleHintLabel = nullptr;
 
+    /** 机型行（与 ModelNames / EntryInfos 一一对应） */
     UPROPERTY()
-    TArray<TObjectPtr<UButton>> EntryButtons;
+    TArray<TObjectPtr<UDroneSwitchEntryWidget>> EntryRows;
 
+    /** 人物行（与 CharacterNames 一一对应） */
     UPROPERTY()
-    TArray<TObjectPtr<UImage>> EntryImages;
-
-    UPROPERTY()
-    TArray<TObjectPtr<UTextBlock>> EntryLabels;
-
-    /** 人物条目按钮/缩略图/名称 */
-    UPROPERTY()
-    TArray<TObjectPtr<UButton>> CharButtons;
-
-    UPROPERTY()
-    TArray<TObjectPtr<UImage>> CharImages;
-
-    UPROPERTY()
-    TArray<TObjectPtr<UTextBlock>> CharLabels;
+    TArray<TObjectPtr<UDroneSwitchEntryWidget>> CharRows;
 
     /** 与条目一一对应的机型缩略图纹理（悬停弹窗用大图） */
     UPROPERTY(Transient)
@@ -210,12 +163,12 @@ private:
     TObjectPtr<UVerticalBox> TooltipParamBox = nullptr;
 
     TArray<FString> ModelNames;
-    /** 人物条目显示名（与 CharButtons 一一对应） */
+    /** 人物条目显示名（与 CharRows 一一对应） */
     TArray<FString> CharacterNames;
     int32 SelectedIndex = 0;
     /** 当前选中的类别页（0=无人机 1=人物 2=车辆占位） */
     int32 SelectedCategory = 0;
-    /** 当前选中的某些型人物条目（-1 为未选中） */
+    /** 当前选中的人物条目（-1 为未选中） */
     int32 SelectedCharIndex = -1;
     bool bOpen = false;
     float CurrentX = 390.f;
