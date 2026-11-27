@@ -13,6 +13,7 @@
 #include "common/ImageCaptureBase.hpp"
 #include "sensors/SensorCollection.hpp"
 #include "sensors/lidar/GPULidarBase.hpp"
+#include "sensors/lidar/RaycastLidarBase.hpp"
 #include "sensors/lidar/LidarBase.hpp"
 #include "sensors/echo/EchoBase.hpp"
 #include "sensors/imu/ImuBase.hpp"
@@ -184,6 +185,49 @@ Some methods may not be applicable to specific vehicle in which case an exceptio
             }
             if (lidar == nullptr)
                 throw VehicleControllerException(Utils::stringf("No GPU lidar with name %s exist on vehicle", lidar_name.c_str()));
+
+            lidar->setPose(pose);
+        }
+
+        // BEIMING patch: 自研碰撞射线雷达 APIs
+        virtual RaycastLidarData getRaycastLidarData(const std::string& lidar_name) const
+        {
+            const RaycastLidarBase* lidar = nullptr;
+
+            // Find raycast lidar with the given name (for empty input name, return the first one found)
+            uint count_lidars = getSensors().size(SensorBase::SensorType::RaycastLidar);
+            for (uint i = 0; i < count_lidars; i++)
+            {
+                const RaycastLidarBase* current_lidar = static_cast<const RaycastLidarBase*>(getSensors().getByType(SensorBase::SensorType::RaycastLidar, i));
+                if (current_lidar != nullptr && (current_lidar->getName() == lidar_name || lidar_name == ""))
+                {
+                    lidar = current_lidar;
+                    break;
+                }
+            }
+            if (lidar == nullptr)
+                throw VehicleControllerException(Utils::stringf("No raycast lidar with name %s exist on vehicle", lidar_name.c_str()));
+
+            return lidar->getOutput();
+        }
+
+        // Sets the runtime pose of the named raycast lidar
+        virtual void simSetRaycastLidarPose(const std::string& lidar_name, const Pose& pose) const
+        {
+            const SensorBase* lidar = nullptr;
+
+            uint count_lidars = getSensors().size(SensorBase::SensorType::RaycastLidar);
+            for (uint i = 0; i < count_lidars; i++)
+            {
+                const SensorBase* current_lidar = getSensors().getByType(SensorBase::SensorType::RaycastLidar, i);
+                if (current_lidar != nullptr && (current_lidar->getName() == lidar_name || lidar_name == ""))
+                {
+                    lidar = current_lidar;
+                    break;
+                }
+            }
+            if (lidar == nullptr)
+                throw VehicleControllerException(Utils::stringf("No raycast lidar with name %s exist on vehicle", lidar_name.c_str()));
 
             lidar->setPose(pose);
         }

@@ -12,11 +12,13 @@
 #include "Engine/SkeletalMesh.h"
 #include "Modules/ModuleManager.h"
 #include "Misc/CoreDelegates.h"
+#include "Misc/PackageName.h"
 #include "UObject/UnrealType.h"
 
 namespace
 {
     const TCHAR* BeastBSAsset = TEXT("/Game/SciFi_Beast06/Animations/BS_BeastLocomotion");
+    const TCHAR* BeastBSObject = TEXT("/Game/SciFi_Beast06/Animations/BS_BeastLocomotion.BS_BeastLocomotion");
     const TCHAR* BeastMeshAsset = TEXT("/Game/SciFi_Beast06/Mesh/SK_SciFi_Beast06_Skin1.SK_SciFi_Beast06_Skin1");
     const TCHAR* BeastAnimPrefix = TEXT("/Game/SciFi_Beast06/Animations/");
 
@@ -57,6 +59,19 @@ void EnsureBeastBlendSpace()
     // 资产只在用户正常打开编辑器时生成一次。
     if (IsRunningCommandlet())
     {
+        return;
+    }
+
+    // OnPostEngineInit 早于 AssetRegistryGather 完成，DoesAssetExist 会把磁盘上已有资产
+    // 误判为不存在，随后 CreateAsset 触发“覆写现有Object”弹窗。
+    // 先直接检查包文件并按完整对象路径加载，不依赖资产注册表。
+    FString ExistingPackageFilename;
+    if (FPackageName::DoesPackageExist(BeastBSAsset, &ExistingPackageFilename))
+    {
+        if (!LoadObject<UBlendSpace>(nullptr, BeastBSObject))
+        {
+            UE_LOG(LogTemp, Warning, TEXT("SciFiBeast: 混合空间资产存在但加载失败，跳过生成: %s"), *ExistingPackageFilename);
+        }
         return;
     }
     if (UEditorAssetLibrary::DoesAssetExist(BeastBSAsset))
