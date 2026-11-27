@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
-#include "SimConfigManager.h"
+#include "SimSettingsTypes.h"
 #include "Types/SlateEnums.h"
 #include "SimSettingsWidget.generated.h"
 
