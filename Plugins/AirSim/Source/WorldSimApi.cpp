@@ -1005,8 +1005,12 @@ std::vector<WorldSimApi::ImageCaptureBase::ImageResponse> WorldSimApi::getImages
 {
     std::vector<ImageCaptureBase::ImageResponse> responses;
 
+    // BEIMING patch: SimMode 关停/重建窗口期或 vehicle_name 不存在时返回空指针，
+    // 此时返回空响应（地面站本次轮询拿不到图），不能解引用空指针
     const UnrealImageCapture* camera = simmode_->getImageCapture(vehicle_name);
-    camera->getImages(requests, responses);
+    if (camera) {
+        camera->getImages(requests, responses);
+    }
 
     return responses;
 }
