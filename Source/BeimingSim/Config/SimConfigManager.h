@@ -2,7 +2,11 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "Templates/UniquePtr.h"
 #include "SimSettingsTypes.h"
+#include "SimEnvironmentController.h"
+#include "SimSettingsRepository.h"
+#include "SimSettingsEntryProvider.h"
 #include "SimConfigManager.generated.h"
 
 class USimConfigWidget;
@@ -10,7 +14,12 @@ class USimSettingsWidget;
 
 /**
  * 仿真配置管理器：管理两个配置面板，把面板配置落到 AirSim 运行时 API 或 settings.json。
- * 由 BeimingSimGameMode 在 BeginPlay 自动生成，无需在关卡里摆放。
+ * 由 BeimingSimGameMode 在 BeginPlay 自动生成，无需在关卡中摆放。
+ *
+ * 本类只做面板生命周期、按键绑定与调用转发；具体实现分在三个服务里：
+ * - FSimEnvironmentController：天气/风/暂停/时间预设的运行时 setter（通道 A，即时生效）；
+ * - FSimSettingsRepository：settings.json 路径、JSON 解析/写回、.bak 备份、SimMode 重建；
+ * - FSimSettingsEntryProvider：条目枚举、参数读写策略（必备传感器、相机 FOV、ClockSpeed）。
  *
  * 两个面板与两条生效通道：
  * - USimConfigWidget（O 键呼出）：环境调整——天气/风/暂停/时间模拟
@@ -90,10 +99,10 @@ private:
     /** ESC：收起本管理器中所有处于展开状态的面板（settings.json 面板 + 环境面板） */
     void OnEscapePressed();
 
-    /** 解析当前 settings.json 为 UE JSON 根对象，失败返回空并填 OutError */
-    TSharedPtr<FJsonObject> LoadSettingsRoot(FString* OutError = nullptr) const;
-    /** 备份现有文件（.bak）→ 写入新文本 → 同步到 Settings 单例 */
-    bool PersistSettingsText(const FString& NewText);
+    // 三个服务只依赖同一个 World / settings 文件，随 Actor 一起销毁
+    TUniquePtr<FSimEnvironmentController> EnvironmentController;
+    TUniquePtr<FSimSettingsRepository> SettingsRepository;
+    TUniquePtr<FSimSettingsEntryProvider> EntryProvider;
 
     UPROPERTY()
     TObjectPtr<USimConfigWidget> PanelWidget = nullptr;

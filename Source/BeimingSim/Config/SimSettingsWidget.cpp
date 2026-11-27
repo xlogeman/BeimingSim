@@ -26,7 +26,7 @@ namespace
 {
     const FLinearColor InputBg(0.09f, 0.11f, 0.17f, 1.f);
     const FLinearColor InputFocusBg(0.07f, 0.09f, 0.14f, 1.f);
-    constexpr float ScrollHeight = 600.f;
+    constexpr float SettingsScrollHeight = 600.f;
     /** 数值参数输入框宽度：数值通常只有几位数字，固定窄宽度避免拉满整行 */
     constexpr float NumericInputWidth = 160.f;
     /** 键名列固定宽度：所有常规参数的值按此列左对齐 */
@@ -118,7 +118,7 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
 
     // 固定高度滚动区（配置项较多时内部滚动，面板整体尺寸不变）
     USizeBox* ScrollArea = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("ScrollArea"));
-    ScrollArea->SetHeightOverride(ScrollHeight);
+    ScrollArea->SetHeightOverride(SettingsScrollHeight);
     UScrollBox* Scroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("Scroll"));
     ScrollArea->SetContent(Scroll);
     Box->AddChildToVerticalBox(ScrollArea)->SetPadding(FMargin(0, 2));
