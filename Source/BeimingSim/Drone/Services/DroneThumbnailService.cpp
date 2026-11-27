@@ -1,4 +1,4 @@
-#include "DroneThumbnailService.h"
+#include "Drone/Services/DroneThumbnailService.h"
 
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/TextureRenderTarget2D.h"

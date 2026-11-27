@@ -1,6 +1,6 @@
-#include "SimSettingsParamRowWidget.h"
+#include "Config/UI/SimSettingsParamRowWidget.h"
 
-#include "Config/SimPanelStyle.h"
+#include "Config/UI/SimPanelStyle.h"
 #include "Styling/CoreStyle.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CheckBox.h"

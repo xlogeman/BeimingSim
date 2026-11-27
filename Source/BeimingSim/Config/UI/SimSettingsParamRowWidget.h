@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Styling/SlateTypes.h"
-#include "SimSettingsTypes.h"
+#include "Config/Types/SimSettingsTypes.h"
 #include "SimSettingsParamRowWidget.generated.h"
 
 class UCheckBox;

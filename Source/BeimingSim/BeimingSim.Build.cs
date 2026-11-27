@@ -23,7 +23,8 @@ public class BeimingSim : ModuleRules
 			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "AssetTools", "EditorScriptingUtilities" });
 		}
 
-		// Source 按功能分子目录（Core/Camera/Drone/Walker），
+		// Source 按功能分子目录（Core/Camera/Character/Config/Drone/Walker/Editor），
+		// Config 与 Drone 内部再按 Types/Data|Services/UI 细分。
 		// 代码中以 "Core/xxx.h" 这种模块根相对路径 include，需把模块根目录加入搜索路径。
 		PrivateIncludePaths.Add(ModuleDirectory);
 		

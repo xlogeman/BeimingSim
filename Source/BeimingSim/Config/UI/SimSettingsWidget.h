@@ -2,8 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
-#include "SimSettingsTypes.h"
-#include "SimSettingsParamRowWidget.h"
+#include "Config/Types/SimSettingsTypes.h"
+#include "Config/UI/SimSettingsParamRowWidget.h"
 #include "Types/SlateEnums.h"
 #include "SimSettingsWidget.generated.h"
 

@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
-#include "SimConfigManager.h"
+#include "Config/SimConfigManager.h"
 #include "SimConfigWidget.generated.h"
 
 class ASimConfigManager;
