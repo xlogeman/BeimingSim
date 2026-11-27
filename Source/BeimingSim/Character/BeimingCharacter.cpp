@@ -13,18 +13,20 @@ ABeimingCharacter::ABeimingCharacter()
     // 胶囊体尺寸与模板人物对齐（高约 1.8m）
     GetCapsuleComponent()->SetCapsuleSize(35.f, 96.f);
 
-    // 面向移动方向（第三人称惯例），转向由控制器鼠标驱动
-    // （bUseControllerRotationYaw 引擎默认即 false，无需显式置位）
-    GetCharacterMovement()->bOrientRotationToMovement = true;
+    // 朝向跟随镜头（Strafe 模式，与模板 ABP_Unarmed 的方向性动画配套）：
+    // 人物朝向即控制器水平朝向，移动方向相对朝向决定播放 前/后/左/右 动画。
+    // 不可打开 bOrientRotationToMovement，否则永远是前进动画、静止转身变成转圈
+    bUseControllerRotationYaw = true;
+    GetCharacterMovement()->bOrientRotationToMovement = false;
     GetCharacterMovement()->RotationRate = FRotator(0.f, 500.f, 0.f);
-    GetCharacterMovement()->JumpZVelocity = 420.f;
-    GetCharacterMovement()->AirControl = 0.2f;
+    GetCharacterMovement()->JumpZVelocity = JumpVelocity;
+    GetCharacterMovement()->AirControl = AirControl;
 
     // 第三人称跟随相机：摇臂 + 相机（Possess 后 ViewTarget 指向本 Pawn 即生效）
     CameraBoom = CreateDefaultSubobject<USpringArmComponent>(TEXT("CameraBoom"));
     CameraBoom->SetupAttachment(RootComponent);
-    CameraBoom->TargetArmLength = 300.f;
-    CameraBoom->SetRelativeLocation(FVector(0.f, 50.f, 60.f));
+    CameraBoom->TargetArmLength = CameraDistance;
+    CameraBoom->SetRelativeLocation(CameraOffset);
     CameraBoom->bUsePawnControlRotation = true;
     CameraBoom->bDoCollisionTest = true;
 
@@ -88,12 +90,17 @@ void ABeimingCharacter::Tick(float DeltaTime)
     AddControllerYawInput(DeltaX * LookSensitivity);
     AddControllerPitchInput(-DeltaY * LookSensitivity);
 
-    // 按键状态合成移动方向（相对控制器水平朝向），人物朝移动方向转身
+    // 按键状态合成移动方向（相对控制器水平朝向），人物朝向跟随镜头，
+    // 移动方向相对朝向由动画蓝图选 前/后/左/右 动画
     const FRotator YawRotation(0.f, PC->GetControlRotation().Yaw, 0.f);
     const FVector ForwardDir = YawRotation.RotateVector(FVector::ForwardVector);
     const FVector RightDir = YawRotation.RotateVector(FVector::RightVector);
     const float ForwardScale = (bMoveForward ? 1.f : 0.f) - (bMoveBack ? 1.f : 0.f);
     const float RightScale = (bMoveRight ? 1.f : 0.f) - (bMoveLeft ? 1.f : 0.f);
+
+    // 速度：Shift 冲刺切到 RunSpeed（落到动画蓝图 Jog 区间），松开回到 WalkSpeed
+    GetCharacterMovement()->MaxWalkSpeed = bSprint ? RunSpeed : WalkSpeed;
+
     if (ForwardScale != 0.f)
     {
         AddMovementInput(ForwardDir, ForwardScale);
@@ -109,8 +116,8 @@ void ABeimingCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
     Super::SetupPlayerInputComponent(PlayerInputComponent);
 
     // 传统按键绑定（Enhanced Input 启用时依然兼容，同 FreeFlyCameraPawn）：
-    // WASD 移动 + 空格跳跃。注意与无人机操控共用按键——输入只发给当前
-    // Possess 的对象，切回无人机后这里全部失效，互不干扰
+    // WASD 移动 + Shift 冲刺 + 空格跳跃。注意与无人机操控共用按键——输入只发给
+    // 当前 Possess 的对象，切回无人机后这里全部失效，互不干扰
     PlayerInputComponent->BindKey(EKeys::W, IE_Pressed, this, &ABeimingCharacter::OnMoveForwardPressed);
     PlayerInputComponent->BindKey(EKeys::W, IE_Released, this, &ABeimingCharacter::OnMoveForwardReleased);
     PlayerInputComponent->BindKey(EKeys::S, IE_Pressed, this, &ABeimingCharacter::OnMoveBackPressed);
@@ -119,6 +126,10 @@ void ABeimingCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
     PlayerInputComponent->BindKey(EKeys::A, IE_Released, this, &ABeimingCharacter::OnMoveLeftReleased);
     PlayerInputComponent->BindKey(EKeys::D, IE_Pressed, this, &ABeimingCharacter::OnMoveRightPressed);
     PlayerInputComponent->BindKey(EKeys::D, IE_Released, this, &ABeimingCharacter::OnMoveRightReleased);
+    PlayerInputComponent->BindKey(EKeys::LeftShift, IE_Pressed, this, &ABeimingCharacter::OnSprintPressed);
+    PlayerInputComponent->BindKey(EKeys::LeftShift, IE_Released, this, &ABeimingCharacter::OnSprintReleased);
+    PlayerInputComponent->BindKey(EKeys::RightShift, IE_Pressed, this, &ABeimingCharacter::OnSprintPressed);
+    PlayerInputComponent->BindKey(EKeys::RightShift, IE_Released, this, &ABeimingCharacter::OnSprintReleased);
     PlayerInputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ACharacter::Jump);
     PlayerInputComponent->BindKey(EKeys::SpaceBar, IE_Released, this, &ACharacter::StopJumping);
 }
