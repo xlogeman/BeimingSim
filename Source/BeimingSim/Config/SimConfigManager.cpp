@@ -1,5 +1,5 @@
 #include "Config/SimConfigManager.h"
-#include "Config/UI/SimConfigWidget.h"
+#include "Config/UI/SimEnvironmentWidget.h"
 #include "Config/UI/SimSettingsWidget.h"
 #include "Engine/World.h"
 #include "Components/InputComponent.h"
@@ -19,7 +19,7 @@ void ASimConfigManager::BeginPlay()
     UWorld* World = GetWorld();
     EnvironmentController = MakeUnique<FSimEnvironmentController>(World);
     SettingsRepository = MakeUnique<FSimSettingsRepository>(World);
-    EntryProvider = MakeUnique<FSimSettingsEntryProvider>(*SettingsRepository);
+    EntryProvider = MakeUnique<FSimSettingsEntryService>(*SettingsRepository);
 
     // GameMode 的 BeginPlay 早于 SimHUD → SimMode 的 BeginPlay（SIMMODE 静态指针在构造函数
     // 里就已赋值，但 physics_world_ 要到 SimModeWorldBase::BeginPlay 才创建）。
@@ -41,7 +41,7 @@ void ASimConfigManager::CreateWidgetInternal()
 {
     if (!PanelWidget)
     {
-        PanelWidget = CreateWidget<USimConfigWidget>(GetWorld(), USimConfigWidget::StaticClass());
+        PanelWidget = CreateWidget<USimEnvironmentWidget>(GetWorld(), USimEnvironmentWidget::StaticClass());
     }
     if (!PanelWidget)
     {
@@ -72,12 +72,12 @@ void ASimConfigManager::BindOpenKey()
     if (PC && PC->InputComponent)
     {
         PC->InputComponent->BindKey(EKeys::O, IE_Pressed, this, &ASimConfigManager::TogglePanelFromKey);
-        // ESC：收起当前打开的配置面板（与 DroneModelSwitcher 的菜单收起绑定并存，各关各的）
+        // ESC：收起当前打开的配置面板（与 ControlTargetSwitcher 的菜单收起绑定并存，各关各的）
         PC->InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ASimConfigManager::OnEscapePressed);
     }
     else
     {
-        // PlayerController 尚未就绪时稍后重试（与 DroneModelSwitcher 的 Tab 绑定同一模式）
+        // PlayerController 尚未就绪时稍后重试（与 ControlTargetSwitcher 的 Tab 绑定同一模式）
         GetWorldTimerManager().SetTimer(BindRetryTimer, this,
             &ASimConfigManager::BindOpenKey, 1.0f, false);
     }
@@ -166,7 +166,7 @@ void ASimConfigManager::GetEntryList(TArray<FSimSettingsEntry>& OutEntries) cons
     }
 }
 
-void ASimConfigManager::GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSensorParam>& OutParams) const
+void ASimConfigManager::GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSettingParam>& OutParams) const
 {
     if (EntryProvider.IsValid())
     {
@@ -178,7 +178,7 @@ void ASimConfigManager::GetEntryParams(const FSimSettingsEntry& Entry, TArray<FS
     }
 }
 
-bool ASimConfigManager::ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSensorParam>& Params,
+bool ASimConfigManager::ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSettingParam>& Params,
     float ClockSpeed)
 {
     return EntryProvider.IsValid() && EntryProvider->ApplyEntryParams(Entry, Params, ClockSpeed);
@@ -186,5 +186,5 @@ bool ASimConfigManager::ApplyEntryParams(const FSimSettingsEntry& Entry, const T
 
 int32 ASimConfigManager::DetectValueType(const FString& Value)
 {
-    return FSimSettingsEntryProvider::DetectValueType(Value);
+    return FSimSettingsEntryService::DetectValueType(Value);
 }

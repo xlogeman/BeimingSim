@@ -1,8 +1,8 @@
-#include "Drone/UI/DroneSwitchStyle.h"
+#include "Drone/UI/ControlSwitchStyle.h"
 
 #include "Engine/Texture2D.h"
 
-namespace DroneSwitchStyle
+namespace ControlSwitchStyle
 {
     constexpr int32 GearTextureSize = 64;         // 纹理分辨率（缩小显示获得更平滑边缘）
 

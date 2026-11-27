@@ -11,14 +11,14 @@ class FSimSettingsRepository;
  * （必备传感器 Enabled 强约束、相机 FOV 伪参数、可选 ClockSpeed）。
  * 读写文件时通过 FSimSettingsRepository，不直接访问 UI 或 World。
  */
-class FSimSettingsEntryProvider
+class FSimSettingsEntryService
 {
 public:
-    explicit FSimSettingsEntryProvider(FSimSettingsRepository& InRepository) : Repository(InRepository) {}
+    explicit FSimSettingsEntryService(FSimSettingsRepository& InRepository) : Repository(InRepository) {}
 
     void GetEntryList(TArray<FSimSettingsEntry>& OutEntries) const;
-    void GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSensorParam>& OutParams) const;
-    bool ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSensorParam>& Params,
+    void GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSettingParam>& OutParams) const;
+    bool ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSettingParam>& Params,
         float ClockSpeed = -1.f);
 
     /** 值字符串类型探测：0=布尔 1=数值 2=字符串 */

@@ -1,6 +1,6 @@
 #include "Config/UI/SimSettingsParamRowWidget.h"
 
-#include "Config/UI/SimPanelStyle.h"
+#include "UI/Common/SimPanelStyle.h"
 #include "Styling/CoreStyle.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CheckBox.h"
@@ -52,7 +52,7 @@ namespace SimSettingsRowStyle
     }
 }
 
-void USimSettingsParamRowWidget::SetupParamRow(const FSimSensorParam& Param)
+void USimSettingsParamRowWidget::SetupParamRow(const FSimSettingParam& Param)
 {
     OriginalValue = Param.RawValue;
     RowType = Param.Type == 0 || Param.Type == 1 || Param.Type == 2 ? Param.Type : 3;

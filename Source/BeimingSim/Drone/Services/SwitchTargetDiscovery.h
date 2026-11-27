@@ -10,7 +10,7 @@ class APawn;
  * WITH_EDITOR 才强制扫描目录、不依赖类派生数据）。
  * 只产出软引用与显示名，结果数组由调用方（Actor）以 UPROPERTY 持有。
  */
-class FDroneModelDiscovery
+class FSwitchTargetDiscovery
 {
 public:
     static void DiscoverModels(const FString& ScanPath,

@@ -21,7 +21,7 @@ void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWor
     AActor* Source = World->SpawnActor<AActor>(SourceClass, FTransform::Identity, Params);
     if (!Source)
     {
-        UE_LOG(LogTemp, Warning, TEXT("DroneSwitcher: 生成机型 %s 的临时实例失败"),
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 生成机型 %s 的临时实例失败"),
             *SourceClass->GetName());
         return;
     }

@@ -5,7 +5,7 @@
 class UTexture2D;
 
 /** 机型选择面板与行控件共享的配色/尺寸，以及程序生成的齿轮图标纹理。 */
-namespace DroneSwitchStyle
+namespace ControlSwitchStyle
 {
     const FLinearColor EntryBg(0.10f, 0.12f, 0.18f, 0.75f);
     const FLinearColor EntryHoverBg(0.16f, 0.21f, 0.31f, 0.90f);

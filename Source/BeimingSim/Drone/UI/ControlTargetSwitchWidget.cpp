@@ -1,6 +1,6 @@
-#include "Drone/UI/DroneSwitchWidget.h"
-#include "Drone/UI/DroneSwitchStyle.h"
-#include "Config/UI/SimPanelStyle.h"
+#include "Drone/UI/ControlTargetSwitchWidget.h"
+#include "Drone/UI/ControlSwitchStyle.h"
+#include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
 #include "Components/CanvasPanel.h"
@@ -16,7 +16,7 @@
 #include "Blueprint/WidgetTree.h"
 
 using namespace SimPanelStyle;
-using namespace DroneSwitchStyle;
+using namespace ControlSwitchStyle;
 
 namespace
 {
@@ -24,7 +24,7 @@ namespace
     const TArray<FString> CategoryNames = { TEXT("无人机"), TEXT("人物"), TEXT("车辆") };
 }
 
-void UDroneSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, const TArray<FString>& InCharacterNames)
+void UControlTargetSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, const TArray<FString>& InCharacterNames)
 {
     ModelNames = InModelNames;
     CharacterNames = InCharacterNames;
@@ -68,10 +68,10 @@ void UDroneSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, const TA
         CategoryRows.Reset();
         for (int32 i = 0; i < CategoryNames.Num(); ++i)
         {
-            UDroneSwitchCategoryWidget* Tab = CreateWidget<UDroneSwitchCategoryWidget>(
-                this, UDroneSwitchCategoryWidget::StaticClass());
+            UControlTargetCategoryWidget* Tab = CreateWidget<UControlTargetCategoryWidget>(
+                this, UControlTargetCategoryWidget::StaticClass());
             Tab->SetupCategory(i, CategoryNames[i]);
-            Tab->OnCategoryClicked.AddDynamic(this, &UDroneSwitchWidget::HandleCategoryClicked);
+            Tab->OnCategoryClicked.AddDynamic(this, &UControlTargetSwitchWidget::HandleCategoryClicked);
             CatRow->AddChildToHorizontalBox(Tab)->SetPadding(FMargin(0, 0, 8, 0));
             CategoryRows.Add(Tab);
         }
@@ -88,13 +88,13 @@ void UDroneSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, const TA
     EntryInfos.SetNum(ModelNames.Num());
     for (int32 i = 0; i < ModelNames.Num(); ++i)
     {
-        UDroneSwitchEntryWidget* Row = CreateWidget<UDroneSwitchEntryWidget>(
-            this, UDroneSwitchEntryWidget::StaticClass());
+        UControlTargetEntryWidget* Row = CreateWidget<UControlTargetEntryWidget>(
+            this, UControlTargetEntryWidget::StaticClass());
         Row->SetupEntry(i, ModelNames[i], /*bShowSettings*/ true);
-        Row->OnEntryClicked.AddDynamic(this, &UDroneSwitchWidget::HandleEntryClicked);
-        Row->OnEntryHovered.AddDynamic(this, &UDroneSwitchWidget::HandleEntryHovered);
-        Row->OnEntryUnhovered.AddDynamic(this, &UDroneSwitchWidget::HandleEntryUnhovered);
-        Row->OnEntrySettings.AddDynamic(this, &UDroneSwitchWidget::HandleEntrySettings);
+        Row->OnEntryClicked.AddDynamic(this, &UControlTargetSwitchWidget::HandleEntryClicked);
+        Row->OnEntryHovered.AddDynamic(this, &UControlTargetSwitchWidget::HandleEntryHovered);
+        Row->OnEntryUnhovered.AddDynamic(this, &UControlTargetSwitchWidget::HandleEntryUnhovered);
+        Row->OnEntrySettings.AddDynamic(this, &UControlTargetSwitchWidget::HandleEntrySettings);
         UVerticalBoxSlot* RowSlot = DroneListBox->AddChildToVerticalBox(Row);
         RowSlot->SetPadding(FMargin(0, 4));
         RowSlot->SetHorizontalAlignment(HAlign_Fill);
@@ -109,10 +109,10 @@ void UDroneSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, const TA
     CharRows.Reset();
     for (int32 i = 0; i < CharacterNames.Num(); ++i)
     {
-        UDroneSwitchEntryWidget* Row = CreateWidget<UDroneSwitchEntryWidget>(
-            this, UDroneSwitchEntryWidget::StaticClass());
+        UControlTargetEntryWidget* Row = CreateWidget<UControlTargetEntryWidget>(
+            this, UControlTargetEntryWidget::StaticClass());
         Row->SetupEntry(i, CharacterNames[i], /*bShowSettings*/ false);
-        Row->OnEntryClicked.AddDynamic(this, &UDroneSwitchWidget::HandleCharacterClicked);
+        Row->OnEntryClicked.AddDynamic(this, &UControlTargetSwitchWidget::HandleCharacterClicked);
         UVerticalBoxSlot* RowSlot = CharListBox->AddChildToVerticalBox(Row);
         RowSlot->SetPadding(FMargin(0, 4));
         RowSlot->SetHorizontalAlignment(HAlign_Fill);
@@ -134,7 +134,7 @@ void UDroneSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, const TA
     SetCategory(0);
 }
 
-void UDroneSwitchWidget::SetCategory(int32 Index)
+void UControlTargetSwitchWidget::SetCategory(int32 Index)
 {
     SelectedCategory = Index;
     for (int32 i = 0; i < CategoryRows.Num(); ++i)
@@ -156,7 +156,7 @@ void UDroneSwitchWidget::SetCategory(int32 Index)
     HideTooltip();
 }
 
-void UDroneSwitchWidget::RequestPickCharacter(int32 Index)
+void UControlTargetSwitchWidget::RequestPickCharacter(int32 Index)
 {
     if (!CharacterNames.IsValidIndex(Index))
     {
@@ -168,7 +168,7 @@ void UDroneSwitchWidget::RequestPickCharacter(int32 Index)
     ToggleMenu();
 }
 
-void UDroneSwitchWidget::SetEntryThumbnail(int32 Index, UTexture* Thumbnail)
+void UControlTargetSwitchWidget::SetEntryThumbnail(int32 Index, UTexture* Thumbnail)
 {
     if (!EntryRows.IsValidIndex(Index) || !Thumbnail)
     {
@@ -181,7 +181,7 @@ void UDroneSwitchWidget::SetEntryThumbnail(int32 Index, UTexture* Thumbnail)
     }
 }
 
-void UDroneSwitchWidget::SetCharacterThumbnail(int32 Index, UTexture* Thumbnail)
+void UControlTargetSwitchWidget::SetCharacterThumbnail(int32 Index, UTexture* Thumbnail)
 {
     if (!CharRows.IsValidIndex(Index) || !Thumbnail)
     {
@@ -190,7 +190,7 @@ void UDroneSwitchWidget::SetCharacterThumbnail(int32 Index, UTexture* Thumbnail)
     CharRows[Index]->SetThumbnail(Thumbnail);
 }
 
-void UDroneSwitchWidget::SetEntryInfo(int32 Index, const FDroneModelInfo& Info)
+void UControlTargetSwitchWidget::SetEntryInfo(int32 Index, const FDroneModelInfo& Info)
 {
     if (EntryInfos.IsValidIndex(Index))
     {
@@ -198,7 +198,7 @@ void UDroneSwitchWidget::SetEntryInfo(int32 Index, const FDroneModelInfo& Info)
     }
 }
 
-void UDroneSwitchWidget::MakeTooltipPanel()
+void UControlTargetSwitchWidget::MakeTooltipPanel()
 {
     TooltipBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("TooltipBorder"));
     TooltipBorder->SetBrush(FSlateRoundedBoxBrush(TooltipBg, TooltipRadius, Accent, 1.f));
@@ -251,7 +251,7 @@ void UDroneSwitchWidget::MakeTooltipPanel()
     HideTooltip();
 }
 
-void UDroneSwitchWidget::ShowTooltip(int32 Index)
+void UControlTargetSwitchWidget::ShowTooltip(int32 Index)
 {
     if (!TooltipBorder || !ModelNames.IsValidIndex(Index) || !EntryInfos.IsValidIndex(Index))
     {
@@ -278,7 +278,7 @@ void UDroneSwitchWidget::ShowTooltip(int32 Index)
     {
         const FText& Desc = EntryInfos[Index].Description;
         TooltipDescLabel->SetText(Desc.IsEmpty()
-            ? FText::FromString(TEXT("暂无介绍（可在 DroneModelSwitcher 的 ModelInfos 中配置）"))
+            ? FText::FromString(TEXT("暂无介绍（可在 ControlTargetSwitcher 的 ModelInfos 中配置）"))
             : Desc);
     }
     if (TooltipParamBox)
@@ -319,7 +319,7 @@ void UDroneSwitchWidget::ShowTooltip(int32 Index)
     }
 }
 
-void UDroneSwitchWidget::HideTooltip()
+void UControlTargetSwitchWidget::HideTooltip()
 {
     if (TooltipBorder)
     {
@@ -327,7 +327,7 @@ void UDroneSwitchWidget::HideTooltip()
     }
 }
 
-void UDroneSwitchWidget::HighlightSelected(int32 Index)
+void UControlTargetSwitchWidget::HighlightSelected(int32 Index)
 {
     SelectedIndex = Index;
     for (int32 i = 0; i < EntryRows.Num(); ++i)
@@ -336,7 +336,7 @@ void UDroneSwitchWidget::HighlightSelected(int32 Index)
     }
 }
 
-void UDroneSwitchWidget::HighlightCharacter(int32 Index)
+void UControlTargetSwitchWidget::HighlightCharacter(int32 Index)
 {
     SelectedCharIndex = Index;
     for (int32 i = 0; i < CharRows.Num(); ++i)
@@ -345,7 +345,7 @@ void UDroneSwitchWidget::HighlightCharacter(int32 Index)
     }
 }
 
-void UDroneSwitchWidget::ToggleMenu()
+void UControlTargetSwitchWidget::ToggleMenu()
 {
     bOpen = !bOpen;
     // 右侧面板：展开时贴右缘留 16px 边距，收起时滑出屏幕右侧
@@ -354,7 +354,7 @@ void UDroneSwitchWidget::ToggleMenu()
     OnMenuToggled.Broadcast(bOpen);
 }
 
-void UDroneSwitchWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+void UControlTargetSwitchWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
     Super::NativeTick(MyGeometry, InDeltaTime);
 
@@ -384,48 +384,48 @@ void UDroneSwitchWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTi
     }
 }
 
-void UDroneSwitchWidget::HandleEntryClicked(int32 Index)
+void UControlTargetSwitchWidget::HandleEntryClicked(int32 Index)
 {
     RequestPick(Index);
 }
 
-void UDroneSwitchWidget::HandleEntryHovered(int32 Index)
+void UControlTargetSwitchWidget::HandleEntryHovered(int32 Index)
 {
     ShowTooltip(Index);
 }
 
-void UDroneSwitchWidget::HandleEntryUnhovered()
+void UControlTargetSwitchWidget::HandleEntryUnhovered()
 {
     HideTooltip();
 }
 
-void UDroneSwitchWidget::HandleEntrySettings(int32 Index)
+void UControlTargetSwitchWidget::HandleEntrySettings(int32 Index)
 {
     RequestSettings(Index);
 }
 
-void UDroneSwitchWidget::HandleCharacterClicked(int32 Index)
+void UControlTargetSwitchWidget::HandleCharacterClicked(int32 Index)
 {
     RequestPickCharacter(Index);
 }
 
-void UDroneSwitchWidget::HandleCategoryClicked(int32 Index)
+void UControlTargetSwitchWidget::HandleCategoryClicked(int32 Index)
 {
     SetCategory(Index);
 }
 
-UTextBlock* UDroneSwitchWidget::MakeLabel(const FString& Text, int32 FontSize, FLinearColor Color) const
+UTextBlock* UControlTargetSwitchWidget::MakeLabel(const FString& Text, int32 FontSize, FLinearColor Color) const
 {
     // 本面板所有文字均为粗体（保持既有视觉），走共享样式工厂
     return SimPanelStyle::MakeLabel(WidgetTree, Text, FontSize, Color, /*bBold*/ true);
 }
 
-void UDroneSwitchWidget::RequestSettings(int32 Index)
+void UControlTargetSwitchWidget::RequestSettings(int32 Index)
 {
     OnSettingsRequested.Broadcast(Index);
 }
 
-void UDroneSwitchWidget::RequestPick(int32 Index)
+void UControlTargetSwitchWidget::RequestPick(int32 Index)
 {
     // 无效下标直接忽略。注意：点击"当前选中的机型"也要广播——处于人物等
     // 类别时这是切回无人机操控的入口；同机型重复换装由 Switcher 侧守卫忽略

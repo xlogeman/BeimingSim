@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
-#include "DroneSwitchEntryWidget.generated.h"
+#include "ControlTargetEntryWidget.generated.h"
 
 class UButton;
 class UImage;
@@ -14,7 +14,7 @@ class UTexture;
  * 通过带 Index 的动态委托向上广播，父面板不再需要固定槽位 UFUNCTION。
  */
 UCLASS()
-class BEIMINGSIM_API UDroneSwitchEntryWidget : public UUserWidget
+class BEIMINGSIM_API UControlTargetEntryWidget : public UUserWidget
 {
     GENERATED_BODY()
 
@@ -60,34 +60,5 @@ private:
     TObjectPtr<UButton> SettingsButton = nullptr;
 
     int32 EntryIndex = INDEX_NONE;
-    bool bSelected = false;
-};
-
-/**
- * 类别页签控件：同样通过带 Index 的委托广播，取消 OnCategory0/1/2 固定槽位。
- */
-UCLASS()
-class BEIMINGSIM_API UDroneSwitchCategoryWidget : public UUserWidget
-{
-    GENERATED_BODY()
-
-public:
-    DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDroneCategoryClicked, int32, Index);
-
-    FOnDroneCategoryClicked OnCategoryClicked;
-
-    void SetupCategory(int32 InIndex, const FString& InLabel);
-    void SetSelected(bool bInSelected);
-
-protected:
-    UFUNCTION() void HandleClicked();
-
-private:
-    void ApplyStyle();
-
-    UPROPERTY()
-    TObjectPtr<UButton> TabButton = nullptr;
-
-    int32 CategoryIndex = INDEX_NONE;
     bool bSelected = false;
 };

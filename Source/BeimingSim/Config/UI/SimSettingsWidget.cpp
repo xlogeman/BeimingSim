@@ -1,6 +1,6 @@
 #include "Config/UI/SimSettingsWidget.h"
 #include "Config/SimConfigManager.h"
-#include "Config/UI/SimPanelStyle.h"
+#include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -116,7 +116,7 @@ void USimSettingsWidget::RefreshFromSettings()
     if (Manager.IsValid() && !CurrentEntryRef.DisplayName.IsEmpty() &&
         EntryCombo && EntryCombo->GetSelectedOption().Len() > 0)
     {
-        RebuildSensorRows();
+        RebuildParamRows();
     }
     SetStatusText(TEXT(""));
 }
@@ -174,8 +174,8 @@ void USimSettingsWidget::AddEntrySection(UVerticalBox* Content)
     Content->AddChildToVerticalBox(EntryCombo)->SetPadding(FMargin(0, 2));
 
     // 参数键值行容器
-    SensorRowsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("SensorRowsBox"));
-    Content->AddChildToVerticalBox(SensorRowsBox)->SetPadding(FMargin(0, 2));
+    ParamRowsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ParamRowsBox"));
+    Content->AddChildToVerticalBox(ParamRowsBox)->SetPadding(FMargin(0, 2));
 
     // 候选列表：根设置 + 顶层段/数组元素 + 各载具及其相机 + 全部传感器
     EntryRefs.Reset();
@@ -213,7 +213,7 @@ bool USimSettingsWidget::SelectEntryByName(const FString& Name)
     return false;
 }
 
-void USimSettingsWidget::RebuildSensorRows(bool bFetchFromManager)
+void USimSettingsWidget::RebuildParamRows(bool bFetchFromManager)
 {
     // 清掉旧行（从 WidgetTree 移除，避免残留）
     for (UWidget* Row : ParamRows)
@@ -221,26 +221,26 @@ void USimSettingsWidget::RebuildSensorRows(bool bFetchFromManager)
         WidgetTree->RemoveWidget(Row);
     }
     ParamRows.Reset();
-    if (!SensorRowsBox)
+    if (!ParamRowsBox)
     {
         return;
     }
 
     if (bFetchFromManager)
     {
-        SensorParams.Reset();
+        EntryParams.Reset();
         if (Manager.IsValid())
         {
-            Manager->GetEntryParams(CurrentEntryRef, SensorParams);
+            Manager->GetEntryParams(CurrentEntryRef, EntryParams);
         }
     }
 
-    for (const FSimSensorParam& Param : SensorParams)
+    for (const FSimSettingParam& Param : EntryParams)
     {
         USimSettingsParamRowWidget* Row = CreateWidget<USimSettingsParamRowWidget>(
             this, USimSettingsParamRowWidget::StaticClass());
         Row->SetupParamRow(Param);
-        SensorRowsBox->AddChildToVerticalBox(Row)->SetPadding(FMargin(0, 2));
+        ParamRowsBox->AddChildToVerticalBox(Row)->SetPadding(FMargin(0, 2));
         ParamRows.Add(Row);
     }
 
@@ -265,7 +265,7 @@ void USimSettingsWidget::RebuildSensorRows(bool bFetchFromManager)
     AddBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnEntryParamAdd);
     AddRow->AddChildToHorizontalBox(AddBtn)->SetVerticalAlignment(VAlign_Center);
 
-    SensorRowsBox->AddChildToVerticalBox(AddRow)->SetPadding(FMargin(0, 4, 0, 2));
+    ParamRowsBox->AddChildToVerticalBox(AddRow)->SetPadding(FMargin(0, 4, 0, 2));
 }
 
 void USimSettingsWidget::OnEntrySelected(FString SelectedItem, ESelectInfo::Type /*SelectionType*/)
@@ -277,7 +277,7 @@ void USimSettingsWidget::OnEntrySelected(FString SelectedItem, ESelectInfo::Type
             CurrentEntryRef = Ref;
             // 载具条目（路径 Vehicles/<机型名>）时标题后附加机型名，其余条目只显示基础标题
             SetTitle(Ref.Path.Num() == 2 && Ref.Path[0] == TEXT("Vehicles") ? Ref.DisplayName : FString());
-            RebuildSensorRows();
+            RebuildParamRows();
             return;
         }
     }
@@ -296,7 +296,7 @@ void USimSettingsWidget::OnEntryParamAdd()
         SetStatusText(TEXT("新增参数：请填写参数名和值"));
         return;
     }
-    for (const FSimSensorParam& Existing : SensorParams)
+    for (const FSimSettingParam& Existing : EntryParams)
     {
         if (Existing.Key == Key)
         {
@@ -305,15 +305,15 @@ void USimSettingsWidget::OnEntryParamAdd()
         }
     }
 
-    FSimSensorParam Param;
+    FSimSettingParam Param;
     Param.Key = Key;
     Param.RawValue = Value;
     Param.Type = Manager.IsValid() ? Manager->DetectValueType(Value) : 2;
-    SensorParams.Add(Param);
+    EntryParams.Add(Param);
     NewParamKeyBox->SetText(FText::GetEmpty());
     NewParamValueBox->SetText(FText::GetEmpty());
-    // 保留内存中的 SensorParams（含新增项），不重新从 json 拉取
-    RebuildSensorRows(false);
+    // 保留内存中的 EntryParams（含新增项），不重新从 json 拉取
+    RebuildParamRows(false);
     SetStatusText(TEXT("参数已加入列表，点“保存并重建”生效"));
 }
 
@@ -336,10 +336,10 @@ void USimSettingsWidget::OnSaveRebuild()
     }
 
     // 从行控件收集最新值（只读项原样保留，Manager 侧会跳过）
-    TArray<FSimSensorParam> Edited;
-    for (int32 i = 0; i < SensorParams.Num(); ++i)
+    TArray<FSimSettingParam> Edited;
+    for (int32 i = 0; i < EntryParams.Num(); ++i)
     {
-        FSimSensorParam Param = SensorParams[i];
+        FSimSettingParam Param = EntryParams[i];
         if (ParamRows.IsValidIndex(i))
         {
             Param.RawValue = ParamRows[i]->GetValue();
