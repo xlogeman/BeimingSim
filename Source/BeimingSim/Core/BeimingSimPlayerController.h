@@ -34,6 +34,21 @@ public:
     void SwitchChaseDirectionLeft()  { SwitchChaseDirection(2); }
     void SwitchChaseDirectionRight() { SwitchChaseDirection(3); }
 
+    /** 记录当前 AirSim CameraDirector 的视图模式（切换操控对象前调用，便于切回时恢复） */
+    void CaptureDirectorViewMode();
+
+    /** 恢复 CaptureDirectorViewMode 记录的视图模式；无记录时退回当前 Pawn 默认相机 */
+    void RestoreDirectorViewMode();
+
+    /** 载具空闲输入态：GameAndUI、光标可见、无鼠标捕获（无人机操控默认态） */
+    void ApplyVehicleIdleInputMode();
+
+    /** 人物操控输入态：GameOnly、隐藏光标、持续捕获鼠标（第三人称视角转动） */
+    void ApplyCharacterControlInputMode();
+
+    /** 人物态菜单输入态：GameAndUI、光标可见、无捕获（Tab 菜单需要点击） */
+    void ApplyCharacterMenuInputMode();
+
     /** 自由视角空闲态输入模式：光标可见、仅右键按下可触发捕获（供 FreeFlyCameraPawn 在松开右键时调用） */
     void ApplyFreeFlyIdleInputMode();
 

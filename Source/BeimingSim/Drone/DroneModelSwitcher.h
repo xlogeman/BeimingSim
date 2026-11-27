@@ -6,14 +6,29 @@
 #include "DroneModelSwitcher.generated.h"
 
 class AFlyingPawn;
+class APawn;
 class UDroneSwitchWidget;
 class UTexture;
 class UTextureRenderTarget2D;
+
+/** 当前被 PlayerController 操控的类别 */
+enum class EControlCategory : uint8
+{
+    Drone,     // 无人机（AirSim 多旋翼）
+    Character, // 人物（第三人称行走）
+    Vehicle    // 车辆（预留）
+};
 
 /**
  * 机型热切换器：运行时按 Tab 呼出侧滑菜单，点击机型即可整体替换
  * 当前多旋翼 Pawn 的外观（机身 + 桨叶），飞控/物理/API 完全不受影响。
  * 由 BeimingSimGameMode 在 BeginPlay 自动生成，无需在关卡里摆放。
+ *
+ * 类别切换（BEIMING）：菜单顶部有类别页签（无人机 / 人物 / 车辆占位）。
+ * 跨类别切换走 Possession 路线——所有 Pawn 常驻场景，只切换 PlayerController
+ * 持有的对象，原对象不销毁：切到人物后无人机原地待命，地面站/外部 API 控制
+ * 完全不受影响（与 F9 自由视角切换同一模式）；切回时恢复切入前的相机视图模式。
+ * 无人机类别内部仍沿用外观换装（切机型时 SimMode 重建属 AirSim 配置生效机制）。
  *
  * 设计说明：
  * - 外观装配完全在内容浏览器的无人机蓝图里做（BP_X450 / BP_X300 / BP_X100 …），
@@ -58,10 +73,32 @@ public:
     UPROPERTY(EditAnywhere, Category = "DroneSwitch")
     TMap<FString, FDroneModelInfo> ModelInfos;
 
+    /** 人物类别第 0 项固定为自研 C++ 人物（无需蓝图即可用，见 Character/BeimingCharacter.h） */
+    UPROPERTY(EditAnywhere, Category = "DroneSwitch")
+    FString CharacterClassPath = TEXT("/Script/BeimingSim.BeimingCharacter");
+
+    /** 人物类别第 0 项的显示名 */
+    UPROPERTY(EditAnywhere, Category = "DroneSwitch")
+    FString CharacterDisplayName = TEXT("默认人物");
+
+    /** 人物蓝图扫描根目录（递归），其中所有 ACharacter 子类蓝图都会出现在菜单里 */
+    UPROPERTY(EditAnywhere, Category = "DroneSwitch")
+    FString CharacterScanPath = TEXT("/Game/Characters");
+
 private:
     void CreateWidgetInternal();
     void BindTabKey();
     void ToggleMenu();
+    /** 发现人物条目：第 0 项固定自研 C++ 人物，其余扫描 CharacterScanPath 下的 ACharacter 子类蓝图 */
+    void DiscoverCharacters();
+    /** 获取下标对应的人物 Pawn；不存在则生成（跨类别切换保留，不销毁） */
+    APawn* EnsureCharacterPawn(int32 Index);
+    /** 切到人物操控：Possession 换对象，无人机不销毁、地面站控制不受影响 */
+    void SwitchToCharacter(int32 Index);
+    /** 切回无人机操控：恢复切入前的 CameraDirector 视图模式与载具输入态 */
+    void SwitchToDrone();
+    UFUNCTION()
+    void OnCharacterPicked(int32 Index);
     /** 同步初始选中态；无人机 Pawn 由 AirSim SimMode 延迟生成，未就绪时定时重试 */
     void SyncInitialSelection();
     void DiscoverModels();
@@ -122,6 +159,31 @@ private:
     /** 缩略图阶段 1 生成的临时机型实例，阶段 2 拍照后销毁 */
     UPROPERTY(Transient)
     TArray<TObjectPtr<AActor>> TempInstances;
+
+    /**
+     * 人物条目：可切换的人物类（与 CharacterNames / SpawnedCharacters 一一对应）。
+     * 第 0 项固定为 CharacterClassPath 指向的自研 C++ 人物，
+     * 其余为 CharacterScanPath 扫描到的 ACharacter 子类蓝图。
+     */
+    UPROPERTY()
+    TArray<TSoftClassPtr<APawn>> CharacterClasses;
+
+    /** 与 CharacterClasses 一一对应的显示名 */
+    UPROPERTY()
+    TArray<FString> CharacterNames;
+
+    /** 与 CharacterClasses 一一对应：已生成并常驻的人物 Pawn（跨类别切换保留，不销毁） */
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<APawn>> SpawnedCharacters;
+
+    /** 缩略图阶段生成的人物临时实例（与 CharacterClasses 一一对应，拍照后销毁） */
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<AActor>> CharTempInstances;
+
+    /** 当前被操控的类别 */
+    EControlCategory ActiveCategory = EControlCategory::Drone;
+    /** 人物类别当前选中的条目下标 */
+    int32 ActiveCharIndex = 0;
 
     FTimerHandle TabBindRetryTimer;
     FTimerHandle ThumbnailTimer;

@@ -8,6 +8,8 @@
 #include "Components/InputComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/PlayerStart.h"
+#include "GameFramework/Character.h"
 #include "GameFramework/RotatingMovementComponent.h"
 #include "Blueprint/UserWidget.h"
 #include "Components/SceneCaptureComponent2D.h"
@@ -24,6 +26,8 @@
 #include "common/Settings.hpp"
 // 仿真配置管理器：菜单内"仿真设置"按钮唤出其居中配置面板
 #include "Config/SimConfigManager.h"
+// 自研 PlayerController：跨类别切换时记录/恢复相机视图模式与输入模式
+#include "Core/BeimingSimPlayerController.h"
 
 ADroneModelSwitcher::ADroneModelSwitcher()
 {
@@ -35,6 +39,7 @@ void ADroneModelSwitcher::BeginPlay()
     Super::BeginPlay();
 
     DiscoverModels();
+    DiscoverCharacters();
     CreateWidgetInternal();
     BindTabKey();
     SyncInitialSelection();
@@ -42,7 +47,7 @@ void ADroneModelSwitcher::BeginPlay()
     if (GEngine)
     {
         GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID(), 10.f, FColor::Cyan,
-            TEXT("按 Tab 打开机型选择菜单"));
+            TEXT("按 Tab 打开操控对象选择菜单"));
     }
 
     // 延迟一帧多，等关卡与渲染状态就绪后再生成预览缩略图
@@ -189,6 +194,23 @@ void ADroneModelSwitcher::GenerateThumbnails()
         }
         TempInstances.Add(Source);
     }
+
+    // 人物条目缩略图：同一套拍照流程
+    CharTempInstances.Reset();
+    for (int32 i = 0; i < CharacterClasses.Num(); ++i)
+    {
+        AActor* Source = nullptr;
+        UClass* CharClass = CharacterClasses[i].LoadSynchronous();
+        if (CharClass)
+        {
+            FActorSpawnParameters Params;
+            Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+            Params.ObjectFlags |= RF_Transient;
+            Source = GetWorld()->SpawnActor<AActor>(CharClass, FTransform(SpawnLoc), Params);
+        }
+        CharTempInstances.Add(Source);
+    }
+
     GetWorldTimerManager().SetTimer(ThumbnailTimer, this,
         &ADroneModelSwitcher::CapturePendingThumbnails, 0.2f, false);
 }
@@ -211,6 +233,22 @@ void ADroneModelSwitcher::CapturePendingThumbnails()
         }
     }
     TempInstances.Reset();
+
+    // 人物条目缩略图
+    for (int32 i = 0; i < CharTempInstances.Num(); ++i)
+    {
+        UTextureRenderTarget2D* CharThumb = nullptr;
+        if (CharTempInstances[i])
+        {
+            CharThumb = CaptureThumbnail(CharTempInstances[i]);
+            CharTempInstances[i]->Destroy();
+        }
+        if (MenuWidget)
+        {
+            MenuWidget->SetCharacterThumbnail(i, CharThumb);
+        }
+    }
+    CharTempInstances.Reset();
 }
 
 UTextureRenderTarget2D* ADroneModelSwitcher::CaptureThumbnail(AActor* Source) const
@@ -255,10 +293,13 @@ void ADroneModelSwitcher::CreateWidgetInternal()
         return;
     }
 
-    MenuWidget->BuildMenu(DisplayNames);
+    MenuWidget->BuildMenu(DisplayNames, CharacterNames);
     MenuWidget->OnModelPicked.AddDynamic(this, &ADroneModelSwitcher::ApplyModel);
     MenuWidget->OnSettingsRequested.AddDynamic(this, &ADroneModelSwitcher::OpenSettingsPanel);
     MenuWidget->OnMenuToggled.AddDynamic(this, &ADroneModelSwitcher::OnMenuToggled);
+    // 页签点击只切换菜单显示（Widget 内部处理），不直接切操控对象；
+    // 实际切换只发生在点击具体条目时（与机型一致的交互）
+    MenuWidget->OnCharacterPicked.AddDynamic(this, &ADroneModelSwitcher::OnCharacterPicked);
     // 填充各机型的介绍与参数（悬停弹窗内容），未配置的机型由控件内部兜底
     for (int32 i = 0; i < DisplayNames.Num(); ++i)
     {
@@ -404,6 +445,23 @@ void ADroneModelSwitcher::OpenSettingsPanel(int32 ModelIndex)
 
 void ADroneModelSwitcher::OnMenuToggled(bool bOpen)
 {
+    // 人物操控态下切换输入模式：菜单展开需要光标点击条目，
+    // 收起后恢复鼠标捕获（第三人称转视角）
+    if (ActiveCategory == EControlCategory::Character)
+    {
+        if (ABeimingSimPlayerController* MyPC = Cast<ABeimingSimPlayerController>(GetWorld()->GetFirstPlayerController()))
+        {
+            if (bOpen)
+            {
+                MyPC->ApplyCharacterMenuInputMode();
+            }
+            else
+            {
+                MyPC->ApplyCharacterControlInputMode();
+            }
+        }
+    }
+
     // 菜单收起（Tab 关闭或点击机型后自动收起）时，联动关闭居中的 settings 配置面板
     if (!bOpen)
     {
@@ -419,6 +477,23 @@ void ADroneModelSwitcher::ApplyModel(int32 Index)
 {
     if (!DiscoveredClasses.IsValidIndex(Index))
     {
+        return;
+    }
+    // 当前不在无人机类别（人物/车辆操控中）：先切回无人机操控再处理机型
+    bool bSwitchedBack = false;
+    if (ActiveCategory != EControlCategory::Drone)
+    {
+        SwitchToDrone();
+        bSwitchedBack = true;
+    }
+    // 重复选择当前机型：仅切回操控，不重复换装/重建 SimMode/重置仿真
+    if (Index == GetCurrentModelIndex())
+    {
+        if (bSwitchedBack && GEngine)
+        {
+            GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 101, 3.f, FColor::Green,
+                TEXT("已切换回无人机操控"));
+        }
         return;
     }
     AFlyingPawn* Pawn = FindDronePawn();
@@ -587,4 +662,239 @@ void ADroneModelSwitcher::ApplyAppearanceFromBlueprint(AFlyingPawn* Pawn, UClass
     }
 
     Source->Destroy();
+}
+
+void ADroneModelSwitcher::DiscoverCharacters()
+{
+    CharacterClasses.Reset();
+    CharacterNames.Reset();
+
+    // 第 0 项固定为自研 C++ 人物（传统输入绑定，不依赖任何蓝图/输入资产）
+    if (!CharacterClassPath.IsEmpty())
+    {
+        FString ClassPath = CharacterClassPath;
+        if (!ClassPath.EndsWith(TEXT("_C")) && !ClassPath.StartsWith(TEXT("/Script/")))
+        {
+            ClassPath += TEXT("_C");
+        }
+        CharacterClasses.Add(TSoftClassPtr<APawn>(FSoftObjectPath(ClassPath)));
+        CharacterNames.Add(CharacterDisplayName);
+    }
+
+    // 扫描 CharacterScanPath（递归）下的 ACharacter 子类蓝图，新增角色零代码
+    IAssetRegistry* Registry = nullptr;
+    if (FModuleManager::Get().IsModuleLoaded("AssetRegistry"))
+    {
+        Registry = &FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
+    }
+    if (Registry && !CharacterScanPath.IsEmpty())
+    {
+#if WITH_EDITOR
+        Registry->ScanPathsSynchronous({ CharacterScanPath }, true);
+#endif
+        FARFilter Filter;
+        Filter.PackagePaths.Add(FName(*CharacterScanPath));
+        Filter.bRecursivePaths = true;
+        TArray<FAssetData> Assets;
+        Registry->GetAssets(Filter, Assets);
+
+        TSet<FName> SeenPackages;
+        TArray<FString> TempNames;
+        TArray<TSoftClassPtr<APawn>> TempClasses;
+        for (const FAssetData& Asset : Assets)
+        {
+            const FString ObjectPath = Asset.ToSoftObjectPath().ToString();
+            const bool bIsBlueprintAsset =
+                Asset.AssetClassPath == UBlueprint::StaticClass()->GetClassPathName();
+            const bool bIsGeneratedClass = ObjectPath.EndsWith(TEXT("_C"));
+            if (!bIsBlueprintAsset && !bIsGeneratedClass)
+            {
+                continue;
+            }
+            if (SeenPackages.Contains(Asset.PackageName))
+            {
+                continue;
+            }
+            SeenPackages.Add(Asset.PackageName);
+
+            FString ClassPath = ObjectPath;
+            if (!ClassPath.EndsWith(TEXT("_C")))
+            {
+                ClassPath += TEXT("_C");
+            }
+            TSoftClassPtr<APawn> ClassRef{FSoftObjectPath(ClassPath)};
+            UClass* LoadedClass = ClassRef.LoadSynchronous();
+            if (!LoadedClass || !LoadedClass->IsChildOf(ACharacter::StaticClass()))
+            {
+                continue;
+            }
+
+            TempClasses.Add(ClassRef);
+            FString PackageName = Asset.PackageName.ToString();
+            int32 SlashIdx = 0;
+            PackageName.FindLastChar('/', SlashIdx);
+            FString Name = PackageName.Mid(SlashIdx + 1);
+            Name.RemoveFromStart(TEXT("BP_"));
+            TempNames.Add(Name);
+        }
+
+        for (int32 i = 0; i < TempNames.Num(); ++i)
+        {
+            CharacterClasses.Add(TempClasses[i]);
+            CharacterNames.Add(TempNames[i]);
+            UE_LOG(LogTemp, Log, TEXT("DroneSwitcher: 发现人物 %s (%s)"),
+                *TempNames[i], *TempClasses[i].ToSoftObjectPath().ToString());
+        }
+    }
+
+    SpawnedCharacters.SetNum(CharacterClasses.Num());
+}
+
+APawn* ADroneModelSwitcher::EnsureCharacterPawn(int32 Index)
+{
+    if (!CharacterClasses.IsValidIndex(Index))
+    {
+        return nullptr;
+    }
+    if (IsValid(SpawnedCharacters[Index]))
+    {
+        return SpawnedCharacters[Index];
+    }
+    UClass* CharClass = CharacterClasses[Index].LoadSynchronous();
+    if (!CharClass)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("DroneSwitcher: 人物 %s 类加载失败"),
+            *CharacterNames[Index]);
+        return nullptr;
+    }
+
+    // 出生点：无人机正下方地面偏前方（切回时目视可确认无人机位置）；
+    // 找不到无人机则用 PlayerStart。人物 Pawn 只生成一次，跨类别切换保留
+    FVector BaseLoc = FVector::ZeroVector;
+    FRotator BaseRot = FRotator::ZeroRotator;
+    FCollisionQueryParams TraceParams(TEXT("DroneSwitcherCharacterSpawn"), false);
+    if (AFlyingPawn* Drone = FindDronePawn())
+    {
+        BaseLoc = Drone->GetActorLocation();
+        BaseRot = Drone->GetActorRotation();
+        TraceParams.AddIgnoredActor(Drone);
+    }
+    else
+    {
+        for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
+        {
+            BaseLoc = It->GetActorLocation();
+            BaseRot = It->GetActorRotation();
+            break;
+        }
+    }
+    FHitResult Hit;
+    if (GetWorld()->LineTraceSingleByChannel(Hit, BaseLoc + FVector(0, 0, 3000),
+        BaseLoc - FVector(0, 0, 30000), ECC_Visibility, TraceParams))
+    {
+        BaseLoc = Hit.ImpactPoint + FVector(0, 0, 110.f);
+    }
+    // 无人机前方偏移 2.5m，避免压在桨叶下方；多个人物沿侧向依次排开
+    BaseLoc += BaseRot.RotateVector(FVector(250.f, 0.f, 0.f));
+    BaseLoc += FVector(0.f, Index * 220.f, 0.f);
+
+    FActorSpawnParameters Params;
+    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+    APawn* Spawned = GetWorld()->SpawnActor<APawn>(CharClass, FTransform(BaseRot, BaseLoc), Params);
+    SpawnedCharacters[Index] = Spawned;
+    return Spawned;
+}
+
+void ADroneModelSwitcher::OnCharacterPicked(int32 Index)
+{
+    // 已在操控该人物时重复点击直接忽略
+    if (ActiveCategory == EControlCategory::Character && Index == ActiveCharIndex)
+    {
+        return;
+    }
+    SwitchToCharacter(Index);
+}
+
+void ADroneModelSwitcher::SwitchToCharacter(int32 Index)
+{
+    APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    APawn* Target = EnsureCharacterPawn(Index);
+    if (!PC || !Target)
+    {
+        return;
+    }
+
+    // 从无人机切来时记录当前视图模式（如 SpringArmChase 追拍），切回时原样恢复。
+    // 注意：Possession 只影响"谁吃键盘鼠标"，AirSim 的 RPC API/地面站控制
+    // 走 PawnSimApi 路线，全程不受影响——无人机原地待命
+    ABeimingSimPlayerController* MyPC = Cast<ABeimingSimPlayerController>(PC);
+    if (MyPC && ActiveCategory != EControlCategory::Character)
+    {
+        MyPC->CaptureDirectorViewMode();
+    }
+    PC->Possess(Target);
+    // 人物自带 SpringArm 相机组件（C++ 类）或蓝图相机，ViewTarget 指向 Pawn 即用其相机
+    PC->SetViewTarget(Target);
+    if (MyPC)
+    {
+        MyPC->ApplyCharacterControlInputMode();
+    }
+
+    ActiveCategory = EControlCategory::Character;
+    ActiveCharIndex = Index;
+    if (MenuWidget)
+    {
+        MenuWidget->SetCategory(1);
+        MenuWidget->HighlightCharacter(Index);
+    }
+
+    const FString& Name = CharacterNames.IsValidIndex(Index) ? CharacterNames[Index] : TEXT("人物");
+    if (GEngine)
+    {
+        GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 100, 3.f, FColor::Green,
+            FString::Printf(TEXT("已切换到人物操控：%s（无人机原地待命，地面站控制不受影响）"), *Name));
+    }
+    UE_LOG(LogTemp, Log, TEXT("DroneSwitcher: 已切换到人物操控：%s"), *Name);
+}
+
+void ADroneModelSwitcher::SwitchToDrone()
+{
+    if (ActiveCategory == EControlCategory::Drone)
+    {
+        return;
+    }
+    AFlyingPawn* Drone = FindDronePawn();
+    APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    if (!Drone || !PC)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("DroneSwitcher: 未找到无人机 Pawn，无法切回无人机操控"));
+        return;
+    }
+
+    ABeimingSimPlayerController* MyPC = Cast<ABeimingSimPlayerController>(PC);
+    PC->Possess(Drone);
+    if (MyPC)
+    {
+        // 恢复切入人物前的视图模式（追拍/FPV 等），再恢复载具空闲输入态
+        MyPC->RestoreDirectorViewMode();
+        MyPC->ApplyVehicleIdleInputMode();
+    }
+    else
+    {
+        PC->SetViewTarget(Drone);
+    }
+
+    ActiveCategory = EControlCategory::Drone;
+    if (MenuWidget)
+    {
+        MenuWidget->SetCategory(0);
+        MenuWidget->HighlightSelected(GetCurrentModelIndex());
+    }
+
+    if (GEngine)
+    {
+        GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 101, 3.f, FColor::Green,
+            TEXT("已切换回无人机操控"));
+    }
+    UE_LOG(LogTemp, Log, TEXT("DroneSwitcher: 已切换回无人机操控"));
 }
