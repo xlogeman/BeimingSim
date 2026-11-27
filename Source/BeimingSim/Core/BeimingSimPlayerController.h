@@ -64,7 +64,4 @@ protected:
     /** 进入自由视角前 CameraDirector 所处的视图模式（如 SpringArmChase 追拍），退出时恢复 */
     ECameraDirectorMode SavedDirectorMode = ECameraDirectorMode::CAMERA_DIRECTOR_MODE_FPV;
     bool bSavedDirectorModeValid = false;
-
-    /** 按记录的视图模式恢复 CameraDirector（调用对应的 inputEventXxxView） */
-    void RestoreCameraDirectorView(class AAirSimCameraDirector* Director);
 };

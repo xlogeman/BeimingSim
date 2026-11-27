@@ -3,13 +3,13 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "SimSettingsTypes.h"
+#include "SimSettingsParamRowWidget.h"
 #include "Types/SlateEnums.h"
 #include "SimSettingsWidget.generated.h"
 
 class ASimConfigManager;
 class UBorder;
 class UButton;
-class UCheckBox;
 class UComboBoxString;
 class UCanvasPanel;
 class UCanvasPanelSlot;
@@ -24,6 +24,9 @@ class UVerticalBox;
  * 修改参数后"保存并重建"一次写入文件（自动备份 .bak）并原地重建 SimMode 生效。
  * 从某机型条目呼出且 settings 中存在同名载具条目时，自动选中该载具。
  * 环境调节（天气/风/FOV/时间等）在独立的 SimConfigWidget（O 键呼出）。
+ *
+ * 每个参数由独立的 USimSettingsParamRowWidget 持有值控件，
+ * 面板不再维护 SensorChecks/SensorTexts/SensorRowTypes 三条下标对齐数组。
  */
 UCLASS()
 class BEIMINGSIM_API USimSettingsWidget : public UUserWidget
@@ -97,11 +100,9 @@ private:
     UPROPERTY()
     TObjectPtr<UVerticalBox> SensorRowsBox = nullptr;
 
+    /** 参数行（与 SensorParams 一一对应，值由各行自己持有） */
     UPROPERTY()
-    TArray<TObjectPtr<UCheckBox>> SensorChecks;
-
-    UPROPERTY()
-    TArray<TObjectPtr<UEditableTextBox>> SensorTexts;
+    TArray<TObjectPtr<USimSettingsParamRowWidget>> ParamRows;
 
     UPROPERTY()
     TObjectPtr<UEditableTextBox> NewParamKeyBox = nullptr;
@@ -109,13 +110,8 @@ private:
     UPROPERTY()
     TObjectPtr<UEditableTextBox> NewParamValueBox = nullptr;
 
-    UPROPERTY()
-    TArray<TObjectPtr<UWidget>> SensorRowWidgets;
-
-    /** 当前条目的参数列表（与键值行一一对应） */
+    /** 当前条目的参数列表（与 ParamRows 一一对应） */
     TArray<FSimSensorParam> SensorParams;
-    /** 与键值行一一对应的行类型（0 布尔 / 1 数值 / 2 字符串 / 3 只读） */
-    TArray<int32> SensorRowTypes;
     /** 候选条目列表（与下拉框选项一一对应） */
     TArray<FSimSettingsEntry> EntryRefs;
     FSimSettingsEntry CurrentEntryRef;

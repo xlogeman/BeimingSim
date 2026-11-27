@@ -6,7 +6,6 @@
 #include "Components/Button.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
-#include "Components/CheckBox.h"
 #include "Components/ComboBoxString.h"
 #include "Components/EditableTextBox.h"
 #include "Components/HorizontalBox.h"
@@ -24,43 +23,7 @@ using namespace SimPanelStyle;
 
 namespace
 {
-    const FLinearColor InputBg(0.09f, 0.11f, 0.17f, 1.f);
-    const FLinearColor InputFocusBg(0.07f, 0.09f, 0.14f, 1.f);
     constexpr float SettingsScrollHeight = 600.f;
-    /** 数值参数输入框宽度：数值通常只有几位数字，固定窄宽度避免拉满整行 */
-    constexpr float NumericInputWidth = 160.f;
-    /** 键名列固定宽度：所有常规参数的值按此列左对齐 */
-    constexpr float KeyColumnWidth = 170.f;
-    /** 长名参数解除限宽后，名字与值之间的间距（避免紧挨着键名） */
-    constexpr float KeyShiftGap = 12.f;
-    // 键名渲染宽度估算（12 号 Regular 字体）：ASCII 字符窄宽、中文等全角字符全宽。
-    // 仅用于与固定列宽比较决定是否右移，不要求精确。
-    constexpr float KeyCharWidthAscii = 7.f;
-    constexpr float KeyCharWidthWide = 13.f;
-
-    /** 估算键名渲染宽度（ASCII 按窄宽、全角按全宽累计） */
-    float EstimateKeyWidth(const FString& Key)
-    {
-        float Width = 0.f;
-        for (const TCHAR C : Key)
-        {
-            Width += (static_cast<uint32>(C) > 127) ? KeyCharWidthWide : KeyCharWidthAscii;
-        }
-        return Width;
-    }
-
-    FEditableTextBoxStyle MakeTextBoxStyle()
-    {
-        FEditableTextBoxStyle Style = FCoreStyle::Get().GetWidgetStyle<FEditableTextBoxStyle>("NormalEditableTextBox");
-        Style.SetBackgroundImageNormal(MakeRoundBrush(InputBg, 4.f));
-        Style.SetBackgroundImageHovered(MakeRoundBrush(InputBg, 4.f, FLinearColor::White, 1.f));
-        Style.SetBackgroundImageFocused(MakeRoundBrush(InputFocusBg, 4.f, Accent, 1.f));
-        Style.SetBackgroundImageReadOnly(MakeRoundBrush(InputBg, 4.f));
-        Style.SetForegroundColor(FSlateColor(FLinearColor::White));
-        Style.SetReadOnlyForegroundColor(FSlateColor(ParamLabelColor));
-        Style.SetPadding(FMargin(6, 3));
-        return Style;
-    }
 
     FComboBoxStyle MakeComboStyle()
     {
@@ -253,14 +216,11 @@ bool USimSettingsWidget::SelectEntryByName(const FString& Name)
 void USimSettingsWidget::RebuildSensorRows(bool bFetchFromManager)
 {
     // 清掉旧行（从 WidgetTree 移除，避免残留）
-    for (UWidget* Row : SensorRowWidgets)
+    for (UWidget* Row : ParamRows)
     {
         WidgetTree->RemoveWidget(Row);
     }
-    SensorRowWidgets.Reset();
-    SensorChecks.Reset();
-    SensorTexts.Reset();
-    SensorRowTypes.Reset();
+    ParamRows.Reset();
     if (!SensorRowsBox)
     {
         return;
@@ -277,77 +237,17 @@ void USimSettingsWidget::RebuildSensorRows(bool bFetchFromManager)
 
     for (const FSimSensorParam& Param : SensorParams)
     {
-        UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
-
-        // 键名：常规参数固定列宽对齐；仅当键名估算宽度超过固定列宽（值确实会向右移）
-        // 时才解除限宽，右移后在名字与值之间留出间距，避免紧挨键名或长名溢出遮挡数值
-        if (EstimateKeyWidth(Param.Key) > KeyColumnWidth)
-        {
-            UTextBlock* LongKeyLabel = MakeLabel(Param.Key, 12, ParamLabelColor);
-            UHorizontalBoxSlot* LongKeySlot = Row->AddChildToHorizontalBox(LongKeyLabel);
-            LongKeySlot->SetVerticalAlignment(VAlign_Center);
-            LongKeySlot->SetPadding(FMargin(0, 0, KeyShiftGap, 0));
-        }
-        else
-        {
-            USizeBox* KeyBox = WidgetTree->ConstructWidget<USizeBox>();
-            KeyBox->SetWidthOverride(KeyColumnWidth);
-            KeyBox->SetContent(MakeLabel(Param.Key, 12, ParamLabelColor));
-            Row->AddChildToHorizontalBox(KeyBox)->SetVerticalAlignment(VAlign_Center);
-        }
-
-        int32 RowType = 3;
-        if (Param.Type == 0)
-        {
-            // 布尔 → 复选框
-            UCheckBox* Check = WidgetTree->ConstructWidget<UCheckBox>();
-            Check->SetWidgetStyle(MakeCheckBoxStyle());
-            Check->SetIsChecked(Param.RawValue == TEXT("true"));
-            Row->AddChildToHorizontalBox(Check)->SetVerticalAlignment(VAlign_Center);
-            SensorChecks.Add(Check);
-            RowType = 0;
-        }
-        else if (Param.Type == 1 || Param.Type == 2)
-        {
-            // 数值/字符串 → 文本框
-            UEditableTextBox* Box = WidgetTree->ConstructWidget<UEditableTextBox>();
-            Box->SetWidgetStyle(MakeTextBoxStyle());
-            Box->SetText(FText::FromString(Param.RawValue));
-            // 数值参数（几位数字）用固定窄宽度左对齐；字符串参数可能较长，保持拉满整行
-            UWidget* ValueWidget = Box;
-            if (Param.Type == 1)
-            {
-                USizeBox* ValueBox = WidgetTree->ConstructWidget<USizeBox>();
-                ValueBox->SetWidthOverride(NumericInputWidth);
-                ValueBox->SetContent(Box);
-                ValueWidget = ValueBox;
-            }
-            UHorizontalBoxSlot* BoxSlot = Row->AddChildToHorizontalBox(ValueWidget);
-            BoxSlot->SetVerticalAlignment(VAlign_Center);
-            if (Param.Type != 1)
-            {
-                BoxSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-            }
-            SensorTexts.Add(Box);
-            RowType = Param.Type;
-        }
-        else
-        {
-            // 复合值：只读展示
-            UTextBlock* ReadOnly = MakeLabel(Param.RawValue, 11, NoteColor);
-            ReadOnly->SetAutoWrapText(true);
-            Row->AddChildToHorizontalBox(ReadOnly);
-        }
-
-        SensorRowTypes.Add(RowType);
+        USimSettingsParamRowWidget* Row = CreateWidget<USimSettingsParamRowWidget>(
+            this, USimSettingsParamRowWidget::StaticClass());
+        Row->SetupParamRow(Param);
         SensorRowsBox->AddChildToVerticalBox(Row)->SetPadding(FMargin(0, 2));
-        SensorRowWidgets.Add(Row);
+        ParamRows.Add(Row);
     }
 
     // 新增参数行
     UHorizontalBox* AddRow = WidgetTree->ConstructWidget<UHorizontalBox>();
     NewParamKeyBox = WidgetTree->ConstructWidget<UEditableTextBox>();
-    NewParamKeyBox->SetWidgetStyle(MakeTextBoxStyle());
+    NewParamKeyBox->SetWidgetStyle(SimSettingsRowStyle::MakeTextBoxStyle());
     NewParamKeyBox->SetHintText(FText::FromString(TEXT("新参数名")));
     USizeBox* NewKeyBox = WidgetTree->ConstructWidget<USizeBox>();
     NewKeyBox->SetWidthOverride(170.f);
@@ -355,7 +255,7 @@ void USimSettingsWidget::RebuildSensorRows(bool bFetchFromManager)
     AddRow->AddChildToHorizontalBox(NewKeyBox)->SetVerticalAlignment(VAlign_Center);
 
     NewParamValueBox = WidgetTree->ConstructWidget<UEditableTextBox>();
-    NewParamValueBox->SetWidgetStyle(MakeTextBoxStyle());
+    NewParamValueBox->SetWidgetStyle(SimSettingsRowStyle::MakeTextBoxStyle());
     NewParamValueBox->SetHintText(FText::FromString(TEXT("值（true/false/数字/文本）")));
     UHorizontalBoxSlot* NewValueSlot = AddRow->AddChildToHorizontalBox(NewParamValueBox);
     NewValueSlot->SetVerticalAlignment(VAlign_Center);
@@ -366,7 +266,6 @@ void USimSettingsWidget::RebuildSensorRows(bool bFetchFromManager)
     AddRow->AddChildToHorizontalBox(AddBtn)->SetVerticalAlignment(VAlign_Center);
 
     SensorRowsBox->AddChildToVerticalBox(AddRow)->SetPadding(FMargin(0, 4, 0, 2));
-    SensorRowWidgets.Add(AddRow);
 }
 
 void USimSettingsWidget::OnEntrySelected(FString SelectedItem, ESelectInfo::Type /*SelectionType*/)
@@ -436,33 +335,14 @@ void USimSettingsWidget::OnSaveRebuild()
         return;
     }
 
-    // 从行控件收集最新值（行类型与 SensorParams/SensorChecks/SensorTexts 一一对应）
+    // 从行控件收集最新值（只读项原样保留，Manager 侧会跳过）
     TArray<FSimSensorParam> Edited;
-    int32 CheckIdx = 0;
-    int32 TextIdx = 0;
     for (int32 i = 0; i < SensorParams.Num(); ++i)
     {
         FSimSensorParam Param = SensorParams[i];
-        const int32 RowType = SensorRowTypes.IsValidIndex(i) ? SensorRowTypes[i] : Param.Type;
-        switch (RowType)
+        if (ParamRows.IsValidIndex(i))
         {
-        case 0:
-            if (SensorChecks.IsValidIndex(CheckIdx))
-            {
-                Param.RawValue = SensorChecks[CheckIdx]->IsChecked() ? TEXT("true") : TEXT("false");
-            }
-            ++CheckIdx;
-            break;
-        case 1:
-        case 2:
-            if (SensorTexts.IsValidIndex(TextIdx))
-            {
-                Param.RawValue = SensorTexts[TextIdx]->GetText().ToString();
-            }
-            ++TextIdx;
-            break;
-        default:
-            break; // 只读项原样保留（Manager 侧会跳过）
+            Param.RawValue = ParamRows[i]->GetValue();
         }
         Edited.Add(Param);
     }
