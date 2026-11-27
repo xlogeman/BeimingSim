@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "DroneSwitchWidget.h"
+#include "DroneTypes.h"
 #include "DroneModelSwitcher.generated.h"
 
 class AFlyingPawn;
@@ -13,14 +13,6 @@ class UTextureRenderTarget2D;
 class USkeletalMesh;
 class UAnimSequence;
 class UBlendSpace;
-
-/** 当前被 PlayerController 操控的类别 */
-enum class EControlCategory : uint8
-{
-    Drone,     // 无人机（AirSim 多旋翼）
-    Character, // 人物（第三人称行走）
-    Vehicle    // 车辆（预留）
-};
 
 /**
  * 机型热切换器：运行时按 Tab 呼出侧滑菜单，点击机型即可整体替换
