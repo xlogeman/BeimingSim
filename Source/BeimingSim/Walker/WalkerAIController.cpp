@@ -3,8 +3,8 @@
 #include "WalkerAIController.h"
 
 #include "Walker/WalkerNPC.h"
+#include "Walker/WalkerPatrolPathProvider.h"
 #include "Walker/WalkerWaypoint.h"
-#include "NavigationSystem.h"
 #include "Navigation/PathFollowingComponent.h"
 #include "TimerManager.h"
 
@@ -121,7 +121,8 @@ void AWalkerAIController::OnMoveCompleted(FAIRequestID MoveRequestID, const FPat
 			*GetNameSafe(ControlledNPC));
 		bUseNavMeshPathing = false;
 		bManualMoveActive = true;
-		ManualMoveTarget = ClampToNavMesh(CurrentTargetLocation);
+		FWalkerPatrolPathProvider Provider(GetWorld(), ControlledNPC);
+		ManualMoveTarget = Provider.ClampToNavMesh(CurrentTargetLocation);
 	}
 }
 
@@ -132,8 +133,10 @@ void AWalkerAIController::MoveToNextPoint()
 		return;
 	}
 
+	FWalkerPatrolPathProvider Provider(GetWorld(), ControlledNPC);
+
 	// 每段路重新检测导航网格（导航可能在开局后才构建完成）
-	bUseNavMeshPathing = DetectNavMesh();
+	bUseNavMeshPathing = Provider.DetectNavMesh();
 	if (!bUseNavMeshPathing && !bWarnedNoNavMesh)
 	{
 		bWarnedNoNavMesh = true;
@@ -161,15 +164,18 @@ void AWalkerAIController::MoveToNextPoint()
 		break;
 
 	case EWalkerPatrolMode::Random:
-		Target = PickRandomPoint();
+	{
+		const float Radius = FMath::Max(100.0f, ControlledNPC->RandomWanderRadius);
+		Target = Provider.PickRandomPoint(RandomHomeLocation, Radius);
 		break;
+	}
 	}
 	CurrentTargetLocation = Target;
 
 	if (bUseNavMeshPathing)
 	{
 		// 关键：把巡逻点吸附到导航网格上，保证目标一定在绿色区域内且可寻路
-		Target = ClampToNavMesh(Target);
+		Target = Provider.ClampToNavMesh(Target);
 
 		const EPathFollowingRequestResult::Type Result =
 			MoveToLocation(Target, AcceptanceRadius);
@@ -192,7 +198,7 @@ void AWalkerAIController::MoveToNextPoint()
 	}
 
 	bManualMoveActive = true;
-	ManualMoveTarget = ClampToNavMesh(Target);
+	ManualMoveTarget = Provider.ClampToNavMesh(Target);
 }
 
 void AWalkerAIController::OnArriveAtPoint()
@@ -244,69 +250,4 @@ void AWalkerAIController::ResumePatrol()
 
 	ControlledNPC->SetWalkingVisuals(true);
 	MoveToNextPoint();
-}
-
-bool AWalkerAIController::DetectNavMesh() const
-{
-	const UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
-	if (!NavSys || !ControlledNPC)
-	{
-		return false;
-	}
-
-	// 依次尝试 NPC 当前位置与两个巡逻点，任一投影成功即认为导航可用
-	FNavLocation Projected;
-	const FVector TestPoints[3] = {
-		ControlledNPC->GetActorLocation(),
-		ControlledNPC->GetPatrolPointLocation(0),
-		ControlledNPC->GetPatrolPointLocation(1)
-	};
-
-	for (const FVector& Point : TestPoints)
-	{
-		if (NavSys->ProjectPointToNavigation(Point, Projected, FVector(500.0f, 500.0f, 1000.0f)))
-		{
-			return true;
-		}
-	}
-	return false;
-}
-
-FVector AWalkerAIController::ClampToNavMesh(const FVector& Point) const
-{
-	const UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
-	if (!NavSys)
-	{
-		return Point;
-	}
-
-	// 在附近 10 米范围内寻找导航网格上的最近点
-	FNavLocation Projected;
-	if (NavSys->ProjectPointToNavigation(Point, Projected, FVector(1000.0f, 1000.0f, 1000.0f)))
-	{
-		return Projected.Location;
-	}
-	return Point;
-}
-
-FVector AWalkerAIController::PickRandomPoint() const
-{
-	const float Radius = FMath::Max(100.0f,
-		ControlledNPC ? ControlledNPC->RandomWanderRadius : 800.0f);
-
-	// 有导航网格：取半径内随机可达点（保证走得过去）
-	const UNavigationSystemV1* NavSys = FNavigationSystem::GetCurrent<UNavigationSystemV1>(GetWorld());
-	if (NavSys)
-	{
-		FNavLocation RandomPoint;
-		if (NavSys->GetRandomReachablePointInRadius(RandomHomeLocation, Radius, RandomPoint))
-		{
-			return RandomPoint.Location;
-		}
-	}
-
-	// 没有导航网格：在半径内随机取一个平面点
-	const float Angle = FMath::FRandRange(0.0f, 2.0f * PI);
-	const float Dist = FMath::Sqrt(FMath::FRandRange(0.0f, 1.0f)) * Radius;
-	return RandomHomeLocation + FVector(FMath::Cos(Angle) * Dist, FMath::Sin(Angle) * Dist, 0.0f);
 }

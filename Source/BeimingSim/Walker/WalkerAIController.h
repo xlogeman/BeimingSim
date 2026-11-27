@@ -46,10 +46,6 @@ private:
 	void MoveToNextPoint();
 	void OnArriveAtPoint();
 	void ResumePatrol();
-	bool DetectNavMesh() const;
-	FVector ClampToNavMesh(const FVector& Point) const;
-	FVector PickRandomPoint() const;
-
 	/** 指挥的 NPC（Possess 后由引擎自动维护引用） */
 	UPROPERTY()
 	TObjectPtr<AWalkerNPC> ControlledNPC;

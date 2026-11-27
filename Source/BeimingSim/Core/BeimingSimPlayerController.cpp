@@ -1,7 +1,7 @@
 #include "BeimingSimPlayerController.h"
+#include "BeimingInputModeHelper.h"
 #include "Camera/FreeFlyCameraPawn.h"
 #include "Engine/World.h"
-#include "Engine/GameViewportClient.h"
 #include "EngineUtils.h"
 #include "AirSimCameraDirector.h"
 #include "PIPCamera.h"
@@ -36,23 +36,7 @@ void ABeimingSimPlayerController::SwitchChaseDirection(int Direction)
     {
         return;
     }
-
-    bool bSwitched = false;
-    for (TActorIterator<AAirSimCameraDirector> It(GetWorld()); It; ++It)
-    {
-        // 手动相机模式（M 键）下方向键被 ManualPoseController 占用（移动相机），不切换追拍方位
-        if (It->getMode() == ECameraDirectorMode::CAMERA_DIRECTOR_MODE_MANUAL)
-        {
-            return;
-        }
-        It->inputEventChaseDirection(Direction);
-        bSwitched = true;
-        break;
-    }
-    if (!bSwitched)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SwitchChaseDirection: 场景中未找到 AirSimCameraDirector"));
-    }
+    FBeimingInputModeHelper::SwitchChaseDirection(GetWorld(), Direction);
 }
 
 void ABeimingSimPlayerController::ToggleFreeFlyCamera()
@@ -61,13 +45,7 @@ void ABeimingSimPlayerController::ToggleFreeFlyCamera()
     {
         // 记录进入前 CameraDirector 的视图模式（如飞机后方的 SpringArmChase 追拍），
         // 按 F9 退出时原样恢复，而不是固定切到机身 FPV。
-        bSavedDirectorModeValid = false;
-        for (TActorIterator<AAirSimCameraDirector> It(GetWorld()); It; ++It)
-        {
-            SavedDirectorMode = It->getMode();
-            bSavedDirectorModeValid = true;
-            break;
-        }
+        CaptureDirectorViewMode();
 
         // 出生点用"当前屏幕上实际渲染的相机"位置：追拍视角下即飞机后方的相机处，
         // 自由视角从相机所在位置无缝开始，而不是跳到机身里。
@@ -132,7 +110,7 @@ void ABeimingSimPlayerController::ToggleFreeFlyCamera()
                 {
                     if (bSavedDirectorModeValid)
                     {
-                        RestoreCameraDirectorView(*It);
+                        FBeimingInputModeHelper::RestoreCameraDirectorView(*It, SavedDirectorMode);
                         bRestored = true;
                     }
                     else
@@ -174,93 +152,32 @@ void ABeimingSimPlayerController::ToggleFreeFlyCamera()
     }
 }
 
-void ABeimingSimPlayerController::RestoreCameraDirectorView(AAirSimCameraDirector* Director)
-{
-    switch (SavedDirectorMode)
-    {
-    case ECameraDirectorMode::CAMERA_DIRECTOR_MODE_FPV:              Director->inputEventFpvView(); break;
-    case ECameraDirectorMode::CAMERA_DIRECTOR_MODE_GROUND_OBSERVER:  Director->inputEventGroundView(); break;
-    case ECameraDirectorMode::CAMERA_DIRECTOR_MODE_FLY_WITH_ME:      Director->inputEventFlyWithView(); break;
-    case ECameraDirectorMode::CAMERA_DIRECTOR_MODE_MANUAL:           Director->inputEventManualView(); break;
-    case ECameraDirectorMode::CAMERA_DIRECTOR_MODE_SPRINGARM_CHASE:  Director->inputEventSpringArmChaseView(); break;
-    case ECameraDirectorMode::CAMERA_DIRECTOR_MODE_BACKUP:           Director->inputEventBackupView(); break;
-    case ECameraDirectorMode::CAMERA_DIRECTOR_MODE_NODISPLAY:        Director->inputEventNoDisplayView(); break;
-    case ECameraDirectorMode::CAMERA_DIRECTOR_MODE_FRONT:            Director->inputEventFrontView(); break;
-    }
-}
-
-void ABeimingSimPlayerController::ApplyFreeFlyIdleInputMode()
-{
-    // GameAndUI 清除 GameOnly 遗留的高精度/锁定/捕获状态并显示光标；
-    // 不能用 NoCapture——无捕获时引擎不把鼠标按下事件下发给游戏输入，
-    // 右键就永远触发不了 Pawn 的 BindKey 回调，故改为"仅右键按下时捕获"。
-    SetInputMode(FInputModeGameAndUI());
-    bShowMouseCursor = true;
-    if (UGameViewportClient* GameViewport = GetWorld()->GetGameViewport())
-    {
-        GameViewport->SetMouseCaptureMode(EMouseCaptureMode::CaptureDuringRightMouseDown);
-    }
-}
-
 void ABeimingSimPlayerController::CaptureDirectorViewMode()
 {
-    bSavedDirectorModeValid = false;
-    for (TActorIterator<AAirSimCameraDirector> It(GetWorld()); It; ++It)
-    {
-        SavedDirectorMode = It->getMode();
-        bSavedDirectorModeValid = true;
-        break;
-    }
+    FBeimingInputModeHelper::CaptureDirectorViewMode(this, SavedDirectorMode, bSavedDirectorModeValid);
 }
 
 void ABeimingSimPlayerController::RestoreDirectorViewMode()
 {
-    if (bSavedDirectorModeValid)
-    {
-        for (TActorIterator<AAirSimCameraDirector> It(GetWorld()); It; ++It)
-        {
-            // inputEventXxxView 内部会 setMode + showToScreen（SetViewTarget 到对应相机）
-            RestoreCameraDirectorView(*It);
-            break;
-        }
-    }
-    else if (APawn* CurrentPawn = GetPawn())
-    {
-        SetViewTarget(CurrentPawn);
-    }
-    bSavedDirectorModeValid = false;
+    FBeimingInputModeHelper::RestoreDirectorViewMode(this, SavedDirectorMode, bSavedDirectorModeValid);
 }
 
 void ABeimingSimPlayerController::ApplyVehicleIdleInputMode()
 {
-    // 无人机操控默认态：光标可见（可点击 AirSim HUD 与自研面板），无鼠标捕获
-    SetInputMode(FInputModeGameAndUI());
-    bShowMouseCursor = true;
-    if (UGameViewportClient* GameViewport = GetWorld()->GetGameViewport())
-    {
-        GameViewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
-    }
+    FBeimingInputModeHelper::ApplyVehicleIdle(this);
 }
 
 void ABeimingSimPlayerController::ApplyCharacterControlInputMode()
 {
-    // 人物操控态：隐藏光标并持续捕获，保证 MouseX/MouseY 转视角流畅；
-    // Tab 菜单打开时会临时切到 ApplyCharacterMenuInputMode
-    SetInputMode(FInputModeGameOnly());
-    bShowMouseCursor = false;
-    if (UGameViewportClient* GameViewport = GetWorld()->GetGameViewport())
-    {
-        GameViewport->SetMouseCaptureMode(EMouseCaptureMode::CapturePermanently);
-    }
+    FBeimingInputModeHelper::ApplyCharacterControl(this);
 }
 
 void ABeimingSimPlayerController::ApplyCharacterMenuInputMode()
 {
-    // 人物态下打开 Tab 菜单：需要光标点击菜单条目，暂时取消捕获
-    SetInputMode(FInputModeGameAndUI());
-    bShowMouseCursor = true;
-    if (UGameViewportClient* GameViewport = GetWorld()->GetGameViewport())
-    {
-        GameViewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
-    }
+    FBeimingInputModeHelper::ApplyCharacterMenu(this);
+}
+
+void ABeimingSimPlayerController::ApplyFreeFlyIdleInputMode()
+{
+    FBeimingInputModeHelper::ApplyFreeFlyIdle(this);
 }
