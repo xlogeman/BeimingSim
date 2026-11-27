@@ -1378,14 +1378,9 @@ void ASimModeBase::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
     FRecordingThread::stopRecording();
     FRecordingThread::killRecording();
-    // BEIMING patch v2: 先在游戏线程断开各 PawnSimApi 与 Pawn 事件的信号注册
-    // （幂等，析构时跳过）。world_sim_api_/api_provider_ 的销毁随后移交关停
-    // 辅助线程，届时 Pawn 可能已被销毁，~PawnSimApi 不能再解引用 pawn_events
-    if (api_provider_) {
-        for (auto& api : api_provider_->getVehicleSimApis()) {
-            static_cast<PawnSimApi*>(api)->disconnectPawnEvents();
-        }
-    }
+    // BEIMING patch v2: 各 PawnSimApi 与 Pawn 事件的信号断连已统一前移到
+    // stopApiServer（幂等，见其注释）——provider 所有权在那里移交关停辅助线程，
+    // 本处再取 provider 已为空，不能再遍历
     // BEIMING patch: 先异步安全关停 API server（断开客户端会话、移交辅助线程
     // quiesce worker），再销毁 provider——RPC handler 的调用目标是 world/provider API，
     // 顺序反了会让在途调用悬空（关卡退出/PIE 结束时客户端在线同样会崩）。
@@ -1720,7 +1715,11 @@ const APIPCamera* ASimModeBase::getCamera(const msr::airlib::CameraDetails& came
 
 const UnrealImageCapture* ASimModeBase::getImageCapture(const std::string& vehicle_name) const
 {
-    return getVehicleSimApi(vehicle_name)->getImageCapture();
+    // BEIMING patch: SimMode 关停/重建窗口期 api_provider_ 可能已置空，或客户端
+    // 请求的 vehicle_name 在新 SimMode 中不存在——返回空由调用方兜底（RPC 层
+    // 转成空响应），不能对空指针做虚调用（RPC 线程崩溃）
+    const PawnSimApi* sim_api = api_provider_ ? getVehicleSimApi(vehicle_name) : nullptr;
+    return sim_api ? sim_api->getImageCapture() : nullptr;
 }
 
 //API server start/stop
@@ -1746,38 +1745,71 @@ void ASimModeBase::startApiServer()
 }
 void ASimModeBase::stopApiServer()
 {
+    // BEIMING patch v3: 在游戏线程先断开各 PawnSimApi 与 Pawn 事件的信号注册
+    // （幂等，析构时跳过）。随后 provider 所有权移交关停辅助线程，EndPlay 里的
+    // 断连会因 provider 为空而跳过；机型切换的延迟销毁窗口（EndPlay 尚未执行）
+    // 也必须保证僵尸 Pawn 的 Tick 不再 emit 到已被辅助线程销毁的 PawnSimApi
+    if (api_provider_) {
+        for (auto& api : api_provider_->getVehicleSimApis()) {
+            static_cast<PawnSimApi*>(api)->disconnectPawnEvents();
+        }
+    }
+    // v3: provider release 后本 SimMode 不能再 Tick（getApiProvider() 返回空，
+    // SimModeWorldBase::Tick 解引用即崩）。RecreateSimMode 延迟 0.5s 才 Destroy
+    // 旧 SimMode，期间仍会 Tick，故此处直接禁用本 Actor 的 Tick
+    SetActorTickEnabled(false);
+
     if (api_server_ == nullptr) {
         return;
     }
-    // BEIMING patch v3: RPC server 的关停+销毁整体移交辅助线程；world_sim_api_/
-    // api_provider_ 的销毁随清理回调一并移交（在 join 全部 worker 之后执行）。
-    // 在途 handler（地面站在线时持续拉图）阻塞等待游戏线程执行渲染任务，
-    // 游戏线程立即 reset 会与之竞态（ESC 停止 PIE 时表现为 RPC 线程
-    // getWorldSimApi 访问违例，崩掉整个编辑器）；同步 join 则会死锁
-    std::shared_ptr<msr::airlib::WorldSimApiBase> world_api(world_sim_api_.release());
-    std::shared_ptr<msr::airlib::ApiProvider> provider(api_provider_.release());
-    std::shared_future<void> quiesced = api_server_->stopAndDestroyAsync([world_api, provider]() mutable {
-        world_api.reset();
-        provider.reset();
+    // BEIMING patch v4: RPC server 的关停+销毁整体移交辅助线程；world_sim_api_/
+    // api_provider_ 的所有权在 quiesce 前留在本 SimMode（unique_ptr 不动）——
+    // 从 stopAndDestroyAsync 发起到辅助线程真正 stop() 之间 io 仍可能派发新请求
+    //（地面站持续轮询 simGetImages），若此窗口内 provider 已置空，handler 经
+    // simmode_->getImageCapture 对空 provider 虚调用即崩（读 0x0）。等待期间
+    // provider/world/vehicle/camera 全部存活，在途/新派发 handler 都安全
+    //（v3 的"同步 release 再移交"正是漏掉了这个派发窗口）
+    auto pending = std::make_shared<std::pair<
+        std::shared_ptr<msr::airlib::WorldSimApiBase>,
+        std::shared_ptr<msr::airlib::ApiProvider>>>();
+    std::shared_future<void> quiesced = api_server_->stopAndDestroyAsync([pending]() mutable {
+        pending->first.reset();
+        pending->second.reset();
     });
     api_server_.release(); // 所有权已随 pimpl 移交辅助线程
 
     // 游戏线程边泵任务边等待 quiesce：worker 阻塞的渲染任务由本线程执行，
-    // 使其尽快结束并 join。等待期间 world/provider/vehicle/camera 全部存活
-    // （本函数尚未返回、EndPlay 未继续），在途 handler 不会悬空；
-    // quiesce 后 io 已停、不会再有新 handler，辅助线程清理即安全
+    // 使其尽快结束并 join；同步 join 则会死锁
     constexpr double QUIESCE_TIMEOUT_SEC = 5.0;
     const double t_start = FPlatformTime::Seconds();
-    while (quiesced.valid() &&
-           quiesced.wait_for(std::chrono::milliseconds(0)) != std::future_status::ready) {
+    bool bQuiesced = !quiesced.valid(); // 防御：无异步关停实现（非 RPC）视为无在途 handler
+    while (!bQuiesced) {
         FTaskGraphInterface::Get().ProcessThreadUntilIdle(ENamedThreads::GameThread);
+        if (quiesced.wait_for(std::chrono::milliseconds(0)) == std::future_status::ready) {
+            bQuiesced = true;
+            break;
+        }
         if (FPlatformTime::Seconds() - t_start > QUIESCE_TIMEOUT_SEC) {
             UE_LOG(LogTemp, Warning,
-                   TEXT("SimModeBase::stopApiServer: RPC 关停等待超时（%.1fs），剩余在途请求随辅助线程清理兜底"),
+                   TEXT("SimModeBase::stopApiServer: RPC 关停等待超时（%.1fs），world/provider 销毁移交辅助线程兜底"),
                    QUIESCE_TIMEOUT_SEC);
             break;
         }
         FPlatformProcess::Sleep(0.002f);
+    }
+
+    if (bQuiesced) {
+        // quiesce 完成：io 已停、worker 全部 join，不可能再有 handler 访问
+        // provider/world —— 游戏线程直接安全销毁（EndPlay 后续 reset 为空兜底）
+        world_sim_api_.reset();
+        api_provider_.reset();
+    }
+    else {
+        // 超时兜底：仍有在途 handler（阻塞等游戏线程渲染任务，随之后的正常帧
+        // 循环执行而结束）。所有权移交辅助线程，quiesce 后由清理回调销毁；
+        // 辅助线程 quiesce 前不会碰 pending，此处填充无竞态
+        pending->first.reset(world_sim_api_.release());
+        pending->second.reset(api_provider_.release());
     }
 }
 bool ASimModeBase::isApiServerStarted()
