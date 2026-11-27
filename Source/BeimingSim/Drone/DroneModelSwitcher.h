@@ -11,6 +11,7 @@ class UDroneSwitchWidget;
 class UTexture;
 class UTextureRenderTarget2D;
 class USkeletalMesh;
+class UAnimSequence;
 
 /** 当前被 PlayerController 操控的类别 */
 enum class EControlCategory : uint8
@@ -82,6 +83,17 @@ public:
     UPROPERTY(EditAnywhere, Category = "DroneSwitch")
     FString CharacterDisplayName = TEXT("默认人物");
 
+    /**
+     * 额外固定列出的 C++ 角色类（路径格式同 CharacterClassPath，如 /Script/BeimingSim.SciFiBeastCharacter）。
+     * 排在默认人物之后、扫描到的蓝图人物之前；新增纯 C++ 角色在此登记即可，无需改 DiscoverCharacters。
+     */
+    UPROPERTY(EditAnywhere, Category = "DroneSwitch")
+    TArray<FString> ExtraCharacterClasses;
+
+    /** 与 ExtraCharacterClasses 一一对应的菜单显示名 */
+    UPROPERTY(EditAnywhere, Category = "DroneSwitch")
+    TArray<FString> ExtraCharacterDisplayNames;
+
     /** 人物蓝图扫描根目录（递归），其中所有 ACharacter 子类蓝图都会出现在菜单里 */
     UPROPERTY(EditAnywhere, Category = "DroneSwitch")
     FString CharacterScanPath = TEXT("/Game/Characters");
@@ -90,7 +102,7 @@ private:
     void CreateWidgetInternal();
     void BindTabKey();
     void ToggleMenu();
-    /** 发现人物条目：第 0 项固定自研 C++ 人物，其余扫描 CharacterScanPath 下的 ACharacter 子类蓝图 */
+    /** 发现人物条目：默认人物 + ExtraCharacterClasses + 扫描 CharacterScanPath 下的 ACharacter 子类蓝图 */
     void DiscoverCharacters();
     /** 预热人物资产：同步加载全部人物类并硬引用钉住（防 GC 后首切整链重载卡顿），C++ 默认人物的外观软引用一并加载钉住 */
     void PrewarmCharacters();
@@ -168,8 +180,8 @@ private:
 
     /**
      * 人物条目：可切换的人物类（与 CharacterNames / SpawnedCharacters 一一对应）。
-     * 第 0 项固定为 CharacterClassPath 指向的自研 C++ 人物，
-     * 其余为 CharacterScanPath 扫描到的 ACharacter 子类蓝图。
+     * 第 0 项为 CharacterClassPath 指向的自研 C++ 人物，其后是 ExtraCharacterClasses
+     * 登记的 C++ 角色，最后为 CharacterScanPath 扫描到的 ACharacter 子类蓝图。
      */
     UPROPERTY()
     TArray<TSoftClassPtr<APawn>> CharacterClasses;
@@ -196,6 +208,10 @@ private:
 
     UPROPERTY(Transient)
     TArray<TObjectPtr<USkeletalMesh>> PrewarmedMeshes;
+
+    /** 裸动画角色的动画资产硬引用（SciFiBeast 等，无 AnimBP 时由 C++ 状态机播放） */
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UAnimSequence>> PrewarmedAnims;
 
     UPROPERTY(Transient)
     TArray<TObjectPtr<UClass>> PrewarmedAnimClasses;

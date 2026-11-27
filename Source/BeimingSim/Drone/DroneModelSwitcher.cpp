@@ -30,11 +30,17 @@
 #include "Core/BeimingSimPlayerController.h"
 // 自研 C++ 人物：PrewarmCharacters 读取其 CDO 软引用外观资产预热
 #include "Character/BeimingCharacter.h"
+#include "Character/SciFiBeastCharacter.h"
 #include "Engine/SkeletalMesh.h"
+#include "Animation/AnimSequence.h"
 
 ADroneModelSwitcher::ADroneModelSwitcher()
 {
     PrimaryActorTick.bCanEverTick = false;
+
+    // 商城角色：纯 C++ 角色（无蓝图），登记后与默认人物一起常驻菜单
+    ExtraCharacterClasses.Add(TEXT("/Script/BeimingSim.SciFiBeastCharacter"));
+    ExtraCharacterDisplayNames.Add(TEXT("SciFi Beast"));
 }
 
 void ADroneModelSwitcher::BeginPlay()
@@ -697,15 +703,27 @@ void ADroneModelSwitcher::DiscoverCharacters()
     CharacterNames.Reset();
 
     // 第 0 项固定为自研 C++ 人物（传统输入绑定，不依赖任何蓝图/输入资产）
-    if (!CharacterClassPath.IsEmpty())
+    auto AddFixedCharacter = [this](const FString& InPath, const FString& DisplayName)
     {
-        FString ClassPath = CharacterClassPath;
+        if (InPath.IsEmpty())
+        {
+            return;
+        }
+        FString ClassPath = InPath;
         if (!ClassPath.EndsWith(TEXT("_C")) && !ClassPath.StartsWith(TEXT("/Script/")))
         {
             ClassPath += TEXT("_C");
         }
         CharacterClasses.Add(TSoftClassPtr<APawn>(FSoftObjectPath(ClassPath)));
-        CharacterNames.Add(CharacterDisplayName);
+        CharacterNames.Add(DisplayName);
+    };
+    AddFixedCharacter(CharacterClassPath, CharacterDisplayName);
+
+    // 其它纯 C++ 角色（如商城 SciFi Beast），按登记顺序排在默认人物之后
+    for (int32 i = 0; i < ExtraCharacterClasses.Num(); ++i)
+    {
+        AddFixedCharacter(ExtraCharacterClasses[i],
+            ExtraCharacterDisplayNames.IsValidIndex(i) ? ExtraCharacterDisplayNames[i] : TEXT("角色"));
     }
 
     // 扫描 CharacterScanPath（递归）下的 ACharacter 子类蓝图，新增角色零代码
@@ -786,6 +804,7 @@ void ADroneModelSwitcher::PrewarmCharacters()
     PrewarmedClasses.Reset();
     PrewarmedMeshes.Reset();
     PrewarmedAnimClasses.Reset();
+    PrewarmedAnims.Reset();
     for (const TSoftClassPtr<APawn>& ClassRef : CharacterClasses)
     {
         UClass* Loaded = ClassRef.LoadSynchronous();
@@ -806,6 +825,12 @@ void ADroneModelSwitcher::PrewarmCharacters()
             {
                 PrewarmedAnimClasses.Add(AnimClass);
             }
+        }
+        // 无 AnimBP 的裸动画角色（SciFi Beast）：动画序列由 C++ 状态机播放，
+        // 同样需要钉住，否则缩略图阶段的临时实例销毁后首切会卡顿
+        if (ASciFiBeastCharacter* BeastCDO = Cast<ASciFiBeastCharacter>(Loaded->GetDefaultObject()))
+        {
+            BeastCDO->PinAnimationAssets(PrewarmedAnims);
         }
     }
 }
