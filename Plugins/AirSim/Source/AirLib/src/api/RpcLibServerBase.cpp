@@ -417,6 +417,16 @@ namespace airlib
             getVehicleApi(vehicle_name)->simSetGPULidarPose(lidar_name, pose.to());
         });
 
+        // BEIMING patch: 自研碰撞射线雷达 RPC
+        pimpl_->server.bind("getRaycastLidarData", [&](const std::string& lidar_name, const std::string& vehicle_name) -> RpcLibAdaptorsBase::RaycastLidarData {
+            const auto& lidar_data = getVehicleApi(vehicle_name)->getRaycastLidarData(lidar_name);
+            return RpcLibAdaptorsBase::RaycastLidarData(lidar_data);
+        });
+
+        pimpl_->server.bind("simSetRaycastLidarPose", [&](const std::string& lidar_name, const RpcLibAdaptorsBase::Pose& pose, const std::string& vehicle_name) -> void {
+            getVehicleApi(vehicle_name)->simSetRaycastLidarPose(lidar_name, pose.to());
+        });
+
         pimpl_->server.bind("getEchoData", [&](const std::string& echo_name, const std::string& vehicle_name) -> RpcLibAdaptorsBase::EchoData {
             const auto& echo_data = getVehicleApi(vehicle_name)->getEchoData(echo_name);
             return RpcLibAdaptorsBase::EchoData(echo_data);

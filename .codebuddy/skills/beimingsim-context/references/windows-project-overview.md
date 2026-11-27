@@ -48,6 +48,7 @@
 | `MultiRotorParams.hpp`（AirLib） | **PhysicsParams 扩展**：RotorCount 支持 2（共轴）/4/6/8，`RotorZTop/Bottom` 上下桨高度（NED 必须负值），`MaxTiltAngle` 倾转角，`TiltFilterTc` 低通（默认 0.05s） |
 | `RotorActuator.hpp` | 共轴反扭矩固定沿堆叠轴（防交叉耦合）；推力与油门线性 |
 | `MavLinkMultirotorApi.hpp` | `normalizeRotorControls` 保留 PX4 变换 `sim_ctrl = 0.8u + 0.2`（因此 `MPC_THR_HOVER = (1/推重比 − 0.2)/0.8`，Z 环增益按 `1/r = (0.8+0.2/hover)/0.8` 补偿）；HIL_ACTUATOR_CONTROLS 解码保留原始通道 2/3 作倾转舵机指令 |
+| `SensorBase` / `AirSimSettings` / `CommonStructs` / `VehicleApiBase` / `RpcLib*`（AirLib） | **新增 SensorType 12 RaycastLidar 自研碰撞射线雷达**：SceneQuery 射线替代渲染深度；新增 `sensors/lidar/RaycastLidar{SimpleParams,Base,Simple}.hpp` + UE 侧 `UnrealRaycastLidarSensor`（点云 5 floats/点与 GPULidar 布局一致：xyz 传感器系 NED 米 + rgb(0xRRGGBB) + intensity；未命中补 0）；RPC `getRaycastLidarData`/`simSetRaycastLidarPose`；settings 键同 GPULidar 去掉渲染项，新增 `Reflectivity`/`GroundTruth`（Actor 名哈希稳定调色板）
 
 ## ArUco 与注记
 

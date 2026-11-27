@@ -4,6 +4,7 @@
 #include "UnrealSensors/UnrealDistanceSensor.h"
 #include "UnrealSensors/UnrealLidarSensor.h"
 #include "UnrealSensors/UnrealGPULidarSensor.h"
+#include "UnrealSensors/UnrealRaycastLidarSensor.h"
 #include "UnrealSensors/UnrealEchoSensor.h"
 #include "UnrealSensors/UnrealSensorTemplate.h"
 #include "UnrealSensors/UnrealMarLocUwbSensor.h"
@@ -30,6 +31,10 @@ std::shared_ptr<msr::airlib::SensorBase> UnrealSensorFactory::createSensorFromSe
 	case SensorBase::SensorType::GPULidar:
 		return std::shared_ptr<UnrealGPULidarSensor>(new UnrealGPULidarSensor(
 			*static_cast<const AirSimSettings::GPULidarSetting*>(sensor_setting), actor_, ned_transform_));
+    // BEIMING patch: 自研碰撞射线雷达传感器类型
+    case SensorBase::SensorType::RaycastLidar:
+        return std::shared_ptr<UnrealRaycastLidarSensor>(new UnrealRaycastLidarSensor(
+            *static_cast<const AirSimSettings::RaycastLidarSetting*>(sensor_setting), actor_, ned_transform_));
     case SensorBase::SensorType::Echo:
         return std::shared_ptr<UnrealEchoSensor>(new UnrealEchoSensor(
             *static_cast<const AirSimSettings::EchoSetting*>(sensor_setting), actor_, ned_transform_));

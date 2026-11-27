@@ -93,3 +93,6 @@ UpgradeLog*.htm
 
 # Tools: 性能监控产生的临时数据文件（monitor_perf.py 脚本本身保留跟踪）
 Tools/perf_*.csv
+
+# Tools: 本地辅助脚本不再纳入版本控制
+Tools/
