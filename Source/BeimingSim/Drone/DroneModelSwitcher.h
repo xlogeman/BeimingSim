@@ -112,8 +112,11 @@ private:
     /** 把临时生成的机型实例拍成一张预览图（深色背景，只渲染该 Actor） */
     UTextureRenderTarget2D* CaptureThumbnail(AActor* Source) const;
     AFlyingPawn* FindDronePawn() const;
-    /** 获取场景中当前无人机对应的菜单下标；无法识别时返回 -1（无选中项） */
+    /** 获取当前机型对应的菜单下标（显式跟踪 CurrentModelIndex；未同步时返回 -1） */
     int32 GetCurrentModelIndex() const;
+    /** 从无人机 Pawn 的类推断机型下标（仅初始同步用）：先精确匹配类，再退回
+     *  IsChildOf 取最派生的一项。外观切换不换 Pawn 类，运行期不能靠它区分机型 */
+    int32 InferModelIndexFromClass() const;
     /** 通过 AirSim SimMode 重置仿真：无人机瞬移回初始起飞坐标并重置飞控/物理 */
     void ResetSimulation();
 
@@ -212,4 +215,9 @@ private:
     int32 SyncSelectionAttempts = 0;
     /** 同步重试上限（0.5s 一次，共 10s） */
     static constexpr int32 MaxSyncAttempts = 20;
+    /** 当前机型菜单下标（显式跟踪）。外观切换只换网格/材质不换 Pawn 类，而其它机型
+     *  蓝图派生自默认机型蓝图，用 IsChildOf 推断会把任何 Pawn 都判成第 0 项（默认），
+     *  导致"重复选择当前机型"早退、永远切不回默认机型——初始同步推断一次，
+     *  之后由 ApplyModel 维护 */
+    int32 CurrentModelIndex = INDEX_NONE;
 };
