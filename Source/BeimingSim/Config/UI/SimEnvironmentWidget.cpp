@@ -1,6 +1,6 @@
-#include "Config/UI/SimConfigWidget.h"
+#include "Config/UI/SimEnvironmentWidget.h"
 #include "Config/SimConfigManager.h"
-#include "Config/UI/SimPanelStyle.h"
+#include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -34,7 +34,7 @@ namespace
     constexpr float PanelTopY = 260.f;
 }
 
-void USimConfigWidget::BuildPanel(ASimConfigManager* InManager)
+void USimEnvironmentWidget::BuildPanel(ASimConfigManager* InManager)
 {
     Manager = InManager;
 
@@ -101,19 +101,19 @@ void USimConfigWidget::BuildPanel(ASimConfigManager* InManager)
     UHorizontalBox* TimeRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("TimeRow"));
     // AddDynamic 宏要求成员函数表达式直接可见（内部依赖 __FUNCTION__），不能通过指针变量绑定，逐个显式绑定
     UButton* MorningBtn = MakeButton(TEXT("清晨"));
-    MorningBtn->OnClicked.AddDynamic(this, &USimConfigWidget::OnTimeMorning);
+    MorningBtn->OnClicked.AddDynamic(this, &USimEnvironmentWidget::OnTimeMorning);
     TimeRow->AddChildToHorizontalBox(MorningBtn)->SetPadding(FMargin(2, 0));
     UButton* NoonBtn = MakeButton(TEXT("正午"));
-    NoonBtn->OnClicked.AddDynamic(this, &USimConfigWidget::OnTimeNoon);
+    NoonBtn->OnClicked.AddDynamic(this, &USimEnvironmentWidget::OnTimeNoon);
     TimeRow->AddChildToHorizontalBox(NoonBtn)->SetPadding(FMargin(2, 0));
     UButton* EveningBtn = MakeButton(TEXT("黄昏"));
-    EveningBtn->OnClicked.AddDynamic(this, &USimConfigWidget::OnTimeEvening);
+    EveningBtn->OnClicked.AddDynamic(this, &USimEnvironmentWidget::OnTimeEvening);
     TimeRow->AddChildToHorizontalBox(EveningBtn)->SetPadding(FMargin(2, 0));
     UButton* NightBtn = MakeButton(TEXT("夜晚"));
-    NightBtn->OnClicked.AddDynamic(this, &USimConfigWidget::OnTimeNight);
+    NightBtn->OnClicked.AddDynamic(this, &USimEnvironmentWidget::OnTimeNight);
     TimeRow->AddChildToHorizontalBox(NightBtn)->SetPadding(FMargin(2, 0));
     UButton* DisableBtn = MakeButton(TEXT("关闭"));
-    DisableBtn->OnClicked.AddDynamic(this, &USimConfigWidget::OnTimeDisable);
+    DisableBtn->OnClicked.AddDynamic(this, &USimEnvironmentWidget::OnTimeDisable);
     TimeRow->AddChildToHorizontalBox(DisableBtn)->SetPadding(FMargin(2, 0));
     Content->AddChildToVerticalBox(TimeRow)->SetPadding(FMargin(0, 4));
 
@@ -123,7 +123,7 @@ void USimConfigWidget::BuildPanel(ASimConfigManager* InManager)
     UHorizontalBox* PauseRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("PauseRow"));
     UCheckBox* PauseEnabled = WidgetTree->ConstructWidget<UCheckBox>(UCheckBox::StaticClass(), TEXT("PauseEnabled"));
     PauseEnabled->SetWidgetStyle(MakeCheckBoxStyle());
-    PauseEnabled->OnCheckStateChanged.AddDynamic(this, &USimConfigWidget::OnPauseChanged);
+    PauseEnabled->OnCheckStateChanged.AddDynamic(this, &USimEnvironmentWidget::OnPauseChanged);
     UHorizontalBoxSlot* PauseCheckSlot = PauseRow->AddChildToHorizontalBox(PauseEnabled);
     PauseCheckSlot->SetPadding(FMargin(4, 0, 8, 0));
     PauseCheckSlot->SetVerticalAlignment(VAlign_Center);
@@ -141,18 +141,18 @@ void USimConfigWidget::BuildPanel(ASimConfigManager* InManager)
         ->SetPadding(FMargin(4, 8, 0, 0));
 
     // 统一绑定滑条回调（AddDynamic 限制同 L104 注释）
-    Sliders[Rain]->OnValueChanged.AddDynamic(this, &USimConfigWidget::OnSlider0);
-    Sliders[Snow]->OnValueChanged.AddDynamic(this, &USimConfigWidget::OnSlider1);
-    Sliders[Dust]->OnValueChanged.AddDynamic(this, &USimConfigWidget::OnSlider2);
-    Sliders[Fog]->OnValueChanged.AddDynamic(this, &USimConfigWidget::OnSlider3);
-    Sliders[WindX]->OnValueChanged.AddDynamic(this, &USimConfigWidget::OnSlider4);
-    Sliders[WindY]->OnValueChanged.AddDynamic(this, &USimConfigWidget::OnSlider5);
-    Sliders[WindZ]->OnValueChanged.AddDynamic(this, &USimConfigWidget::OnSlider6);
+    Sliders[Rain]->OnValueChanged.AddDynamic(this, &USimEnvironmentWidget::OnSlider0);
+    Sliders[Snow]->OnValueChanged.AddDynamic(this, &USimEnvironmentWidget::OnSlider1);
+    Sliders[Dust]->OnValueChanged.AddDynamic(this, &USimEnvironmentWidget::OnSlider2);
+    Sliders[Fog]->OnValueChanged.AddDynamic(this, &USimEnvironmentWidget::OnSlider3);
+    Sliders[WindX]->OnValueChanged.AddDynamic(this, &USimEnvironmentWidget::OnSlider4);
+    Sliders[WindY]->OnValueChanged.AddDynamic(this, &USimEnvironmentWidget::OnSlider5);
+    Sliders[WindZ]->OnValueChanged.AddDynamic(this, &USimEnvironmentWidget::OnSlider6);
 
     RefreshFromWorld();
 }
 
-void USimConfigWidget::RefreshFromWorld()
+void USimEnvironmentWidget::RefreshFromWorld()
 {
     if (UWorld* World = GetWorld())
     {
@@ -180,7 +180,7 @@ void USimConfigWidget::RefreshFromWorld()
     SetStatusText(TEXT(""));
 }
 
-void USimConfigWidget::TogglePanel()
+void USimEnvironmentWidget::TogglePanel()
 {
     bOpen = !bOpen;
     TargetX = bOpen ? 16.f : -(PanelWidth + 60.f);
@@ -190,7 +190,7 @@ void USimConfigWidget::TogglePanel()
     }
 }
 
-void USimConfigWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+void USimEnvironmentWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 {
     Super::NativeTick(MyGeometry, InDeltaTime);
 
@@ -203,21 +203,21 @@ void USimConfigWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime
 
 // ---- 固定槽位分发 ----
 
-void USimConfigWidget::OnSlider0(float Value) { OnSliderChanged(Rain, Value); }
-void USimConfigWidget::OnSlider1(float Value) { OnSliderChanged(Snow, Value); }
-void USimConfigWidget::OnSlider2(float Value) { OnSliderChanged(Dust, Value); }
-void USimConfigWidget::OnSlider3(float Value) { OnSliderChanged(Fog, Value); }
-void USimConfigWidget::OnSlider4(float Value) { OnSliderChanged(WindX, Value); }
-void USimConfigWidget::OnSlider5(float Value) { OnSliderChanged(WindY, Value); }
-void USimConfigWidget::OnSlider6(float Value) { OnSliderChanged(WindZ, Value); }
+void USimEnvironmentWidget::OnSlider0(float Value) { OnSliderChanged(Rain, Value); }
+void USimEnvironmentWidget::OnSlider1(float Value) { OnSliderChanged(Snow, Value); }
+void USimEnvironmentWidget::OnSlider2(float Value) { OnSliderChanged(Dust, Value); }
+void USimEnvironmentWidget::OnSlider3(float Value) { OnSliderChanged(Fog, Value); }
+void USimEnvironmentWidget::OnSlider4(float Value) { OnSliderChanged(WindX, Value); }
+void USimEnvironmentWidget::OnSlider5(float Value) { OnSliderChanged(WindY, Value); }
+void USimEnvironmentWidget::OnSlider6(float Value) { OnSliderChanged(WindZ, Value); }
 
-void USimConfigWidget::OnSliderChanged(ESliderIndex Index, float Value)
+void USimEnvironmentWidget::OnSliderChanged(ESliderIndex Index, float Value)
 {
     UpdateValueLabel(Index);
     ApplyLiveNow();
 }
 
-void USimConfigWidget::OnPauseChanged(bool bChecked)
+void USimEnvironmentWidget::OnPauseChanged(bool bChecked)
 {
     if (ASimModeBase* Sim = ASimModeBase::getSimMode())
     {
@@ -226,7 +226,7 @@ void USimConfigWidget::OnPauseChanged(bool bChecked)
     }
 }
 
-void USimConfigWidget::ApplyLiveNow()
+void USimEnvironmentWidget::ApplyLiveNow()
 {
     if (!Manager.IsValid())
     {
@@ -245,20 +245,20 @@ void USimConfigWidget::ApplyLiveNow()
         PauseCheck ? PauseCheck->IsChecked() : false);
 }
 
-void USimConfigWidget::OnTimeMorning() { if (Manager.IsValid()) { Manager->ApplyTimeOfDay(0); SetStatusText(TEXT("时间已设为清晨 06:30")); } }
-void USimConfigWidget::OnTimeNoon()    { if (Manager.IsValid()) { Manager->ApplyTimeOfDay(1); SetStatusText(TEXT("时间已设为正午 12:00")); } }
-void USimConfigWidget::OnTimeEvening() { if (Manager.IsValid()) { Manager->ApplyTimeOfDay(2); SetStatusText(TEXT("时间已设为黄昏 18:30")); } }
-void USimConfigWidget::OnTimeNight()   { if (Manager.IsValid()) { Manager->ApplyTimeOfDay(3); SetStatusText(TEXT("时间已设为夜晚 22:00")); } }
-void USimConfigWidget::OnTimeDisable() { if (Manager.IsValid()) { Manager->ApplyTimeOfDay(-1); SetStatusText(TEXT("时间模拟已关闭")); } }
+void USimEnvironmentWidget::OnTimeMorning() { if (Manager.IsValid()) { Manager->ApplyTimeOfDay(0); SetStatusText(TEXT("时间已设为清晨 06:30")); } }
+void USimEnvironmentWidget::OnTimeNoon()    { if (Manager.IsValid()) { Manager->ApplyTimeOfDay(1); SetStatusText(TEXT("时间已设为正午 12:00")); } }
+void USimEnvironmentWidget::OnTimeEvening() { if (Manager.IsValid()) { Manager->ApplyTimeOfDay(2); SetStatusText(TEXT("时间已设为黄昏 18:30")); } }
+void USimEnvironmentWidget::OnTimeNight()   { if (Manager.IsValid()) { Manager->ApplyTimeOfDay(3); SetStatusText(TEXT("时间已设为夜晚 22:00")); } }
+void USimEnvironmentWidget::OnTimeDisable() { if (Manager.IsValid()) { Manager->ApplyTimeOfDay(-1); SetStatusText(TEXT("时间模拟已关闭")); } }
 
 // ---- 控件工厂 ----
 
-UTextBlock* USimConfigWidget::MakeLabel(const FString& Text, int32 FontSize, FLinearColor Color, bool bBold) const
+UTextBlock* USimEnvironmentWidget::MakeLabel(const FString& Text, int32 FontSize, FLinearColor Color, bool bBold) const
 {
     return SimPanelStyle::MakeLabel(WidgetTree, Text, FontSize, Color, bBold);
 }
 
-USlider* USimConfigWidget::MakeSliderRow(UVerticalBox* Parent, const FString& Name, ESliderIndex Index,
+USlider* USimEnvironmentWidget::MakeSliderRow(UVerticalBox* Parent, const FString& Name, ESliderIndex Index,
     float Min, float Max, float Value)
 {
     UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
@@ -298,17 +298,17 @@ USlider* USimConfigWidget::MakeSliderRow(UVerticalBox* Parent, const FString& Na
     return Slider;
 }
 
-UButton* USimConfigWidget::MakeButton(const FString& Text, bool bPrimary)
+UButton* USimEnvironmentWidget::MakeButton(const FString& Text, bool bPrimary)
 {
     return SimPanelStyle::MakeButton(WidgetTree, Text, bPrimary);
 }
 
-void USimConfigWidget::AddSectionHeader(UVerticalBox* Parent, const FString& Title)
+void USimEnvironmentWidget::AddSectionHeader(UVerticalBox* Parent, const FString& Title)
 {
     SimPanelStyle::AddSectionHeader(WidgetTree, Parent, Title);
 }
 
-void USimConfigWidget::UpdateValueLabel(ESliderIndex Index)
+void USimEnvironmentWidget::UpdateValueLabel(ESliderIndex Index)
 {
     if (!ValueLabels.IsValidIndex(Index) || !ValueLabels[Index] || !Sliders.IsValidIndex(Index))
     {
@@ -318,7 +318,7 @@ void USimConfigWidget::UpdateValueLabel(ESliderIndex Index)
     ValueLabels[Index]->SetText(FText::FromString(FString::Printf(TEXT("%.1f"), Value)));
 }
 
-void USimConfigWidget::SetStatusText(const FString& Text)
+void USimEnvironmentWidget::SetStatusText(const FString& Text)
 {
     if (StatusLabel)
     {

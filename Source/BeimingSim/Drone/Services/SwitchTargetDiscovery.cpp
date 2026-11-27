@@ -1,4 +1,4 @@
-#include "Drone/Services/DroneModelDiscovery.h"
+#include "Drone/Services/SwitchTargetDiscovery.h"
 
 #include "Engine/Blueprint.h"
 #include "AssetRegistry/AssetRegistryModule.h"
@@ -7,7 +7,7 @@
 
 #include "Vehicles/Multirotor/FlyingPawn.h"
 
-void FDroneModelDiscovery::DiscoverModels(const FString& ScanPath,
+void FSwitchTargetDiscovery::DiscoverModels(const FString& ScanPath,
     const FString& DefaultPawnBlueprintPath, const FString& DefaultModelName,
     TArray<TSoftClassPtr<AFlyingPawn>>& OutClasses, TArray<FString>& OutNames)
 {
@@ -34,7 +34,7 @@ void FDroneModelDiscovery::DiscoverModels(const FString& ScanPath,
     }
     if (!Registry)
     {
-        UE_LOG(LogTemp, Warning, TEXT("DroneSwitcher: AssetRegistry 不可用，菜单将只有默认机型"));
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: AssetRegistry 不可用，菜单将只有默认机型"));
         return;
     }
 
@@ -53,7 +53,7 @@ void FDroneModelDiscovery::DiscoverModels(const FString& ScanPath,
 
     TArray<FAssetData> Assets;
     Registry->GetAssets(Filter, Assets);
-    UE_LOG(LogTemp, Log, TEXT("DroneSwitcher: 扫描 %s 下资产 %d 个"), *ScanPath, Assets.Num());
+    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 扫描 %s 下资产 %d 个"), *ScanPath, Assets.Num());
 
     TArray<FString> TempNames;
     TArray<TSoftClassPtr<AFlyingPawn>> TempClasses;
@@ -118,12 +118,12 @@ void FDroneModelDiscovery::DiscoverModels(const FString& ScanPath,
     {
         OutClasses.Add(TempClasses[Idx]);
         OutNames.Add(TempNames[Idx]);
-        UE_LOG(LogTemp, Log, TEXT("DroneSwitcher: 发现机型 %s (%s)"),
+        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 发现机型 %s (%s)"),
             *TempNames[Idx], *TempClasses[Idx].ToSoftObjectPath().ToString());
     }
 }
 
-void FDroneModelDiscovery::DiscoverCharacters(const FString& ScanPath,
+void FSwitchTargetDiscovery::DiscoverCharacters(const FString& ScanPath,
     const FString& DefaultClassPath, const FString& DefaultDisplayName,
     const TArray<FString>& ExtraClassPaths, const TArray<FString>& ExtraDisplayNames,
     TArray<TSoftClassPtr<APawn>>& OutClasses, TArray<FString>& OutNames)
@@ -216,7 +216,7 @@ void FDroneModelDiscovery::DiscoverCharacters(const FString& ScanPath,
         {
             OutClasses.Add(TempClasses[i]);
             OutNames.Add(TempNames[i]);
-            UE_LOG(LogTemp, Log, TEXT("DroneSwitcher: 发现人物 %s (%s)"),
+            UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 发现人物 %s (%s)"),
                 *TempNames[i], *TempClasses[i].ToSoftObjectPath().ToString());
         }
     }

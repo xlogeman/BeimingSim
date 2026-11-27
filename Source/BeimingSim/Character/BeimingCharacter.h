@@ -26,7 +26,7 @@ class UCameraComponent;
  * 1. 建 BP 子类（父类 ABeimingCharacter），只改 资产路径 / 速度 / 相机距离；
  * 2. 网格骨骼须兼容 UE5 模板人形骨架（UE5_Mannequin），否则需同时替换
  *    MeshAsset + MeshAnimClass 并校准 MeshOffset/MeshYaw；
- * 3. 放入 DroneModelSwitcher 的 CharacterScanPath 扫描目录即出现在菜单里。
+ * 3. 放入 ControlTargetSwitcher 的 CharacterScanPath 扫描目录即出现在菜单里。
  */
 UCLASS()
 class BEIMINGSIM_API ABeimingCharacter : public ACharacter

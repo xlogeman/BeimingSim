@@ -18,7 +18,7 @@ bool FDroneSettingsSwitcher::SwitchModelSettings(const FString& ModelName)
     }
     if (!HUD)
     {
-        UE_LOG(LogTemp, Warning, TEXT("DroneSwitcher: 未找到 AirSim SimHUD，仅重置仿真、不切换配置文件"));
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 AirSim SimHUD，仅重置仿真、不切换配置文件"));
         ResetSimulation(World);
         return false;
     }
@@ -38,7 +38,7 @@ bool FDroneSettingsSwitcher::SwitchModelSettings(const FString& ModelName)
     }
     else
     {
-        UE_LOG(LogTemp, Log, TEXT("DroneSwitcher: 未找到 %s，机型 %s 沿用默认 settings.json"),
+        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 未找到 %s，机型 %s 沿用默认 settings.json"),
             *ModelFilePath, *ModelName);
     }
 
@@ -53,7 +53,7 @@ bool FDroneSettingsSwitcher::SwitchModelSettings(const FString& ModelName)
     // BEIMING patch: 重建第二阶段（销毁旧 SimMode + 重建）现在延迟 0.5s（见
     // ASimHUD::RecreateSimMode，给 RPC server 辅助关停线程留 quiesce 时间），
     // 因此整体重置延迟到 1.0s，确保落在新 SimMode 创建之后
-    UE_LOG(LogTemp, Log, TEXT("DroneSwitcher: 机型 %s 切换配置文件为 %s，重建 SimMode"), *ModelName, *TargetFile);
+    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 机型 %s 切换配置文件为 %s，重建 SimMode"), *ModelName, *TargetFile);
     HUD->SetSettingsFileAndRecreate(TargetFile);
     return true;
 }
@@ -71,5 +71,5 @@ void FDroneSettingsSwitcher::ResetSimulation(UWorld* World)
         It->reset();
         return;
     }
-    UE_LOG(LogTemp, Warning, TEXT("DroneSwitcher: 未找到 AirSim SimMode，跳过位置重置"));
+    UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 AirSim SimMode，跳过位置重置"));
 }

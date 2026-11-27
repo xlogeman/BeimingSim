@@ -18,7 +18,7 @@ namespace SimSettingsRowStyle
 }
 
 /**
- * settings.json 参数行：按 FSimSensorParam.Type 渲染为复选框/文本框/只读文本，
+ * settings.json 参数行：按 FSimSettingParam.Type 渲染为复选框/文本框/只读文本，
  * 自己持有值控件，父面板不再维护 SensorChecks/SensorTexts/SensorRowTypes 三条平行数组。
  */
 UCLASS()
@@ -27,7 +27,7 @@ class BEIMINGSIM_API USimSettingsParamRowWidget : public UUserWidget
     GENERATED_BODY()
 
 public:
-    void SetupParamRow(const FSimSensorParam& Param);
+    void SetupParamRow(const FSimSettingParam& Param);
 
     /** 收集用户编辑后的值（只读项原样返回） */
     FString GetValue() const;

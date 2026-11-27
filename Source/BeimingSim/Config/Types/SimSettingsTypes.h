@@ -26,7 +26,7 @@ struct FSimSettingsEntry
 };
 
 /** 条目内单个参数（键值对，值以字符串形式传递与展示） */
-struct FSimSensorParam
+struct FSimSettingParam
 {
     FString Key;
     FString RawValue;

@@ -18,7 +18,7 @@
 #include "Blueprint/WidgetTree.h"
 
 /**
- * 三个纯 C++ 面板（DroneSwitchWidget / SimConfigWidget / SimSettingsWidget）
+ * 三个纯 C++ 面板（ControlTargetSwitchWidget / SimEnvironmentWidget / SimSettingsWidget）
  * 共享的配色与控件样式工厂，保证各面板视觉一致。
  * 使用处 #include 后直接以 using namespace SimPanelStyle 引入。
  */

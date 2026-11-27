@@ -1,9 +1,9 @@
-#include "Drone/Services/DroneThumbnailService.h"
+#include "Drone/Services/PawnThumbnailService.h"
 
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/TextureRenderTarget2D.h"
 
-UTextureRenderTarget2D* FDroneThumbnailService::CaptureThumbnail(AActor* Source)
+UTextureRenderTarget2D* FPawnThumbnailService::CaptureThumbnail(AActor* Source)
 {
     if (!Source)
     {

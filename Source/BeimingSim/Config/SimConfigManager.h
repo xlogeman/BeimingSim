@@ -4,12 +4,12 @@
 #include "GameFramework/Actor.h"
 #include "Templates/UniquePtr.h"
 #include "Config/Types/SimSettingsTypes.h"
-#include "Config/Data/SimEnvironmentController.h"
+#include "Config/Runtime/SimEnvironmentController.h"
 #include "Config/Data/SimSettingsRepository.h"
-#include "Config/Data/SimSettingsEntryProvider.h"
+#include "Config/Data/SimSettingsEntryService.h"
 #include "SimConfigManager.generated.h"
 
-class USimConfigWidget;
+class USimEnvironmentWidget;
 class USimSettingsWidget;
 
 /**
@@ -19,10 +19,10 @@ class USimSettingsWidget;
  * 本类只做面板生命周期、按键绑定与调用转发；具体实现分在三个服务里：
  * - FSimEnvironmentController：天气/风/暂停/时间预设的运行时 setter（通道 A，即时生效）；
  * - FSimSettingsRepository：settings.json 路径、JSON 解析/写回、.bak 备份、SimMode 重建；
- * - FSimSettingsEntryProvider：条目枚举、参数读写策略（必备传感器、相机 FOV、ClockSpeed）。
+ * - FSimSettingsEntryService：条目枚举、参数读写策略（必备传感器、相机 FOV、ClockSpeed）。
  *
  * 两个面板与两条生效通道：
- * - USimConfigWidget（O 键呼出）：环境调整——天气/风/暂停/时间模拟
+ * - USimEnvironmentWidget（O 键呼出）：环境调整——天气/风/暂停/时间模拟
  *   即时生效（UWeatherLib 与 ASimModeBase 的运行时 setter）；
  * - USimSettingsWidget（机型菜单各条目"设置"按钮呼出，屏幕居中）：settings.json 对象级编辑
  *   ——写回文件（自动备份 .bak）→ 调用 ASimHUD::RecreateSimMode() 原地销毁重建 SimMode
@@ -61,21 +61,21 @@ public:
      * 读取某个条目对象的全部键值对（标量可编辑；对象/数组复合值只读展示）。
      * 必备传感器（气压计/IMU/GPS/磁力计）不返回 Enabled 行（面板无开关）。
      */
-    void GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSensorParam>& OutParams) const;
+    void GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSettingParam>& OutParams) const;
 
     /**
      * 写回某个条目的参数（Type==3 的只读项自动跳过），自动备份 .bak 并原地重建 SimMode。
      * 必备传感器的 Enabled 强制为 true（历史配置为 false 时一并纠正，且不接受写回）。
      * ClockSpeed >= 0 时同时把时钟速度写入根设置（单次落盘、单次重建）。
      */
-    bool ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSensorParam>& Params,
+    bool ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSettingParam>& Params,
         float ClockSpeed = -1.f);
 
     /** 值字符串类型探测（面板"新增参数"用）：0 布尔 / 1 数值 / 2 字符串 */
     static int32 DetectValueType(const FString& Value);
 
     /**
-     * 展开/收起环境配置面板（O 键，USimConfigWidget：天气/风/时间/暂停）。
+     * 展开/收起环境配置面板（O 键，USimEnvironmentWidget：天气/风/时间/暂停）。
      */
     UFUNCTION()
     void TogglePanel();
@@ -102,10 +102,10 @@ private:
     // 三个服务只依赖同一个 World / settings 文件，随 Actor 一起销毁
     TUniquePtr<FSimEnvironmentController> EnvironmentController;
     TUniquePtr<FSimSettingsRepository> SettingsRepository;
-    TUniquePtr<FSimSettingsEntryProvider> EntryProvider;
+    TUniquePtr<FSimSettingsEntryService> EntryProvider;
 
     UPROPERTY()
-    TObjectPtr<USimConfigWidget> PanelWidget = nullptr;
+    TObjectPtr<USimEnvironmentWidget> PanelWidget = nullptr;
 
     /** settings.json 专用配置面板（机型条目"设置"按钮呼出，屏幕居中） */
     UPROPERTY()

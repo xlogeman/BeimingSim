@@ -3,8 +3,9 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Drone/Types/DroneTypes.h"
-#include "Drone/UI/DroneSwitchEntryWidget.h"
-#include "DroneSwitchWidget.generated.h"
+#include "Drone/UI/ControlTargetEntryWidget.h"
+#include "Drone/UI/ControlTargetCategoryWidget.h"
+#include "ControlTargetSwitchWidget.generated.h"
 
 class UBorder;
 class UCanvasPanel;
@@ -27,7 +28,7 @@ class UVerticalBox;
  * 因此机型/人物数量不再有硬上限，也不需要固定槽位 UFUNCTION。
  */
 UCLASS()
-class BEIMINGSIM_API UDroneSwitchWidget : public UUserWidget
+class BEIMINGSIM_API UControlTargetSwitchWidget : public UUserWidget
 {
     GENERATED_BODY()
 
@@ -110,7 +111,7 @@ private:
 
     /** 类别页签（与 CategoryNames 一一对应） */
     UPROPERTY()
-    TArray<TObjectPtr<UDroneSwitchCategoryWidget>> CategoryRows;
+    TArray<TObjectPtr<UControlTargetCategoryWidget>> CategoryRows;
 
     /** 无人机条目容器（按类别切换可见性） */
     UPROPERTY()
@@ -126,11 +127,11 @@ private:
 
     /** 机型行（与 ModelNames / EntryInfos 一一对应） */
     UPROPERTY()
-    TArray<TObjectPtr<UDroneSwitchEntryWidget>> EntryRows;
+    TArray<TObjectPtr<UControlTargetEntryWidget>> EntryRows;
 
     /** 人物行（与 CharacterNames 一一对应） */
     UPROPERTY()
-    TArray<TObjectPtr<UDroneSwitchEntryWidget>> CharRows;
+    TArray<TObjectPtr<UControlTargetEntryWidget>> CharRows;
 
     /** 与条目一一对应的机型缩略图纹理（悬停弹窗用大图） */
     UPROPERTY(Transient)

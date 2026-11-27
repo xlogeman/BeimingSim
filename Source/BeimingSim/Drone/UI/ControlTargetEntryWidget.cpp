@@ -1,7 +1,7 @@
-#include "Drone/UI/DroneSwitchEntryWidget.h"
+#include "Drone/UI/ControlTargetEntryWidget.h"
 
-#include "Drone/UI/DroneSwitchStyle.h"
-#include "Config/UI/SimPanelStyle.h"
+#include "Drone/UI/ControlSwitchStyle.h"
+#include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Styling/CoreStyle.h"
 #include "Blueprint/WidgetTree.h"
@@ -16,9 +16,9 @@
 #include "Engine/Texture2D.h"
 
 using namespace SimPanelStyle;
-using namespace DroneSwitchStyle;
+using namespace ControlSwitchStyle;
 
-void UDroneSwitchEntryWidget::SetupEntry(int32 InIndex, const FString& InLabel, bool bInShowSettings)
+void UControlTargetEntryWidget::SetupEntry(int32 InIndex, const FString& InLabel, bool bInShowSettings)
 {
     EntryIndex = InIndex;
 
@@ -101,7 +101,7 @@ void UDroneSwitchEntryWidget::SetupEntry(int32 InIndex, const FString& InLabel, 
             SettingsLabel->SetMinDesiredWidth(48.f);
             SettingsButton->AddChild(SettingsLabel);
         }
-        SettingsButton->OnClicked.AddDynamic(this, &UDroneSwitchEntryWidget::HandleSettingsClicked);
+        SettingsButton->OnClicked.AddDynamic(this, &UControlTargetEntryWidget::HandleSettingsClicked);
         Row->AddChildToHorizontalBox(SettingsButton)->SetVerticalAlignment(VAlign_Center);
     }
 
@@ -113,14 +113,14 @@ void UDroneSwitchEntryWidget::SetupEntry(int32 InIndex, const FString& InLabel, 
         BtnContentSlot->SetVerticalAlignment(VAlign_Fill);
     }
 
-    EntryButton->OnClicked.AddDynamic(this, &UDroneSwitchEntryWidget::HandleEntryClicked);
-    EntryButton->OnHovered.AddDynamic(this, &UDroneSwitchEntryWidget::HandleEntryHovered);
-    EntryButton->OnUnhovered.AddDynamic(this, &UDroneSwitchEntryWidget::HandleEntryUnhovered);
+    EntryButton->OnClicked.AddDynamic(this, &UControlTargetEntryWidget::HandleEntryClicked);
+    EntryButton->OnHovered.AddDynamic(this, &UControlTargetEntryWidget::HandleEntryHovered);
+    EntryButton->OnUnhovered.AddDynamic(this, &UControlTargetEntryWidget::HandleEntryUnhovered);
 
     ApplyStyle();
 }
 
-void UDroneSwitchEntryWidget::SetThumbnail(UTexture* InThumbnail)
+void UControlTargetEntryWidget::SetThumbnail(UTexture* InThumbnail)
 {
     if (!ThumbImage || !InThumbnail)
     {
@@ -132,7 +132,7 @@ void UDroneSwitchEntryWidget::SetThumbnail(UTexture* InThumbnail)
     ThumbImage->SetBrush(ImgBrush);
 }
 
-void UDroneSwitchEntryWidget::SetSelected(bool bInSelected)
+void UControlTargetEntryWidget::SetSelected(bool bInSelected)
 {
     if (bSelected == bInSelected)
     {
@@ -142,12 +142,12 @@ void UDroneSwitchEntryWidget::SetSelected(bool bInSelected)
     ApplyStyle();
 }
 
-UButton* UDroneSwitchEntryWidget::GetEntryButton() const
+UButton* UControlTargetEntryWidget::GetEntryButton() const
 {
     return EntryButton.Get();
 }
 
-void UDroneSwitchEntryWidget::ApplyStyle()
+void UControlTargetEntryWidget::ApplyStyle()
 {
     if (!EntryButton)
     {
@@ -175,71 +175,22 @@ void UDroneSwitchEntryWidget::ApplyStyle()
     }
 }
 
-void UDroneSwitchEntryWidget::HandleEntryClicked()
+void UControlTargetEntryWidget::HandleEntryClicked()
 {
     OnEntryClicked.Broadcast(EntryIndex);
 }
 
-void UDroneSwitchEntryWidget::HandleEntryHovered()
+void UControlTargetEntryWidget::HandleEntryHovered()
 {
     OnEntryHovered.Broadcast(EntryIndex);
 }
 
-void UDroneSwitchEntryWidget::HandleEntryUnhovered()
+void UControlTargetEntryWidget::HandleEntryUnhovered()
 {
     OnEntryUnhovered.Broadcast();
 }
 
-void UDroneSwitchEntryWidget::HandleSettingsClicked()
+void UControlTargetEntryWidget::HandleSettingsClicked()
 {
     OnEntrySettings.Broadcast(EntryIndex);
-}
-
-void UDroneSwitchCategoryWidget::SetupCategory(int32 InIndex, const FString& InLabel)
-{
-    CategoryIndex = InIndex;
-    TabButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(),
-        *FString::Printf(TEXT("Category%d"), InIndex));
-    WidgetTree->RootWidget = TabButton;
-
-    UTextBlock* Label = MakeLabel(WidgetTree, InLabel, 15, FLinearColor::White, true);
-    TabButton->AddChild(Label);
-    if (UButtonSlot* ContentSlot = Cast<UButtonSlot>(Label->Slot))
-    {
-        ContentSlot->SetHorizontalAlignment(HAlign_Center);
-        ContentSlot->SetVerticalAlignment(VAlign_Center);
-    }
-    TabButton->OnClicked.AddDynamic(this, &UDroneSwitchCategoryWidget::HandleClicked);
-    ApplyStyle();
-}
-
-void UDroneSwitchCategoryWidget::SetSelected(bool bInSelected)
-{
-    if (bSelected == bInSelected)
-    {
-        return;
-    }
-    bSelected = bInSelected;
-    ApplyStyle();
-}
-
-void UDroneSwitchCategoryWidget::ApplyStyle()
-{
-    if (!TabButton)
-    {
-        return;
-    }
-    const FLinearColor Outline = bSelected ? Accent : FLinearColor(0.f, 0.f, 0.f, 0.f);
-    FButtonStyle Style = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
-    Style.Normal = FSlateRoundedBoxBrush(bSelected ? EntryHoverBg : EntryBg, 6.f, Outline, 1.5f);
-    Style.Hovered = FSlateRoundedBoxBrush(EntryHoverBg, 6.f, Outline, 1.5f);
-    Style.Pressed = FSlateRoundedBoxBrush(EntryPressBg, 6.f, bSelected ? Accent : Outline, 1.5f);
-    Style.SetNormalPadding(FMargin(18.f, 5.f));
-    Style.SetPressedPadding(FMargin(18.f, 5.f));
-    TabButton->SetStyle(Style);
-}
-
-void UDroneSwitchCategoryWidget::HandleClicked()
-{
-    OnCategoryClicked.Broadcast(CategoryIndex);
 }

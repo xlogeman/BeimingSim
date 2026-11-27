@@ -3,7 +3,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Config/SimConfigManager.h"
-#include "SimConfigWidget.generated.h"
+#include "SimEnvironmentWidget.generated.h"
 
 class ASimConfigManager;
 class UButton;
@@ -15,7 +15,7 @@ class UTextBlock;
 class UVerticalBox;
 
 /**
- * 仿真环境配置面板（纯 C++ 构建 UMG，无需 WBP 资产，样式与 DroneSwitchWidget 一致）。
+ * 仿真环境配置面板（纯 C++ 构建 UMG，无需 WBP 资产，样式与 ControlTargetSwitchWidget 一致）。
  * 按 O 从屏幕左侧滑出，所有修改即时生效（拖动滑条实时应用，无需点击按钮）：
  *
  * - 天气（雨/雪/尘/雾，全 0 自动关闭特效）、风（NED m/s）、暂停：
@@ -25,7 +25,7 @@ class UVerticalBox;
  * settings.json 的对象级编辑在独立面板 SimSettingsWidget（机型菜单内各条目的设置按钮呼出）。
  */
 UCLASS()
-class BEIMINGSIM_API USimConfigWidget : public UUserWidget
+class BEIMINGSIM_API USimEnvironmentWidget : public UUserWidget
 {
     GENERATED_BODY()
 

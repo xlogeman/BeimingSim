@@ -16,7 +16,7 @@ class UBlendSpace;
  * 本类运行时只加载播放并喂入速度/方向，不调用任何 editor-only API（可打包）。
  * 跳跃仍用单节点直接播 JumpLoop / JumpEnd（没有 AnimBP 无法做蒙太奇混合）。
  *
- * 和默认人物一样由 DroneModelSwitcher 固定条目列出，Tab 人物页签即可切换并操控。
+ * 和默认人物一样由 ControlTargetSwitcher 固定条目列出，Tab 人物页签即可切换并操控。
  */
 UCLASS()
 class BEIMINGSIM_API ASciFiBeastCharacter : public ABeimingCharacter

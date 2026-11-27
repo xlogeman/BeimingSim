@@ -1,4 +1,4 @@
-#include "Config/Data/SimSettingsEntryProvider.h"
+#include "Config/Data/SimSettingsEntryService.h"
 
 #include "Config/Data/SimSettingsRepository.h"
 #include "Dom/JsonObject.h"
@@ -50,7 +50,7 @@ namespace
     }
 }
 
-int32 FSimSettingsEntryProvider::DetectValueType(const FString& Value)
+int32 FSimSettingsEntryService::DetectValueType(const FString& Value)
 {
     const FString Trimmed = Value.TrimStartAndEnd();
     if (Trimmed.Equals(TEXT("true"), ESearchCase::IgnoreCase) ||
@@ -65,7 +65,7 @@ int32 FSimSettingsEntryProvider::DetectValueType(const FString& Value)
     return 2;
 }
 
-void FSimSettingsEntryProvider::GetEntryList(TArray<FSimSettingsEntry>& OutEntries) const
+void FSimSettingsEntryService::GetEntryList(TArray<FSimSettingsEntry>& OutEntries) const
 {
     OutEntries.Reset();
     const TSharedPtr<FJsonObject> Root = Repository.LoadSettingsRoot();
@@ -209,7 +209,7 @@ void FSimSettingsEntryProvider::GetEntryList(TArray<FSimSettingsEntry>& OutEntri
     }
 }
 
-void FSimSettingsEntryProvider::GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSensorParam>& OutParams) const
+void FSimSettingsEntryService::GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSettingParam>& OutParams) const
 {
     OutParams.Reset();
 
@@ -238,7 +238,7 @@ void FSimSettingsEntryProvider::GetEntryParams(const FSimSettingsEntry& Entry, T
 
     for (const auto& Pair : Target->Values)
     {
-        FSimSensorParam Param;
+        FSimSettingParam Param;
         Param.Key = FString(Pair.Key.Len(), *Pair.Key);
         const TSharedPtr<FJsonValue>& Value = Pair.Value;
         switch (Value->Type)
@@ -282,7 +282,7 @@ void FSimSettingsEntryProvider::GetEntryParams(const FSimSettingsEntry& Entry, T
     {
         if (OutParams[i].Key == TEXT("Enabled"))
         {
-            FSimSensorParam Enabled = MoveTemp(OutParams[i]);
+            FSimSettingParam Enabled = MoveTemp(OutParams[i]);
             OutParams.RemoveAt(i);
             OutParams.Insert(MoveTemp(Enabled), 0);
             break;
@@ -294,7 +294,7 @@ void FSimSettingsEntryProvider::GetEntryParams(const FSimSettingsEntry& Entry, T
     if (Entry.bCamera)
     {
         bool bHasEnabled = false;
-        for (const FSimSensorParam& Param : OutParams)
+        for (const FSimSettingParam& Param : OutParams)
         {
             if (Param.Key == TEXT("Enabled"))
             {
@@ -345,8 +345,8 @@ void FSimSettingsEntryProvider::GetEntryParams(const FSimSettingsEntry& Entry, T
     }
 }
 
-bool FSimSettingsEntryProvider::ApplyEntryParams(const FSimSettingsEntry& Entry,
-    const TArray<FSimSensorParam>& Params, float ClockSpeed)
+bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
+    const TArray<FSimSettingParam>& Params, float ClockSpeed)
 {
     const TSharedPtr<FJsonObject> Root = Repository.LoadSettingsRoot();
     if (!Root)
@@ -394,10 +394,10 @@ bool FSimSettingsEntryProvider::ApplyEntryParams(const FSimSettingsEntry& Entry,
     // 全部元素（与运行时 setCameraFoV 对所有 ImageType 生效的语义一致）；
     // 相机尚无 CaptureSettings 时补建 ImageType 0 的场景元素
     // （AirSim 无该配置时本就全用结构体默认值，因此新建条目只多出 FOV 一个有效字段）
-    TArray<FSimSensorParam> RemainingParams;
+    TArray<FSimSettingParam> RemainingParams;
     float PendingFov = 0.f;
     bool bApplyFov = false;
-    for (const FSimSensorParam& Param : Params)
+    for (const FSimSettingParam& Param : Params)
     {
         if (Entry.bCamera && Param.Key == TEXT("FOV_Degrees") && Param.Type != 3)
         {
@@ -432,7 +432,7 @@ bool FSimSettingsEntryProvider::ApplyEntryParams(const FSimSettingsEntry& Entry,
     }
 
     // 应用键值（Type==3 为只读展示项，跳过）
-    for (const FSimSensorParam& Param : RemainingParams)
+    for (const FSimSettingParam& Param : RemainingParams)
     {
         if (Param.Type == 3 || Param.Key.IsEmpty())
         {

@@ -1,6 +1,6 @@
 #include "BeimingSimGameMode.h"
 #include "Core/BeimingSimPlayerController.h"
-#include "Drone/DroneModelSwitcher.h"
+#include "Drone/ControlTargetSwitcher.h"
 #include "Config/SimConfigManager.h"
 #include "Engine/World.h"
 
@@ -18,8 +18,8 @@ void ABeimingSimGameMode::BeginPlay()
     Params.ObjectFlags |= RF_Transient;
 
     // 生成机型热切换器（含 Tab 侧滑菜单），无需在关卡中摆放
-    GetWorld()->SpawnActor<ADroneModelSwitcher>(
-        ADroneModelSwitcher::StaticClass(), FTransform::Identity, Params);
+    GetWorld()->SpawnActor<AControlTargetSwitcher>(
+        AControlTargetSwitcher::StaticClass(), FTransform::Identity, Params);
 
     // 生成仿真配置管理器（O 呼出配置面板，即时应用/写回 settings.json 并重建 SimMode）
     GetWorld()->SpawnActor<ASimConfigManager>(

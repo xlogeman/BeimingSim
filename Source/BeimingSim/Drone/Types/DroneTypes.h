@@ -3,14 +3,6 @@
 #include "CoreMinimal.h"
 #include "DroneTypes.generated.h"
 
-/** 当前被 PlayerController 操控的类别 */
-enum class EControlCategory : uint8
-{
-    Drone,     // 无人机（AirSim 多旋翼）
-    Character, // 人物（第三人称行走）
-    Vehicle    // 车辆（预留）
-};
-
 /** 单条机型参数（名称 + 值），按数组顺序展示 */
 USTRUCT(BlueprintType)
 struct FDroneModelParam

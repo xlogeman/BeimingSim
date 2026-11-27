@@ -3,11 +3,12 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Drone/Types/DroneTypes.h"
-#include "DroneModelSwitcher.generated.h"
+#include "Core/Types/ControlTypes.h"
+#include "ControlTargetSwitcher.generated.h"
 
 class AFlyingPawn;
 class APawn;
-class UDroneSwitchWidget;
+class UControlTargetSwitchWidget;
 class UTexture;
 class UTextureRenderTarget2D;
 class USkeletalMesh;
@@ -20,8 +21,8 @@ class UBlendSpace;
  * 由 BeimingSimGameMode 在 BeginPlay 自动生成，无需在关卡里摆放。
  *
  * 本类负责状态编排（UPROPERTY 保活、定时器、菜单绑定、Possession）；
- * 纯逻辑已拆到同目录服务：FDroneModelDiscovery（扫描）、FDroneAppearanceApplier
- * （换装）、FDroneThumbnailService（拍照）、FDroneSettingsSwitcher（配置切换）、
+ * 纯逻辑已拆到同目录服务：FSwitchTargetDiscovery（扫描）、FDroneAppearanceApplier
+ * （换装）、FPawnThumbnailService（拍照）、FDroneSettingsSwitcher（配置切换）、
  * FCharacterAssetPrewarmer（人物资产预热）。
  *
  * 类别切换（BEIMING）：菜单顶部有类别页签（无人机 / 人物 / 车辆占位）。
@@ -38,12 +39,12 @@ class UBlendSpace;
  * - 菜单自动扫描 /Game/UAV 下所有 AFlyingPawn 子类蓝图，新增机型零代码。
  */
 UCLASS()
-class BEIMINGSIM_API ADroneModelSwitcher : public AActor
+class BEIMINGSIM_API AControlTargetSwitcher : public AActor
 {
     GENERATED_BODY()
 
 public:
-    ADroneModelSwitcher();
+    AControlTargetSwitcher();
 
     virtual void BeginPlay() override;
 
@@ -136,7 +137,7 @@ private:
     void OnMenuToggled(bool bOpen);
 
     UPROPERTY()
-    UDroneSwitchWidget* MenuWidget = nullptr;
+    UControlTargetSwitchWidget* MenuWidget = nullptr;
 
     /**
      * 扫描结果：可用的无人机蓝图"生成的类"（第 0 项固定为 AirSim 默认机型）。

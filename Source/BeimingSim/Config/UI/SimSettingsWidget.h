@@ -18,12 +18,12 @@ class UTextBlock;
 class UVerticalBox;
 
 /**
- * settings.json 配置面板（纯 C++ 构建 UMG，无需 WBP 资产，样式与 DroneSwitchWidget 一致）。
+ * settings.json 配置面板（纯 C++ 构建 UMG，无需 WBP 资产，样式与 ControlTargetSwitchWidget 一致）。
  * 由机型选择菜单内各机型条目的"设置"按钮呼出，屏幕居中显示（淡入淡出）。
  * 仅编辑 settings.json：下拉框选择可编辑对象条目（根设置/载具/相机/传感器…），
  * 修改参数后"保存并重建"一次写入文件（自动备份 .bak）并原地重建 SimMode 生效。
  * 从某机型条目呼出且 settings 中存在同名载具条目时，自动选中该载具。
- * 环境调节（天气/风/FOV/时间等）在独立的 SimConfigWidget（O 键呼出）。
+ * 环境调节（天气/风/FOV/时间等）在独立的 SimEnvironmentWidget（O 键呼出）。
  *
  * 每个参数由独立的 USimSettingsParamRowWidget 持有值控件，
  * 面板不再维护 SensorChecks/SensorTexts/SensorRowTypes 三条下标对齐数组。
@@ -68,8 +68,8 @@ private:
     void AddSectionHeader(UVerticalBox* Parent, const FString& Title);
     /** 构建"settings 对象"区：下拉框 + 参数键值行 + 新增参数行 */
     void AddEntrySection(UVerticalBox* Content);
-    /** 按当前选中条目重建参数键值行；bFetchFromManager=false 时保留内存中的 SensorParams（新增参数后重建行用） */
-    void RebuildSensorRows(bool bFetchFromManager = true);
+    /** 按当前选中条目重建参数键值行；bFetchFromManager=false 时保留内存中的 EntryParams（新增参数后重建行用） */
+    void RebuildParamRows(bool bFetchFromManager = true);
     /** 选中指定显示名的条目并重建参数行；名称为空或未命中时保持当前选中，返回是否命中 */
     bool SelectEntryByName(const FString& Name);
     void SetStatusText(const FString& Text);
@@ -98,9 +98,9 @@ private:
     TObjectPtr<UComboBoxString> EntryCombo = nullptr;
 
     UPROPERTY()
-    TObjectPtr<UVerticalBox> SensorRowsBox = nullptr;
+    TObjectPtr<UVerticalBox> ParamRowsBox = nullptr;
 
-    /** 参数行（与 SensorParams 一一对应，值由各行自己持有） */
+    /** 参数行（与 EntryParams 一一对应，值由各行自己持有） */
     UPROPERTY()
     TArray<TObjectPtr<USimSettingsParamRowWidget>> ParamRows;
 
@@ -111,7 +111,7 @@ private:
     TObjectPtr<UEditableTextBox> NewParamValueBox = nullptr;
 
     /** 当前条目的参数列表（与 ParamRows 一一对应） */
-    TArray<FSimSensorParam> SensorParams;
+    TArray<FSimSettingParam> EntryParams;
     /** 候选条目列表（与下拉框选项一一对应） */
     TArray<FSimSettingsEntry> EntryRefs;
     FSimSettingsEntry CurrentEntryRef;
