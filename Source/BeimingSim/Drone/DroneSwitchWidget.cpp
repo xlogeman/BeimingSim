@@ -37,10 +37,14 @@ namespace
     constexpr float EntryRadius = 8.f;
     constexpr float TooltipRadius = 10.f;
     constexpr int32 MaxEntries = 8;
+    constexpr int32 MaxCharEntries = 4;
     const FVector2D ThumbSize(80.f, 80.f);
     const FVector2D TooltipImageSize(220.f, 220.f);
     // 介绍文字强制换行宽度
     constexpr float TooltipTextWidth = 240.f;
+
+    // 类别页签显示名（下标即类别号：0=无人机 1=人物 2=车辆）
+    const TArray<FString> CategoryNames = { TEXT("无人机"), TEXT("人物"), TEXT("车辆") };
 
     // ---- 行尾"设置"按钮的齿轮图标（程序生成纹理，打包版可用，不依赖编辑器图标资产）----
     constexpr float GearIconDisplaySize = 22.f;   // 按钮内显示尺寸
@@ -110,9 +114,10 @@ namespace
     }
 }
 
-void UDroneSwitchWidget::BuildMenu(const TArray<FString>& InModelNames)
+void UDroneSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, const TArray<FString>& InCharacterNames)
 {
     ModelNames = InModelNames;
+    CharacterNames = InCharacterNames;
 
     RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("RootCanvas"));
     WidgetTree->RootWidget = RootCanvas;
@@ -136,7 +141,7 @@ void UDroneSwitchWidget::BuildMenu(const TArray<FString>& InModelNames)
     Panel->SetContent(Box);
 
     // 标题
-    Box->AddChildToVerticalBox(MakeLabel(TEXT("机型选择"), 20, FLinearColor::White))
+    Box->AddChildToVerticalBox(MakeLabel(TEXT("选择操控对象"), 20, FLinearColor::White))
         ->SetPadding(FMargin(4, 0, 0, 6));
 
     // 强调色下划线
@@ -147,7 +152,21 @@ void UDroneSwitchWidget::BuildMenu(const TArray<FString>& InModelNames)
     AccentBar->SetContent(BarFill);
     Box->AddChildToVerticalBox(AccentBar)->SetPadding(FMargin(4, 0, 0, 12));
 
-    // 机型条目（名称 + 预览图）
+    // 类别页签行：无人机 / 人物 / 车辆（预留）
+    {
+        UHorizontalBox* CatRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("CategoryRow"));
+        for (int32 i = 0; i < CategoryNames.Num(); ++i)
+        {
+            UButton* Btn = MakeCategoryButton(i);
+            CatRow->AddChildToHorizontalBox(Btn)->SetPadding(FMargin(0, 0, 8, 0));
+        }
+        Box->AddChildToVerticalBox(CatRow)->SetPadding(FMargin(4, 0, 0, 10));
+    }
+
+    // 无人机条目（名称 + 预览图），收进独立容器便于按类别切换可见性
+    DroneListBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("DroneListBox"));
+    Box->AddChildToVerticalBox(DroneListBox);
+
     EntryButtons.Reset();
     EntryImages.Reset();
     EntryLabels.Reset();
@@ -158,10 +177,29 @@ void UDroneSwitchWidget::BuildMenu(const TArray<FString>& InModelNames)
     for (int32 i = 0; i < ModelNames.Num() && i < MaxEntries; ++i)
     {
         UButton* Btn = MakeEntryButton(i);
-        UVerticalBoxSlot* BtnSlot = Box->AddChildToVerticalBox(Btn);
+        UVerticalBoxSlot* BtnSlot = DroneListBox->AddChildToVerticalBox(Btn);
         BtnSlot->SetPadding(FMargin(0, 4));
         BtnSlot->SetHorizontalAlignment(HAlign_Fill);
     }
+
+    // 人物条目（名称 + 预览图）
+    CharListBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("CharListBox"));
+    Box->AddChildToVerticalBox(CharListBox);
+
+    CharButtons.Reset();
+    CharImages.Reset();
+    CharLabels.Reset();
+    for (int32 i = 0; i < CharacterNames.Num() && i < MaxCharEntries; ++i)
+    {
+        UButton* Btn = MakeCharacterEntryButton(i);
+        UVerticalBoxSlot* BtnSlot = CharListBox->AddChildToVerticalBox(Btn);
+        BtnSlot->SetPadding(FMargin(0, 4));
+        BtnSlot->SetHorizontalAlignment(HAlign_Fill);
+    }
+
+    // 车辆类别占位提示
+    VehicleHintLabel = MakeLabel(TEXT("车辆（预留，暂未实现）"), 14, FLinearColor::Gray);
+    Box->AddChildToVerticalBox(VehicleHintLabel)->SetPadding(FMargin(4, 8, 0, 4));
 
     // 悬停预览弹窗（默认隐藏，放在画布顶层）
     MakeTooltipPanel();
@@ -169,6 +207,173 @@ void UDroneSwitchWidget::BuildMenu(const TArray<FString>& InModelNames)
     // 底部提示
     Box->AddChildToVerticalBox(MakeLabel(TEXT("Tab 展开 / 收起"), 12, FLinearColor::Gray))
         ->SetPadding(FMargin(4, 10, 0, 0));
+
+    // 默认显示无人机类别
+    SetCategory(0);
+}
+
+UButton* UDroneSwitchWidget::MakeCategoryButton(int32 Index)
+{
+    UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(),
+        *FString::Printf(TEXT("Category%d"), Index));
+    UTextBlock* Label = MakeLabel(Index < CategoryNames.Num() ? CategoryNames[Index] : TEXT(""), 15, FLinearColor::White);
+    Btn->AddChild(Label);
+    if (UButtonSlot* ContentSlot = Cast<UButtonSlot>(Label->Slot))
+    {
+        ContentSlot->SetHorizontalAlignment(HAlign_Center);
+        ContentSlot->SetVerticalAlignment(VAlign_Center);
+    }
+    switch (Index)
+    {
+    case 0: Btn->OnClicked.AddDynamic(this, &UDroneSwitchWidget::OnCategory0); break;
+    case 1: Btn->OnClicked.AddDynamic(this, &UDroneSwitchWidget::OnCategory1); break;
+    case 2: Btn->OnClicked.AddDynamic(this, &UDroneSwitchWidget::OnCategory2); break;
+    default: break;
+    }
+    CategoryButtons.Add(Btn);
+    ApplyCategoryStyle(Index);
+    return Btn;
+}
+
+void UDroneSwitchWidget::ApplyCategoryStyle(int32 Index)
+{
+    if (!CategoryButtons.IsValidIndex(Index))
+    {
+        return;
+    }
+    const bool bSelected = (Index == SelectedCategory);
+    const FLinearColor Outline = bSelected ? Accent : FLinearColor(0.f, 0.f, 0.f, 0.f);
+
+    FButtonStyle Style = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
+    Style.Normal = FSlateRoundedBoxBrush(bSelected ? EntryHoverBg : EntryBg, 6.f, Outline, 1.5f);
+    Style.Hovered = FSlateRoundedBoxBrush(EntryHoverBg, 6.f, Outline, 1.5f);
+    Style.Pressed = FSlateRoundedBoxBrush(EntryPressBg, 6.f, bSelected ? Accent : Outline, 1.5f);
+    Style.SetNormalPadding(FMargin(18.f, 5.f));
+    Style.SetPressedPadding(FMargin(18.f, 5.f));
+    CategoryButtons[Index]->SetStyle(Style);
+}
+
+void UDroneSwitchWidget::SetCategory(int32 Index)
+{
+    SelectedCategory = Index;
+    for (int32 i = 0; i < CategoryButtons.Num(); ++i)
+    {
+        ApplyCategoryStyle(i);
+    }
+    if (DroneListBox)
+    {
+        DroneListBox->SetVisibility(Index == 0 ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    }
+    if (CharListBox)
+    {
+        CharListBox->SetVisibility(Index == 1 ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    }
+    if (VehicleHintLabel)
+    {
+        VehicleHintLabel->SetVisibility(Index == 2 ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+    }
+    HideTooltip();
+}
+
+UButton* UDroneSwitchWidget::MakeCharacterEntryButton(int32 Index)
+{
+    UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(),
+        *FString::Printf(TEXT("CharPick%d"), Index));
+
+    UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(),
+        *FString::Printf(TEXT("CharRow%d"), Index));
+
+    // 预览图（固定尺寸方块），与机型条目同款样式
+    UBorder* ThumbFrame = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(),
+        *FString::Printf(TEXT("CharThumbFrame%d"), Index));
+    ThumbFrame->SetBrush(FSlateRoundedBoxBrush(ThumbBg, 4.f));
+    ThumbFrame->SetPadding(FMargin(3.f));
+    ThumbFrame->SetHorizontalAlignment(HAlign_Center);
+    ThumbFrame->SetVerticalAlignment(VAlign_Center);
+
+    UImage* Img = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(),
+        *FString::Printf(TEXT("CharThumb%d"), Index));
+    FSlateBrush ImgBrush;
+    ImgBrush.DrawAs = ESlateBrushDrawType::Image;
+    ImgBrush.ImageSize = ThumbSize;
+    Img->SetBrush(ImgBrush);
+    ThumbFrame->SetContent(Img);
+
+    USizeBox* ThumbBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(),
+        *FString::Printf(TEXT("CharThumbBox%d"), Index));
+    ThumbBox->SetWidthOverride(ThumbSize.X + 6.f);
+    ThumbBox->SetHeightOverride(ThumbSize.Y + 6.f);
+    ThumbBox->SetContent(ThumbFrame);
+
+    UHorizontalBoxSlot* ImgSlot = Row->AddChildToHorizontalBox(ThumbBox);
+    ImgSlot->SetPadding(FMargin(0, 0, 14, 0));
+    ImgSlot->SetVerticalAlignment(VAlign_Center);
+
+    UTextBlock* Label = MakeLabel(Index < CharacterNames.Num() ? CharacterNames[Index] : TEXT(""), 16, FLinearColor::White);
+    Label->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
+    UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(Label);
+    LabelSlot->SetVerticalAlignment(VAlign_Center);
+    LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+    LabelSlot->SetPadding(FMargin(0, 0, 12, 0));
+
+    switch (Index)
+    {
+    case 0: Btn->OnClicked.AddDynamic(this, &UDroneSwitchWidget::OnPickChar0); break;
+    case 1: Btn->OnClicked.AddDynamic(this, &UDroneSwitchWidget::OnPickChar1); break;
+    case 2: Btn->OnClicked.AddDynamic(this, &UDroneSwitchWidget::OnPickChar2); break;
+    case 3: Btn->OnClicked.AddDynamic(this, &UDroneSwitchWidget::OnPickChar3); break;
+    default: break;
+    }
+
+    Btn->AddChild(Row);
+    if (UButtonSlot* BtnContentSlot = Cast<UButtonSlot>(Row->Slot))
+    {
+        BtnContentSlot->SetPadding(FMargin(0.f));
+        BtnContentSlot->SetHorizontalAlignment(HAlign_Fill);
+        BtnContentSlot->SetVerticalAlignment(VAlign_Fill);
+    }
+
+    CharButtons.Add(Btn);
+    CharImages.Add(Img);
+    CharLabels.Add(Label);
+    ApplyCharacterEntryStyle(Index);
+    return Btn;
+}
+
+void UDroneSwitchWidget::ApplyCharacterEntryStyle(int32 Index)
+{
+    if (!CharButtons.IsValidIndex(Index))
+    {
+        return;
+    }
+    const bool bSelected = (Index == SelectedCharIndex && SelectedCategory == 1);
+    const float OutlineWidth = 1.5f;
+    const FLinearColor Outline = bSelected ? Accent : FLinearColor(0.f, 0.f, 0.f, 0.f);
+
+    FButtonStyle Style = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
+    Style.Normal = FSlateRoundedBoxBrush(EntryBg, EntryRadius, Outline, OutlineWidth);
+    Style.Hovered = FSlateRoundedBoxBrush(bSelected ? EntryBg : EntryHoverBg, EntryRadius, Outline, OutlineWidth);
+    Style.Pressed = FSlateRoundedBoxBrush(bSelected ? EntryBg : EntryPressBg, EntryRadius, bSelected ? Accent : Outline, OutlineWidth);
+    Style.SetNormalPadding(FMargin(12.f, 8.f));
+    Style.SetPressedPadding(FMargin(12.f, 8.f));
+    CharButtons[Index]->SetStyle(Style);
+
+    if (CharLabels.IsValidIndex(Index))
+    {
+        CharLabels[Index]->SetColorAndOpacity(FSlateColor(bSelected ? Accent : FLinearColor::White));
+    }
+}
+
+void UDroneSwitchWidget::RequestPickCharacter(int32 Index)
+{
+    if (!CharacterNames.IsValidIndex(Index))
+    {
+        return;
+    }
+    SelectedCharIndex = Index;
+    HighlightCharacter(Index);
+    OnCharacterPicked.Broadcast(Index);
+    ToggleMenu();
 }
 
 UButton* UDroneSwitchWidget::MakeEntryButton(int32 Index)
@@ -354,6 +559,18 @@ void UDroneSwitchWidget::SetEntryThumbnail(int32 Index, UTexture* Thumbnail)
     }
 }
 
+void UDroneSwitchWidget::SetCharacterThumbnail(int32 Index, UTexture* Thumbnail)
+{
+    if (!CharImages.IsValidIndex(Index) || !Thumbnail)
+    {
+        return;
+    }
+    FSlateBrush ImgBrush = CharImages[Index]->GetBrush();
+    ImgBrush.SetResourceObject(Thumbnail);
+    ImgBrush.ImageSize = ThumbSize;
+    CharImages[Index]->SetBrush(ImgBrush);
+}
+
 void UDroneSwitchWidget::SetEntryInfo(int32 Index, const FDroneModelInfo& Info)
 {
     if (EntryInfos.IsValidIndex(Index))
@@ -494,6 +711,15 @@ void UDroneSwitchWidget::HighlightSelected(int32 Index)
     }
 }
 
+void UDroneSwitchWidget::HighlightCharacter(int32 Index)
+{
+    SelectedCharIndex = Index;
+    for (int32 i = 0; i < CharButtons.Num(); ++i)
+    {
+        ApplyCharacterEntryStyle(i);
+    }
+}
+
 void UDroneSwitchWidget::ToggleMenu()
 {
     bOpen = !bOpen;
@@ -569,8 +795,9 @@ UTextBlock* UDroneSwitchWidget::MakeLabel(const FString& Text, int32 FontSize, F
 
 void UDroneSwitchWidget::RequestPick(int32 Index)
 {
-    // 无效下标或重复选择当前机型：直接忽略，不广播、不收起面板
-    if (!ModelNames.IsValidIndex(Index) || Index == SelectedIndex)
+    // 无效下标直接忽略。注意：点击"当前选中的机型"也要广播——处于人物等
+    // 类别时这是切回无人机操控的入口；同机型重复换装由 Switcher 侧守卫忽略
+    if (!ModelNames.IsValidIndex(Index))
     {
         return;
     }
@@ -586,3 +813,12 @@ void UDroneSwitchWidget::OnPick4() { RequestPick(4); }
 void UDroneSwitchWidget::OnPick5() { RequestPick(5); }
 void UDroneSwitchWidget::OnPick6() { RequestPick(6); }
 void UDroneSwitchWidget::OnPick7() { RequestPick(7); }
+
+void UDroneSwitchWidget::OnCategory0() { SetCategory(0); }
+void UDroneSwitchWidget::OnCategory1() { SetCategory(1); }
+void UDroneSwitchWidget::OnCategory2() { SetCategory(2); }
+
+void UDroneSwitchWidget::OnPickChar0() { RequestPickCharacter(0); }
+void UDroneSwitchWidget::OnPickChar1() { RequestPickCharacter(1); }
+void UDroneSwitchWidget::OnPickChar2() { RequestPickCharacter(2); }
+void UDroneSwitchWidget::OnPickChar3() { RequestPickCharacter(3); }

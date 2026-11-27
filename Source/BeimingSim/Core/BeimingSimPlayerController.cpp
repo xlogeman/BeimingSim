@@ -5,6 +5,8 @@
 #include "EngineUtils.h"
 #include "AirSimCameraDirector.h"
 #include "PIPCamera.h"
+// AirSim 多旋翼 Pawn：F9 退出时判断切回的是否为无人机，决定恢复哪种输入模式
+#include "Vehicles/Multirotor/FlyingPawn.h"
 
 ABeimingSimPlayerController::ABeimingSimPlayerController()
 {
@@ -144,16 +146,21 @@ void ABeimingSimPlayerController::ToggleFreeFlyCamera()
                 SetViewTarget(SavedVehiclePawn);
             }
         }
+
+        // 恢复输入态：切回的是无人机则恢复载具空闲态；
+        // 否则（人物等其他操控对象）恢复其对应的操控输入模式
+        const bool bReturnToDrone = IsValid(SavedVehiclePawn) && Cast<AFlyingPawn>(SavedVehiclePawn) != nullptr;
         SavedVehiclePawn = nullptr;
         bFreeFlyActive = false;
         bSavedDirectorModeValid = false;
 
-        // 恢复空闲输入态（GameAndUI 机理见 ApplyFreeFlyIdleInputMode）
-        SetInputMode(FInputModeGameAndUI());
-        bShowMouseCursor = true;
-        if (UGameViewportClient* GameViewport = GetWorld()->GetGameViewport())
+        if (bReturnToDrone)
         {
-            GameViewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
+            ApplyVehicleIdleInputMode();
+        }
+        else
+        {
+            ApplyCharacterControlInputMode();
         }
         UE_LOG(LogTemp, Log, TEXT("FreeFlyCamera: 已切回载具视角"));
     }
@@ -184,5 +191,68 @@ void ABeimingSimPlayerController::ApplyFreeFlyIdleInputMode()
     if (UGameViewportClient* GameViewport = GetWorld()->GetGameViewport())
     {
         GameViewport->SetMouseCaptureMode(EMouseCaptureMode::CaptureDuringRightMouseDown);
+    }
+}
+
+void ABeimingSimPlayerController::CaptureDirectorViewMode()
+{
+    bSavedDirectorModeValid = false;
+    for (TActorIterator<AAirSimCameraDirector> It(GetWorld()); It; ++It)
+    {
+        SavedDirectorMode = It->getMode();
+        bSavedDirectorModeValid = true;
+        break;
+    }
+}
+
+void ABeimingSimPlayerController::RestoreDirectorViewMode()
+{
+    if (bSavedDirectorModeValid)
+    {
+        for (TActorIterator<AAirSimCameraDirector> It(GetWorld()); It; ++It)
+        {
+            // inputEventXxxView 内部会 setMode + showToScreen（SetViewTarget 到对应相机）
+            RestoreCameraDirectorView(*It);
+            break;
+        }
+    }
+    else if (APawn* CurrentPawn = GetPawn())
+    {
+        SetViewTarget(CurrentPawn);
+    }
+    bSavedDirectorModeValid = false;
+}
+
+void ABeimingSimPlayerController::ApplyVehicleIdleInputMode()
+{
+    // 无人机操控默认态：光标可见（可点击 AirSim HUD 与自研面板），无鼠标捕获
+    SetInputMode(FInputModeGameAndUI());
+    bShowMouseCursor = true;
+    if (UGameViewportClient* GameViewport = GetWorld()->GetGameViewport())
+    {
+        GameViewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
+    }
+}
+
+void ABeimingSimPlayerController::ApplyCharacterControlInputMode()
+{
+    // 人物操控态：隐藏光标并持续捕获，保证 MouseX/MouseY 转视角流畅；
+    // Tab 菜单打开时会临时切到 ApplyCharacterMenuInputMode
+    SetInputMode(FInputModeGameOnly());
+    bShowMouseCursor = false;
+    if (UGameViewportClient* GameViewport = GetWorld()->GetGameViewport())
+    {
+        GameViewport->SetMouseCaptureMode(EMouseCaptureMode::CapturePermanently);
+    }
+}
+
+void ABeimingSimPlayerController::ApplyCharacterMenuInputMode()
+{
+    // 人物态下打开 Tab 菜单：需要光标点击菜单条目，暂时取消捕获
+    SetInputMode(FInputModeGameAndUI());
+    bShowMouseCursor = true;
+    if (UGameViewportClient* GameViewport = GetWorld()->GetGameViewport())
+    {
+        GameViewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
     }
 }

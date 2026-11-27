@@ -44,10 +44,12 @@ struct FDroneModelInfo
 };
 
 /**
- * 机型选择侧滑面板。
+ * 操控对象选择侧滑面板。
  * 纯 C++ 构建 UMG（不需要在编辑器里创建 WBP 资产）：
- * 左侧圆角半透明面板，Tab 展开/收起；每个条目含 3D 预览缩略图与机型名，
- * 支持悬停高亮与当前选中机型高亮；当前选中的机型不可再次点击。
+ * 左侧圆角半透明面板，Tab 展开/收起；顶部类别页签（无人机/人物/车辆），
+ * 每个类别下有自己的条目列表；无人机条目含 3D 预览缩略图与机型名，
+ * 支持悬停高亮与当前选中机型高亮；点击当前选中机型仍广播（从人物等类别切回
+ * 无人机的入口），同机型重复换装由 Switcher 侧守卫忽略。
  * 悬停条目时在菜单面板左侧弹出固定位置的大图预览与机型介绍/参数（不随鼠标移动）。
  */
 UCLASS()
@@ -59,6 +61,7 @@ public:
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDroneModelPicked, int32, Index);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSettingsRequested, int32, ModelIndex);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMenuToggled, bool, bOpen);
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCharacterPicked, int32, Index);
 
     /** 点击某个机型按钮时广播（参数为按钮下标） */
     FOnDroneModelPicked OnModelPicked;
@@ -69,17 +72,29 @@ public:
     /** 菜单展开/收起时广播（收起时用于联动关闭 settings.json 配置面板） */
     FOnMenuToggled OnMenuToggled;
 
-    /** 用机型名构建按钮列表，需在 AddToViewport 之前调用；缩略图可稍后用 SetEntryThumbnail 补充 */
-    void BuildMenu(const TArray<FString>& InModelNames);
+    /** 点击某个人物条目时广播（参数为条目下标） */
+    FOnCharacterPicked OnCharacterPicked;
+
+    /** 用机型名与人物名构建菜单，需在 AddToViewport 之前调用；缩略图可稍后用 SetEntryThumbnail/SetCharacterThumbnail 补充 */
+    void BuildMenu(const TArray<FString>& InModelNames, const TArray<FString>& InCharacterNames);
 
     /** 设置某个机型的预览缩略图 */
     void SetEntryThumbnail(int32 Index, UTexture* Thumbnail);
+
+    /** 设置某个人物条目的预览缩略图 */
+    void SetCharacterThumbnail(int32 Index, UTexture* Thumbnail);
 
     /** 设置某个机型的介绍与参数（悬停弹窗内容），需在 AddToViewport 之前调用 */
     void SetEntryInfo(int32 Index, const FDroneModelInfo& Info);
 
     /** 高亮当前选中的机型条目 */
     void HighlightSelected(int32 Index);
+
+    /** 高亮当前选中的人物条目 */
+    void HighlightCharacter(int32 Index);
+
+    /** 切换当前显示的类别页（0=无人机 1=人物 2=车辆占位），不广播委托 */
+    void SetCategory(int32 Index);
 
     /** 展开/收起面板（带滑动动画） */
     void ToggleMenu();
@@ -120,11 +135,28 @@ protected:
     UFUNCTION() void OnSettings6();
     UFUNCTION() void OnSettings7();
 
+    // 类别页签：固定槽位分发（仅 3 个类别）
+    UFUNCTION() void OnCategory0();
+    UFUNCTION() void OnCategory1();
+    UFUNCTION() void OnCategory2();
+
+    // 人物条目：固定槽位分发（最多 4 个人物）
+    UFUNCTION() void OnPickChar0();
+    UFUNCTION() void OnPickChar1();
+    UFUNCTION() void OnPickChar2();
+    UFUNCTION() void OnPickChar3();
+
 private:
     UTextBlock* MakeLabel(const FString& Text, int32 FontSize, FLinearColor Color) const;
     UButton* MakeEntryButton(int32 Index);
     void ApplyEntryStyle(int32 Index);
-    /** 统一的选中入口：当前选中的机型直接忽略，不广播也不收起面板 */
+    UButton* MakeCategoryButton(int32 Index);
+    void ApplyCategoryStyle(int32 Index);
+    UButton* MakeCharacterEntryButton(int32 Index);
+    void ApplyCharacterEntryStyle(int32 Index);
+    /** 统一的人物选中入口：广播人物下标并收起面板 */
+    void RequestPickCharacter(int32 Index);
+    /** 统一的选中入口：无效下标直接忽略；点击当前选中机型也广播（切回无人机入口），同机型重复换装由 Switcher 侧忽略 */
     void RequestPick(int32 Index);
     /** 构建悬停预览弹窗（默认隐藏） */
     void MakeTooltipPanel();
@@ -141,6 +173,22 @@ private:
     UPROPERTY()
     UCanvasPanelSlot* PanelSlot = nullptr;
 
+    /** 类别页签按钮（与 CategoryNames 一一对应） */
+    UPROPERTY()
+    TArray<TObjectPtr<UButton>> CategoryButtons;
+
+    /** 无人机条目容器（按类别切换可见性） */
+    UPROPERTY()
+    TObjectPtr<UVerticalBox> DroneListBox = nullptr;
+
+    /** 人物条目容器（按类别切换可见性） */
+    UPROPERTY()
+    TObjectPtr<UVerticalBox> CharListBox = nullptr;
+
+    /** 车辆类别占位提示（按类别切换可见性） */
+    UPROPERTY()
+    TObjectPtr<UTextBlock> VehicleHintLabel = nullptr;
+
     UPROPERTY()
     TArray<TObjectPtr<UButton>> EntryButtons;
 
@@ -149,6 +197,16 @@ private:
 
     UPROPERTY()
     TArray<TObjectPtr<UTextBlock>> EntryLabels;
+
+    /** 人物条目按钮/缩略图/名称 */
+    UPROPERTY()
+    TArray<TObjectPtr<UButton>> CharButtons;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UImage>> CharImages;
+
+    UPROPERTY()
+    TArray<TObjectPtr<UTextBlock>> CharLabels;
 
     /** 与条目一一对应的机型缩略图纹理（悬停弹窗用大图） */
     UPROPERTY(Transient)
@@ -181,7 +239,13 @@ private:
     TObjectPtr<UVerticalBox> TooltipParamBox = nullptr;
 
     TArray<FString> ModelNames;
+    /** 人物条目显示名（与 CharButtons 一一对应） */
+    TArray<FString> CharacterNames;
     int32 SelectedIndex = 0;
+    /** 当前选中的类别页（0=无人机 1=人物 2=车辆占位） */
+    int32 SelectedCategory = 0;
+    /** 当前选中的某些型人物条目（-1 为未选中） */
+    int32 SelectedCharIndex = -1;
     bool bOpen = false;
     float CurrentX = 390.f;
     float TargetX = 390.f;
