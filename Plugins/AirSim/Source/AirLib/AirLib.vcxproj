@@ -198,11 +198,6 @@
     <ClCompile Include="src\vehicles\multirotor\api\MultirotorRpcLibClient.cpp" />
     <ClCompile Include="src\vehicles\multirotor\api\MultirotorRpcLibServer.cpp" />
   </ItemGroup>
-  <ItemGroup>
-    <ProjectReference Include="..\MavLinkCom\MavLinkCom.vcxproj">
-      <Project>{8510c7a4-bf63-41d2-94f6-d8731d137a5a}</Project>
-    </ProjectReference>
-  </ItemGroup>
   <PropertyGroup Label="Globals">
     <ProjectGuid>{4BFB7231-077A-4671-BD21-D3ADE3EA36E7}</ProjectGuid>
     <Keyword>Win32Proj</Keyword>

@@ -28,6 +28,9 @@
 #include "Config/SimConfigManager.h"
 // 自研 PlayerController：跨类别切换时记录/恢复相机视图模式与输入模式
 #include "Core/BeimingSimPlayerController.h"
+// 自研 C++ 人物：PrewarmCharacters 读取其 CDO 软引用外观资产预热
+#include "Character/BeimingCharacter.h"
+#include "Engine/SkeletalMesh.h"
 
 ADroneModelSwitcher::ADroneModelSwitcher()
 {
@@ -40,6 +43,7 @@ void ADroneModelSwitcher::BeginPlay()
 
     DiscoverModels();
     DiscoverCharacters();
+    PrewarmCharacters();
     CreateWidgetInternal();
     BindTabKey();
     SyncInitialSelection();
@@ -748,6 +752,39 @@ void ADroneModelSwitcher::DiscoverCharacters()
     }
 
     SpawnedCharacters.SetNum(CharacterClasses.Num());
+}
+
+void ADroneModelSwitcher::PrewarmCharacters()
+{
+    // 预热人物资产并钉住，防首次切换卡顿：缩略图阶段虽然加载过全部人物类，
+    // 但临时实例销毁后无人引用，GC 会把蓝图类及其网格/动画整链回收——首次
+    // 切人物时游戏线程整链同步重载，卡顿可达数秒，足以令地面站全体 RPC
+    // 同时超时断连（GCS 云台随之误复位，表现为云台画面突变）。
+    PrewarmedClasses.Reset();
+    PrewarmedMeshes.Reset();
+    PrewarmedAnimClasses.Reset();
+    for (const TSoftClassPtr<APawn>& ClassRef : CharacterClasses)
+    {
+        UClass* Loaded = ClassRef.LoadSynchronous();
+        if (!Loaded)
+        {
+            continue;
+        }
+        PrewarmedClasses.Add(Loaded);
+        // C++ 默认人物的外观走 TSoftObjectPtr/TSoftClassPtr 惰性加载，
+        // 这里读 CDO 默认值一并加载钉住
+        if (ABeimingCharacter* CDO = Cast<ABeimingCharacter>(Loaded->GetDefaultObject()))
+        {
+            if (USkeletalMesh* Mesh = CDO->MeshAsset.LoadSynchronous())
+            {
+                PrewarmedMeshes.Add(Mesh);
+            }
+            if (UClass* AnimClass = CDO->MeshAnimClass.LoadSynchronous())
+            {
+                PrewarmedAnimClasses.Add(AnimClass);
+            }
+        }
+    }
 }
 
 APawn* ADroneModelSwitcher::EnsureCharacterPawn(int32 Index)

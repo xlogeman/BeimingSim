@@ -10,6 +10,7 @@ class APawn;
 class UDroneSwitchWidget;
 class UTexture;
 class UTextureRenderTarget2D;
+class USkeletalMesh;
 
 /** 当前被 PlayerController 操控的类别 */
 enum class EControlCategory : uint8
@@ -91,6 +92,8 @@ private:
     void ToggleMenu();
     /** 发现人物条目：第 0 项固定自研 C++ 人物，其余扫描 CharacterScanPath 下的 ACharacter 子类蓝图 */
     void DiscoverCharacters();
+    /** 预热人物资产：同步加载全部人物类并硬引用钉住（防 GC 后首切整链重载卡顿），C++ 默认人物的外观软引用一并加载钉住 */
+    void PrewarmCharacters();
     /** 获取下标对应的人物 Pawn；不存在则生成（跨类别切换保留，不销毁） */
     APawn* EnsureCharacterPawn(int32 Index);
     /** 切到人物操控：Possession 换对象，无人机不销毁、地面站控制不受影响 */
@@ -179,6 +182,20 @@ private:
     /** 缩略图阶段生成的人物临时实例（与 CharacterClasses 一一对应，拍照后销毁） */
     UPROPERTY(Transient)
     TArray<TObjectPtr<AActor>> CharTempInstances;
+
+    // 人物资产预热的硬引用（UPROPERTY 引用阻止 GC）：资产被回收后首次切人物
+    // 会整链同步重载（蓝图类/网格/动画），游戏线程卡顿可达数秒，足以令地面站
+    // 全体 RPC 同时超时断连 → 云台误复位。蓝图人物的外观由蓝图类硬引用
+    // （钉住类即钉住外观）；C++ 默认人物的外观走软引用，由 PrewarmCharacters
+    // 单独加载并钉住（与 CharacterClasses 一一对应之外的资产按加载结果平铺）
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UClass>> PrewarmedClasses;
+
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<USkeletalMesh>> PrewarmedMeshes;
+
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UClass>> PrewarmedAnimClasses;
 
     /** 当前被操控的类别 */
     EControlCategory ActiveCategory = EControlCategory::Drone;
