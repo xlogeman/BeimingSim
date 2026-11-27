@@ -2,8 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
-#include "DroneTypes.h"
-#include "DroneSwitchEntryWidget.h"
+#include "Drone/Types/DroneTypes.h"
+#include "Drone/UI/DroneSwitchEntryWidget.h"
 #include "DroneSwitchWidget.generated.h"
 
 class UBorder;

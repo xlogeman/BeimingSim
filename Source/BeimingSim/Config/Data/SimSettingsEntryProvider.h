@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "SimSettingsTypes.h"
+#include "Config/Types/SimSettingsTypes.h"
 #include "Dom/JsonObject.h"
 
 class FSimSettingsRepository;

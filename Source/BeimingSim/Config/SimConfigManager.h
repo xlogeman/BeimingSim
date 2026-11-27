@@ -3,10 +3,10 @@
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
 #include "Templates/UniquePtr.h"
-#include "SimSettingsTypes.h"
-#include "SimEnvironmentController.h"
-#include "SimSettingsRepository.h"
-#include "SimSettingsEntryProvider.h"
+#include "Config/Types/SimSettingsTypes.h"
+#include "Config/Data/SimEnvironmentController.h"
+#include "Config/Data/SimSettingsRepository.h"
+#include "Config/Data/SimSettingsEntryProvider.h"
 #include "SimConfigManager.generated.h"
 
 class USimConfigWidget;

@@ -1,6 +1,6 @@
-#include "SimSettingsEntryProvider.h"
+#include "Config/Data/SimSettingsEntryProvider.h"
 
-#include "SimSettingsRepository.h"
+#include "Config/Data/SimSettingsRepository.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
 #include "Policies/PrettyJsonPrintPolicy.h"

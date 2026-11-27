@@ -1,7 +1,7 @@
-#include "DroneSwitchEntryWidget.h"
+#include "Drone/UI/DroneSwitchEntryWidget.h"
 
-#include "DroneSwitchStyle.h"
-#include "Config/SimPanelStyle.h"
+#include "Drone/UI/DroneSwitchStyle.h"
+#include "Config/UI/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Styling/CoreStyle.h"
 #include "Blueprint/WidgetTree.h"

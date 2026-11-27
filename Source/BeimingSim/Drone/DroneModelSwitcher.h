@@ -2,7 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
-#include "DroneTypes.h"
+#include "Drone/Types/DroneTypes.h"
 #include "DroneModelSwitcher.generated.h"
 
 class AFlyingPawn;
