@@ -35,6 +35,9 @@ void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWor
             {
                 LiveRoot->SetStaticMesh(SourceRoot->GetStaticMesh());
             }
+            // 同步机身缩放：各机型蓝图（含缩小版 BP_FlyingPawn）的体型差异
+            // 必须跟随各自蓝图，否则换装后沿用旧 Pawn 的组件缩放导致全部变小
+            LiveRoot->SetWorldScale3D(SourceRoot->GetComponentScale());
             // 同步材质覆盖：蓝图里在组件 Elements 槽位指定的配色必须一并复制，
             // 否则 Pawn 上残留的旧材质会盖住新网格自带的配色
             LiveRoot->OverrideMaterials = SourceRoot->OverrideMaterials;
