@@ -230,7 +230,8 @@ void FSimSettingsEntryService::GetSensorDefaultParams(int32 SensorType, TArray<F
     case 5: // 距离传感器
         Num(TEXT("MinDistance"), 20);
         Num(TEXT("MaxDistance"), 1500);
-        Num(TEXT("UpdateRate"), 10);
+        Num(TEXT("DrawDebugPoints"), 0);
+        Num(TEXT("ExternalController"), 0);
         break;
     case 6: // Lidar
         Num(TEXT("NumberOfChannels"), 16);
@@ -241,10 +242,17 @@ void FSimSettingsEntryService::GetSensorDefaultParams(int32 SensorType, TArray<F
         Num(TEXT("VerticalFOVLower"), -10);
         Num(TEXT("UpdateRate"), 26);
         break;
-    case 7: // Echo
-        Num(TEXT("UpdateRate"), 10);
-        Num(TEXT("NumberOfChannels"), 16);
-        Num(TEXT("Range"), 1500);
+    case 7: // Echo（声呐/回波，射线式参数集）
+        Num(TEXT("NumberOfTraces"), 10);
+        Num(TEXT("ReflectionOpeningAngle"), 60);
+        Num(TEXT("SensorLowerAzimuthLimit"), -45);
+        Num(TEXT("SensorUpperAzimuthLimit"), 45);
+        Num(TEXT("SensorLowerElevationLimit"), -45);
+        Num(TEXT("SensorUpperElevationLimit"), 45);
+        Num(TEXT("DistanceLimit"), 5);
+        Num(TEXT("ReflectionLimit"), 5);
+        Num(TEXT("MeasurementFrequency"), 2);
+        Num(TEXT("PauseAfterMeasurement"), 0);
         break;
     case 8: // GPULidar
         Num(TEXT("PointsPerSecond"), 100000);
@@ -255,6 +263,39 @@ void FSimSettingsEntryService::GetSensorDefaultParams(int32 SensorType, TArray<F
         Num(TEXT("VerticalFOVUpper"), 10);
         Num(TEXT("VerticalFOVLower"), -10);
         Num(TEXT("UpdateRate"), 60);
+        break;
+    case 12: // 自研碰撞射线雷达（RaycastLidar，UE SceneQuery 射线，参数名对齐 initializeFromSettings）
+        Num(TEXT("NumberOfChannels"), 64);
+        Num(TEXT("Range"), 50);
+        Num(TEXT("MeasurementsPerCycle"), 2048);
+        Num(TEXT("RotationsPerSecond"), 10);
+        Num(TEXT("HorizontalFOVStart"), 0);
+        Num(TEXT("HorizontalFOVEnd"), 360);
+        Num(TEXT("VerticalFOVUpper"), -15);
+        Num(TEXT("VerticalFOVLower"), -45);
+        Num(TEXT("GenerateNoise"), 0);
+        Num(TEXT("GenerateIntensity"), 0);
+        Num(TEXT("UpdateFrequency"), 10);
+        Num(TEXT("StartupDelay"), 1);
+        break;
+    case 9: // 模板传感器（SensorTemplate，开发新传感器的骨架）
+        Num(TEXT("MeasurementFrequency"), 2);
+        Num(TEXT("PauseAfterMeasurement"), 0);
+        Num(TEXT("UpdateFrequency"), 10);
+        break;
+    case 10: // UWB 定位（MarLocUwb）
+        Num(TEXT("MeasurementFrequency"), 2);
+        Num(TEXT("NumberOfTraces"), 10);
+        Num(TEXT("SensorOpeningAngle"), 60);
+        Num(TEXT("PauseAfterMeasurement"), 0);
+        Num(TEXT("UpdateFrequency"), 10);
+        break;
+    case 11: // WiFi 测距（Wifi）
+        Num(TEXT("MeasurementFrequency"), 2);
+        Num(TEXT("NumberOfTraces"), 10);
+        Num(TEXT("SensorOpeningAngle"), 60);
+        Num(TEXT("PauseAfterMeasurement"), 0);
+        Num(TEXT("UpdateFrequency"), 10);
         break;
     default:
         break;
