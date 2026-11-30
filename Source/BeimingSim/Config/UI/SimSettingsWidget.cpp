@@ -1,5 +1,6 @@
 #include "Config/UI/SimSettingsWidget.h"
 #include "Config/SimConfigManager.h"
+#include "Drone/ControlTargetSwitcher.h"
 #include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
@@ -16,6 +17,7 @@
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "EngineUtils.h"
 #include "Styling/CoreStyle.h"
 #include "Blueprint/WidgetTree.h"
 
@@ -154,22 +156,17 @@ void USimSettingsWidget::RefreshFromSettings()
 void USimSettingsWidget::OpenPanel(const FString& PreferEntryName)
 {
     bOpen = true;
+    // 记录面板关联机型：标题始终显示它，之后选中任何条目都不会丢（见 SetTitle）
+    PanelModelName = PreferEntryName;
     // 生效文件可能已被切换（机型条目"设置"按钮会先切文件）或被外部手工编辑，
     // 每次展开都重新拉取条目列表，避免显示上一个文件的条目与参数
     ReloadEntryList();
     RefreshFromSettings();
-    // 标题无条件带上被点击的机型名：settings.json 中没有同名载具条目时自动选中会失败，
-    // 但机型名仍要展示，否则用户不知道这个面板是为哪架飞机打开的
     if (!PreferEntryName.IsEmpty())
     {
         SetTitle(PreferEntryName);
-        if (!SelectEntryByName(PreferEntryName))
-        {
-            // 选中失败必须显式提示：面板当前显示的是其他条目的参数，直接保存会写错对象
-            SetStatusText(FString::Printf(
-                TEXT("当前生效文件中无「%s」载具条目，面板显示的是其他条目参数；可在下方下拉框手动选择"),
-                *PreferEntryName));
-        }
+        // 选中失败静默即可：机型名已在标题常驻，用户可从下拉框自行选择目标条目
+        SelectEntryByName(PreferEntryName);
     }
 }
 
@@ -348,7 +345,8 @@ void USimSettingsWidget::OnEntrySelected(FString SelectedItem, ESelectInfo::Type
     if (Index != INDEX_NONE)
     {
         CurrentEntryRef = EntryRefs[Index];
-        // 载具条目（路径 Vehicles/<机型名>）时标题后附加机型名，其余条目只显示基础标题
+        // 标题机型名回落到 PanelModelName：选中载具条目显示条目名（即机型名），
+        // 选中其它条目（传感器/相机/根设置等）也保持打开面板的机型名不丢
         SetTitle(CurrentEntryRef.Path.Num() == 2 && CurrentEntryRef.Path[0] == TEXT("Vehicles")
             ? CurrentEntryRef.DisplayName : FString());
         RebuildParamRows();
@@ -423,9 +421,21 @@ void USimSettingsWidget::OnSaveRebuild()
     }
 
     const bool bOk = Manager->ApplyEntryParams(CurrentEntryRef, Edited);
-    SetStatusText(bOk
-        ? FString::Printf(TEXT("条目 %s 已保存，SimMode 重建中…"), *CurrentEntryRef.DisplayName)
-        : TEXT("保存失败，详见日志"));
+    if (!bOk)
+    {
+        SetStatusText(TEXT("保存失败，详见日志"));
+        return;
+    }
+
+    // 保存成功：不显示提示黄字，直接收起配置面板并联动收起机型菜单
+    // （重建由 ApplyEntryParams 内部触发；菜单收起的 OnMenuToggled 也会联动关面板，重复调用无害）
+    SetStatusText(TEXT(""));
+    TogglePanel();
+    for (TActorIterator<AControlTargetSwitcher> It(GetWorld()); It; ++It)
+    {
+        It->CloseMenu();
+        return;
+    }
 }
 
 // ---- 控件工厂 ----
@@ -459,7 +469,10 @@ void USimSettingsWidget::SetTitle(const FString& ModelName)
     {
         return;
     }
-    TitleLabel->SetText(ModelName.IsEmpty()
+    // 机型名优先用参数（选中载具条目时为条目名），否则回落到面板关联机型
+    //（打开面板的机型），保证标题始终显示当前配置的机型
+    const FString& Shown = ModelName.IsEmpty() ? PanelModelName : ModelName;
+    TitleLabel->SetText(Shown.IsEmpty()
         ? FText::FromString(TEXT("settings.json 配置"))
-        : FText::FromString(FString::Printf(TEXT("settings.json 配置 · %s"), *ModelName)));
+        : FText::FromString(FString::Printf(TEXT("settings.json 配置 · %s"), *Shown)));
 }
