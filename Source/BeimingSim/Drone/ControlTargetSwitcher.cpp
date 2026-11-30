@@ -457,6 +457,12 @@ void AControlTargetSwitcher::ApplyModel(int32 Index)
     FDroneSettingsSwitcher SettingsSwitcher(GetWorld());
     if (SettingsSwitcher.SwitchModelSettings(Name))
     {
+        // 重建会卡顿（旧 SimMode 销毁 + 强 GC）：先亮出转圈提示框，重建完成后自动淡出
+        for (TActorIterator<ASimConfigManager> It(GetWorld()); It; ++It)
+        {
+            It->BeginRebuildNotify();
+            break;
+        }
         // SimHUD 重建第二阶段延迟 0.5s，整体重置延后到 1.0s 确保落在新 SimMode 创建后
         GetWorldTimerManager().SetTimer(ModelSettingsResetTimer,
             FTimerDelegate::CreateWeakLambda(this, [this]()

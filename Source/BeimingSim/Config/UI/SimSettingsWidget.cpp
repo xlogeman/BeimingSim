@@ -427,9 +427,10 @@ void USimSettingsWidget::OnSaveRebuild()
         return;
     }
 
-    // 保存成功：不显示提示黄字，直接收起配置面板并联动收起机型菜单
-    // （重建由 ApplyEntryParams 内部触发；菜单收起的 OnMenuToggled 也会联动关面板，重复调用无害）
+    // 保存成功：不显示提示黄字。先亮出转圈提示框（重建期间会卡顿，重建完成后自动淡出），
+    // 随后配置面板与机型菜单走各自的淡入淡出丝滑收起
     SetStatusText(TEXT(""));
+    Manager->BeginRebuildNotify();
     TogglePanel();
     for (TActorIterator<AControlTargetSwitcher> It(GetWorld()); It; ++It)
     {

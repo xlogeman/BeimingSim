@@ -400,9 +400,14 @@ void ASimHUD::recreateSimModeInternal()
         // 立即强制全量 GC，把垃圾清干净，切断累积趋势（代价是切换瞬间一次
         // 约 100~300ms 的卡顿，属于切换固有开销）
         CollectGarbage(RF_NoFlags);
+
+        // BEIMING patch: 重建真正完成，通知游戏侧 UI 收尾（如隐藏"正在重建"提示框）
+        OnSimModeRecreated.Broadcast(true);
     }
     catch (std::exception& ex) {
         UAirBlueprintLib::LogMessageString("Error re-creating SimMode: ", ex.what(), LogDebugLevel::Failure);
+        // BEIMING patch: 重建失败同样通知（提示框不能卡在屏幕上）
+        OnSimModeRecreated.Broadcast(false);
         UAirBlueprintLib::ShowMessage(EAppMsgType::Ok, std::string("Error re-creating SimMode: ") + ex.what(), "Error");
     }
 }

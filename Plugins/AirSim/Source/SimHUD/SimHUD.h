@@ -16,6 +16,10 @@ enum class ESimulatorMode : uint8
     SIM_MODE_HIL UMETA(DisplayName = "Hardware-in-loop")
 };
 
+// BEIMING patch: SimMode 重建完成事件（true=重建成功 false=重建失败），
+// 供游戏侧 UI（如"正在重建"转圈提示框）感知重建真正结束再收尾
+DECLARE_MULTICAST_DELEGATE_OneParam(FOnSimModeRecreatedNative, bool /*bSuccess*/);
+
 UCLASS()
 class AIRSIM_API ASimHUD : public AHUD
 {
@@ -24,6 +28,9 @@ class AIRSIM_API ASimHUD : public AHUD
 public:
     typedef msr::airlib::ImageCaptureBase::ImageType ImageType;
     typedef msr::airlib::AirSimSettings AirSimSettings;
+
+    /** BEIMING patch: 重建完成事件（recreateSimModeInternal 末尾广播，成功失败都会通知） */
+    FOnSimModeRecreatedNative OnSimModeRecreated;
 
 public:
     void inputEventToggleRecording();
