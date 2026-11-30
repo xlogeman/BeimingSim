@@ -80,7 +80,11 @@ private:
     /** 从 EntryRefs 中找到显示名对应的条目下标；未命中返回 INDEX_NONE */
     int32 FindEntryIndexByName(const FString& Name) const;
     void SetStatusText(const FString& Text);
-    /** 更新面板标题：机型名为空时只显示基础标题，否则显示"settings.json 配置 · 机型名" */
+    /**
+     * 更新面板标题。机型名显示优先级：参数非空用参数（如选中载具条目），
+     * 否则回落到 PanelModelName（打开面板的机型，选中任何条目都保持显示）；
+     * 两者皆空时只显示基础标题"settings.json 配置"
+     */
     void SetTitle(const FString& ModelName);
 
     UPROPERTY()
@@ -126,6 +130,8 @@ private:
     /** 候选条目列表（与下拉框选项一一对应） */
     TArray<FSimSettingsEntry> EntryRefs;
     FSimSettingsEntry CurrentEntryRef;
+    /** 面板关联机型（机型条目"设置"按钮呼出时记录），标题始终显示它，随条目切换不丢失 */
+    FString PanelModelName;
 
     TWeakObjectPtr<ASimConfigManager> Manager;
 
