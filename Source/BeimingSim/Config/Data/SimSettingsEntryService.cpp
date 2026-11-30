@@ -3,7 +3,6 @@
 #include "Config/Data/SimSettingsRepository.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
-#include "Policies/PrettyJsonPrintPolicy.h"
 
 #include "common/AirSimSettings.hpp"
 
@@ -353,9 +352,7 @@ bool FSimSettingsEntryService::AddVehicleSensor(const FString& VehicleName,
     Sensors->SetField(SensorName, MakeShared<FJsonValueObject>(SensorObj));
 
     FString OutText;
-    const auto Writer = TJsonWriterFactory<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>::Create(&OutText);
-    FJsonSerializer::Serialize(Root.ToSharedRef(), Writer.Get());
-    Writer->Close();
+    FSimSettingsRepository::SerializeSettings(Root, OutText);
 
     if (!Repository.PersistSettingsText(OutText))
     {
@@ -410,9 +407,7 @@ bool FSimSettingsEntryService::AddVehicleCamera(const FString& VehicleName,
     Cameras->SetField(CameraName, MakeShared<FJsonValueObject>(CameraObj));
 
     FString OutText;
-    const auto Writer = TJsonWriterFactory<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>::Create(&OutText);
-    FJsonSerializer::Serialize(Root.ToSharedRef(), Writer.Get());
-    Writer->Close();
+    FSimSettingsRepository::SerializeSettings(Root, OutText);
 
     if (!Repository.PersistSettingsText(OutText))
     {
@@ -684,9 +679,7 @@ bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
 
     // 序列化（美化缩进）→ 备份 → 落盘 → 重建 SimMode
     FString OutText;
-    const auto Writer = TJsonWriterFactory<TCHAR, TPrettyJsonPrintPolicy<TCHAR>>::Create(&OutText);
-    FJsonSerializer::Serialize(Root.ToSharedRef(), Writer.Get());
-    Writer->Close();
+    FSimSettingsRepository::SerializeSettings(Root, OutText);
 
     if (!Repository.PersistSettingsText(OutText))
     {

@@ -32,6 +32,15 @@ public:
     static TSharedPtr<FJsonObject> NavigateObject(const TSharedPtr<FJsonObject>& Root, const TArray<FString>& Path);
     static TSharedPtr<FJsonObject> NavigateOrCreateObject(const TSharedPtr<FJsonObject>& Root, const TArray<FString>& Path);
 
+    /**
+     * 自定义 settings.json 序列化：2 空格缩进（引擎 PrettyJsonPrintPolicy 为 4 空格），
+     * 数值以 %.12g 截断（去掉 0.040000000000000001 这类双精度展开尾巴，同时保留
+     * 经纬度等需要的 12 位有效数字，%.12g 本身就是最短表示方向）。
+     */
+    static void SerializeSettings(const TSharedPtr<FJsonObject>& Root, FString& OutText);
+
 private:
+    static FString WriteJsonValue(const TSharedPtr<FJsonValue>& Value, int32 Depth, bool bPretty);
+    static FString JsonEscape(const FString& Str);
     UWorld* World = nullptr;
 };
