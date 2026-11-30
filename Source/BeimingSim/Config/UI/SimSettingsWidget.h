@@ -67,12 +67,12 @@ private:
     UButton* MakeButton(const FString& Text, bool bPrimary = false);
     UTextBlock* MakeLabel(const FString& Text, int32 FontSize, FLinearColor Color, bool bBold = false) const;
     void AddSectionHeader(UVerticalBox* Parent, const FString& Title);
-    /** 构建"settings 对象"区：下拉框 + 参数键值行 + 添加设备行（仅载具条目可见） */
+    /** 构建"settings 对象"区（滚动区内）：条目下拉框 + 参数键值行 */
     void AddEntrySection(UVerticalBox* Content);
-    /** 按当前选中条目重建参数键值行，并按条目类型更新添加设备行的可见性 */
+    /** 构建"添加设备"区（滚动区外固定操作区，常驻可见）：设备名 + 类型下拉 + 添加设备按钮 */
+    void AddAddDeviceSection(UVerticalBox* FixedArea);
+    /** 按当前选中条目重建参数键值行 */
     void RebuildParamRows();
-    /** 更新"添加设备"行可见性：仅选中载具条目（Vehicles/<机型名>）时显示 */
-    void UpdateAddDeviceRowVisibility();
     /** 选中指定显示名的条目并重建参数行；名称为空或未命中时保持当前选中，返回是否命中 */
     bool SelectEntryByName(const FString& Name);
     /** 从 EntryRefs 中找到显示名对应的条目下标；未命中返回 INDEX_NONE */
@@ -109,7 +109,7 @@ private:
     UPROPERTY()
     TArray<TObjectPtr<USimSettingsParamRowWidget>> ParamRows;
 
-    // ---- 添加设备行（仅载具条目可见；设备参数固定，由类型模板生成，不支持手工添加参数）----
+    // ---- 添加设备行（固定在滚动区外，常驻可见；设备参数固定，由类型模板生成，不支持手工添加参数）----
     UPROPERTY()
     TObjectPtr<UHorizontalBox> AddDeviceRow = nullptr;
 
