@@ -112,9 +112,13 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
     // ---- settings.json 对象编辑 ----
     AddEntrySection(Content);
 
-    // ---- 状态与操作按钮 ----
+    // ---- 固定操作区（滚动区外，常驻可见）：添加设备行 + 状态提示 ----
+    UVerticalBox* FixedArea = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("FixedArea"));
+    Box->AddChildToVerticalBox(FixedArea)->SetPadding(FMargin(0, 2));
+    AddAddDeviceSection(FixedArea);
+
     StatusLabel = MakeLabel(TEXT(""), 13, FLinearColor::Yellow);
-    Content->AddChildToVerticalBox(StatusLabel)->SetPadding(FMargin(4, 8, 0, 2));
+    FixedArea->AddChildToVerticalBox(StatusLabel)->SetPadding(FMargin(4, 4, 0, 2));
 
     UHorizontalBox* BtnRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("BtnRow"));
     UButton* SaveRebuildBtn = MakeButton(TEXT("保存并重建"), true);
@@ -183,22 +187,12 @@ void USimSettingsWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTi
 
 // ---- settings 对象编辑区 ----
 
-void USimSettingsWidget::AddEntrySection(UVerticalBox* Content)
+void USimSettingsWidget::AddAddDeviceSection(UVerticalBox* FixedArea)
 {
-    AddSectionHeader(Content, TEXT("settings 对象（保存后重建 SimMode 生效）"));
-
-    // 可编辑对象条目下拉框（根设置/顶层段/载具/相机/传感器/数组元素）
-    EntryCombo = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("EntryCombo"));
-    EntryCombo->SetWidgetStyle(MakeComboStyle());
-    SetComboFont(EntryCombo, MakeRowFont());
-    EntryCombo->OnSelectionChanged.AddDynamic(this, &USimSettingsWidget::OnEntrySelected);
-    Content->AddChildToVerticalBox(EntryCombo)->SetPadding(FMargin(0, 2));
-
-    // 添加设备行（常驻一条，仅选中载具条目时可见）：设备名 + 类型下拉 + 添加按钮。
-    // 设备参数由类型固定模板生成，面板不支持手工新增任意参数。
-    // 放在参数行上方（固定位置），下拉/添加不受参数行数量影响
+    // 添加设备行：固定在滚动区外常驻可见（与"保存并重建"同级）。
+    // 设备参数由类型固定模板生成，面板不支持手工新增任意参数；
+    // 仅当选中的是载具条目（Vehicles/<机型名>）时"添加设备"按钮可用
     AddDeviceRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("AddDeviceRow"));
-    AddDeviceRow->SetVisibility(ESlateVisibility::Collapsed);
 
     NewDeviceNameBox = WidgetTree->ConstructWidget<UEditableTextBox>();
     NewDeviceNameBox->SetWidgetStyle(SimSettingsRowStyle::MakeTextBoxStyle());
@@ -232,9 +226,21 @@ void USimSettingsWidget::AddEntrySection(UVerticalBox* Content)
     AddDeviceBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnAddDeviceClicked);
     AddDeviceRow->AddChildToHorizontalBox(AddDeviceBtn)->SetVerticalAlignment(VAlign_Center);
 
-    Content->AddChildToVerticalBox(AddDeviceRow)->SetPadding(FMargin(0, 4, 0, 2));
+    FixedArea->AddChildToVerticalBox(AddDeviceRow)->SetPadding(FMargin(0, 4, 0, 0));
+}
 
-    // 参数键值行容器（位于添加设备行下方，随条目参数数量增减）
+void USimSettingsWidget::AddEntrySection(UVerticalBox* Content)
+{
+    AddSectionHeader(Content, TEXT("settings 对象（保存后重建 SimMode 生效）"));
+
+    // 可编辑对象条目下拉框（根设置/顶层段/载具/相机/传感器/数组元素）
+    EntryCombo = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("EntryCombo"));
+    EntryCombo->SetWidgetStyle(MakeComboStyle());
+    SetComboFont(EntryCombo, MakeRowFont());
+    EntryCombo->OnSelectionChanged.AddDynamic(this, &USimSettingsWidget::OnEntrySelected);
+    Content->AddChildToVerticalBox(EntryCombo)->SetPadding(FMargin(0, 2));
+
+    // 参数键值行容器（位于条目下拉框下方，随条目参数数量增减）
     ParamRowsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ParamRowsBox"));
     Content->AddChildToVerticalBox(ParamRowsBox)->SetPadding(FMargin(0, 2));
 
@@ -311,25 +317,6 @@ void USimSettingsWidget::RebuildParamRows()
         ParamRowsBox->AddChildToVerticalBox(Row)->SetPadding(FMargin(0, 2));
         ParamRows.Add(Row);
     }
-
-    UpdateAddDeviceRowVisibility();
-}
-
-void USimSettingsWidget::UpdateAddDeviceRowVisibility()
-{
-    // "添加设备"仅对载具条目有意义（给这架飞机加传感器）；
-    // 每类设备的参数固定，其余条目一律不显示添加行，也不支持手工新增参数
-    const bool bVehicleEntry = CurrentEntryRef.Path.Num() == 2 &&
-        CurrentEntryRef.Path[0] == TEXT("Vehicles");
-    if (AddDeviceRow)
-    {
-        AddDeviceRow->SetVisibility(bVehicleEntry
-            ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
-    }
-    if (bVehicleEntry && NewDeviceNameBox)
-    {
-        NewDeviceNameBox->SetText(FText::GetEmpty());
-    }
 }
 
 void USimSettingsWidget::OnEntrySelected(FString SelectedItem, ESelectInfo::Type /*SelectionType*/)
@@ -351,12 +338,8 @@ void USimSettingsWidget::OnAddDeviceClicked()
     {
         return;
     }
-    if (CurrentEntryRef.Path.Num() != 2 || CurrentEntryRef.Path[0] != TEXT("Vehicles"))
-    {
-        SetStatusText(TEXT("只有选中载具条目时才能添加设备"));
-        return;
-    }
-    const FString VehicleName = CurrentEntryRef.Path[1];
+    const FString VehicleName = CurrentEntryRef.Path.Num() == 2 &&
+        CurrentEntryRef.Path[0] == TEXT("Vehicles") ? CurrentEntryRef.Path[1] : FString();
     const FString SensorName = NewDeviceNameBox->GetText().ToString().TrimStartAndEnd();
     if (SensorName.IsEmpty())
     {
