@@ -211,10 +211,11 @@ void USimSettingsWidget::AddEntrySection(UVerticalBox* Content)
     NewDeviceTypeCombo = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("NewDeviceTypeCombo"));
     NewDeviceTypeCombo->SetWidgetStyle(MakeComboStyle());
     SetComboFont(NewDeviceTypeCombo, MakeRowFont());
-    // 选项以编号开头：1-8 为传感器 SensorType（AirLib SensorBase.hpp）；
-    // 100+ImageType 为相机（AirSim ImageType 0-6），点击时分流到相机添加
+    // 选项以编号开头：传感器 SensorType 取自 AirLib SensorBase.hpp（12 为自研 RaycastLidar，
+    // 9-11 为模板/UWB/WiFi）；100+ImageType 为相机（AirSim ImageType 0-6），点击时分流到相机添加
     for (const TCHAR* Option : { TEXT("1 气压计"), TEXT("2 IMU"), TEXT("3 GPS"), TEXT("4 磁力计"),
-        TEXT("5 距离传感器"), TEXT("6 Lidar"), TEXT("7 Echo"), TEXT("8 GPULidar"),
+        TEXT("5 距离传感器"), TEXT("6 Lidar"), TEXT("7 Echo"), TEXT("8 GPULidar"), TEXT("12 射线雷达（自研）"),
+        TEXT("9 模板传感器"), TEXT("10 UWB 定位"), TEXT("11 WiFi 测距"),
         TEXT("100 RGB 相机"), TEXT("101 深度相机（平面）"), TEXT("102 深度相机（透视）"),
         TEXT("103 深度可视化相机"), TEXT("104 分割相机"), TEXT("105 红外相机"), TEXT("106 法线相机") })
     {
