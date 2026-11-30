@@ -11,6 +11,7 @@
 
 class USimEnvironmentWidget;
 class USimSettingsWidget;
+class USimRebuildOverlay;
 
 /**
  * 仿真配置管理器：管理两个配置面板，把面板配置落到 AirSim 运行时 API 或 settings.json。
@@ -84,6 +85,14 @@ public:
     bool AddVehicleCamera(const FString& VehicleName, const FString& CameraName, int32 ImageType);
 
     /**
+     * 重建开始提示：显示居中的"正在重建仿真"转圈提示框（重建期间游戏线程会卡顿）。
+     * SimHUD 重建完成（成功或失败）后提示框自动淡出（事件绑定见 CreateWidgetInternal）。
+     * 机型切换（Tab 点击卡片）与配置面板"保存并重建"两条重建路径均调用此入口
+     */
+    UFUNCTION()
+    void BeginRebuildNotify();
+
+    /**
      * 展开/收起环境配置面板（O 键，USimEnvironmentWidget：天气/风/时间/暂停）。
      */
     UFUNCTION()
@@ -125,6 +134,10 @@ private:
     /** settings.json 专用配置面板（机型条目"设置"按钮呼出，屏幕居中） */
     UPROPERTY()
     TObjectPtr<USimSettingsWidget> SettingsWidget = nullptr;
+
+    /** "正在重建仿真"转圈提示框（重建开始 Show，SimHUD 重建完成事件后自动淡出） */
+    UPROPERTY()
+    TObjectPtr<USimRebuildOverlay> RebuildOverlay = nullptr;
 
     FTimerHandle CreateWidgetTimer;
     FTimerHandle BindRetryTimer;

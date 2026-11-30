@@ -1,9 +1,13 @@
 #include "Config/SimConfigManager.h"
 #include "Config/UI/SimEnvironmentWidget.h"
 #include "Config/UI/SimSettingsWidget.h"
+#include "UI/Common/SimRebuildOverlay.h"
 #include "Drone/ControlTargetSwitcher.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+
+// SimHUD：绑定 SimMode 重建完成事件，重建结束后自动淡出转圈提示框
+#include "SimHUD/SimHUD.h"
 #include "Components/InputComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
@@ -66,6 +70,44 @@ void ASimConfigManager::CreateWidgetInternal()
     }
     SettingsWidget->BuildPanel(this);
     SettingsWidget->AddToViewport(102);
+
+    // "正在重建仿真"提示框：置顶显示（zorder 高于机型菜单与各配置面板），
+    // 并绑定 SimHUD 重建完成事件——重建真正结束（成功或失败）后自动淡出
+    if (!RebuildOverlay)
+    {
+        RebuildOverlay = CreateWidget<USimRebuildOverlay>(GetWorld(), USimRebuildOverlay::StaticClass());
+    }
+    if (RebuildOverlay)
+    {
+        RebuildOverlay->BuildOverlay();
+        RebuildOverlay->AddToViewport(103);
+        RebuildOverlay->Hide();
+        for (TActorIterator<ASimHUD> It(GetWorld()); It; ++It)
+        {
+            It->OnSimModeRecreated.AddWeakLambda(this, [this](bool /*bSuccess*/)
+            {
+                if (RebuildOverlay)
+                {
+                    RebuildOverlay->Hide();
+                }
+            });
+            break;
+        }
+    }
+    else
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 重建提示框创建失败"));
+    }
+}
+
+void ASimConfigManager::BeginRebuildNotify()
+{
+    // 重建开始：先亮出转圈提示框（zorder 最顶），随后调用方再丝滑收起菜单/面板，
+    // 收起过程与提示框淡入同时进行，重建完成后提示框自动淡出
+    if (RebuildOverlay)
+    {
+        RebuildOverlay->Show();
+    }
 }
 
 void ASimConfigManager::BindOpenKey()
