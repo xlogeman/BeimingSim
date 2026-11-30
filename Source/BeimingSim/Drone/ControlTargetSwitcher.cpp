@@ -20,6 +20,8 @@
 #include "Config/SimConfigManager.h"
 // 自研 PlayerController：跨类别切换时记录/恢复相机视图模式与输入模式
 #include "Core/BeimingSimPlayerController.h"
+// AirSim SimHUD：配置面板打开前切换"生效 settings 文件"
+#include "SimHUD/SimHUD.h"
 
 AControlTargetSwitcher::AControlTargetSwitcher()
 {
@@ -295,12 +297,83 @@ int32 AControlTargetSwitcher::InferModelIndexFromClass() const
     return Best;
 }
 
+bool AControlTargetSwitcher::ApplyModelAppearance(const FString& ModelName)
+{
+    // 按显示名定位机型条目（配置面板传来的就是菜单显示名）
+    const int32 Index = DisplayNames.IndexOfByKey(ModelName);
+    if (Index == INDEX_NONE || !DiscoveredClasses.IsValidIndex(Index))
+    {
+        return false;
+    }
+    // 目标即当前机型：仅同步高亮，不重复换装
+    if (Index == GetCurrentModelIndex())
+    {
+        if (MenuWidget)
+        {
+            MenuWidget->HighlightSelected(Index);
+        }
+        return true;
+    }
+    AFlyingPawn* Pawn = FindDronePawn();
+    if (!Pawn)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 场景中没有 AFlyingPawn，无法联动切换外观"));
+        return false;
+    }
+    UClass* ModelClass = DiscoveredClasses[Index].LoadSynchronous();
+    if (!ModelClass)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 机型类加载失败（%s）"), *ModelName);
+        return false;
+    }
+    FDroneAppearanceApplier::Apply(Pawn, ModelClass, GetWorld());
+    CurrentModelIndex = Index;
+    if (MenuWidget)
+    {
+        MenuWidget->HighlightSelected(Index);
+    }
+    if (GEngine)
+    {
+        GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + Index + 2, 3.f, FColor::Green,
+            FString::Printf(TEXT("配置已保存，外观已切换为 %s"), *ModelName));
+    }
+    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 配置保存联动，外观已切换为 %s"), *ModelName);
+    return true;
+}
+
 void AControlTargetSwitcher::OpenSettingsPanel(int32 ModelIndex)
 {
-    // 保持机型菜单展开，直接唤出居中的仿真配置面板，并尝试选中该机型对应的载具配置条目
-    // （配置面板由 SimConfigManager 在 BeginPlay 创建，GameMode 同一批生成，必然已就绪）
+    // 配置面板回读/写回/保存重建全部落在 HUD 的"生效 settings 文件"上（而非点击的机型），
+    // 所以打开面板前先把生效文件指向目标机型的配置文件：
+    //   - 存在 settings_<机型>.json → 面板编辑机型专属文件，保存重建即重建该机型
+    //   - 不存在 → 面板编辑共用 settings.json（与机型切换的回退逻辑一致）
+    // 注意：此处只改文件名、不重建 SimMode（正在飞的载具不受影响），
+    // 实际重建延迟到"保存并重建"或下次机型切换时发生
     const FString PreferEntryName = DisplayNames.IsValidIndex(ModelIndex)
         ? DisplayNames[ModelIndex] : FString();
+    if (!PreferEntryName.IsEmpty())
+    {
+        const FString TargetFile = FDroneSettingsSwitcher::ResolveSettingsFileName(PreferEntryName);
+        bool bSwitched = false;
+        for (TActorIterator<ASimHUD> It(GetWorld()); It; ++It)
+        {
+            if (!It->GetActiveSettingsFileName().Equals(TargetFile, ESearchCase::IgnoreCase))
+            {
+                It->SetActiveSettingsFileName(TargetFile);
+                UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 配置面板生效文件切换为 %s（机型 %s）"),
+                    *TargetFile, *PreferEntryName);
+            }
+            bSwitched = true;
+            break;
+        }
+        if (!bSwitched)
+        {
+            UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 SimHUD，配置面板仍编辑当前生效文件"));
+        }
+    }
+
+    // 保持机型菜单展开，直接唤出居中的仿真配置面板，并尝试选中该机型对应的载具配置条目
+    // （配置面板由 SimConfigManager 在 BeginPlay 创建，GameMode 同一批生成，必然已就绪）
     for (TActorIterator<ASimConfigManager> It(GetWorld()); It; ++It)
     {
         It->OpenSettingsPanel(PreferEntryName);

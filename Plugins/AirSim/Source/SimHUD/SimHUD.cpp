@@ -372,6 +372,14 @@ void ASimHUD::SetSettingsFileAndRecreate(const FString& FileName)
     RecreateSimMode();
 }
 
+void ASimHUD::SetActiveSettingsFileName(const FString& FileName)
+{
+    // BEIMING patch: 只改"生效文件名"，不重建 SimMode（重建语义见 SetSettingsFileAndRecreate）。
+    // 配置面板打开前调用：面板回读/写回/保存重建都按 getSettingsText /
+    // getSettingsFilePath 的查找顺序落到这里指向的文件
+    ActiveSettingsFileName = FileName.IsEmpty() ? TEXT("settings.json") : FileName;
+}
+
 void ASimHUD::recreateSimModeInternal()
 {
     try {

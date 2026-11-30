@@ -50,6 +50,13 @@ public:
     const FString& GetActiveSettingsFileName() const { return ActiveSettingsFileName; }
     /** BEIMING patch: 切换生效的 settings 文件并原地重建 SimMode（重读文件、重启 API server） */
     void SetSettingsFileAndRecreate(const FString& FileName);
+    /**
+     * BEIMING patch: 仅覆盖"生效文件名"，不重建 SimMode。
+     * 供配置面板打开前把编辑目标指向目标机型的 settings 文件——
+     * 面板读写（getSettingsFilePath）与之后的"保存并重建"均以此为生效文件；
+     * 实际 SimMode 重建延迟到保存时（或下次机型切换）发生。
+     */
+    void SetActiveSettingsFileName(const FString& FileName);
 
     // BEIMING patch: 初始起飞位姿记录与恢复。
     // 重建 SimMode 时旧无人机 Pawn 不会被销毁（EndPlay 只清 spawned_actors_ 数组），

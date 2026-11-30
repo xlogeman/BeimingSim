@@ -58,6 +58,14 @@ public:
     UPROPERTY(EditAnywhere, Category = "DroneSwitch")
     FString ScanPath = TEXT("/Game/UAV");
 
+    /**
+     * 按菜单显示名切换无人机外观与机型跟踪（不切 settings 文件、不重建 SimMode）。
+     * 供配置面板"保存并重建"联动调用：面板编辑某机型配置并重建后，外观同步切到
+     * 该机型，符合"在调什么机型、重建后就是什么机型"的使用习惯。
+     * 名称未命中菜单机型时返回 false；名称即当前机型时不做任何事（返回 true）。
+     */
+    bool ApplyModelAppearance(const FString& ModelName);
+
     /** AirSim 自带的默认四旋翼蓝图（插件内容），菜单固定排在第一项 */
     UPROPERTY(EditAnywhere, Category = "DroneSwitch")
     FString DefaultPawnBlueprintPath = TEXT("/AirSim/Blueprints/BP_FlyingPawn.BP_FlyingPawn");

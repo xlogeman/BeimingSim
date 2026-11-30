@@ -8,6 +8,25 @@
 #include "SimMode/SimModeBase.h"
 #include "common/Settings.hpp"
 
+FString FDroneSettingsSwitcher::ResolveSettingsFileName(const FString& ModelName)
+{
+    // 每机型一个配置文件（与默认 settings.json 同目录）：
+    //   Documents/AirSim/settings.json          —— 默认/共用配置
+    //   Documents/AirSim/settings_<机型>.json   —— 机型专属配置（可选）
+    FString SafeName = FPaths::MakeValidFileName(ModelName);
+    const FString ModelFileName = FString::Printf(TEXT("settings_%s.json"), *SafeName);
+    const FString ModelFilePath = FPaths::ConvertRelativePathToFull(
+        FString(msr::airlib::Settings::getUserDirectoryFullPath(TCHAR_TO_UTF8(*ModelFileName)).c_str()));
+
+    if (FPaths::FileExists(ModelFilePath))
+    {
+        return ModelFileName;
+    }
+    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 未找到 %s，机型 %s 沿用默认 settings.json"),
+        *ModelFilePath, *ModelName);
+    return TEXT("settings.json");
+}
+
 bool FDroneSettingsSwitcher::SwitchModelSettings(const FString& ModelName)
 {
     ASimHUD* HUD = nullptr;
@@ -23,24 +42,9 @@ bool FDroneSettingsSwitcher::SwitchModelSettings(const FString& ModelName)
         return false;
     }
 
-    // 每机型一个配置文件（与默认 settings.json 同目录）：
-    //   Documents/AirSim/settings.json          —— 默认/共用配置
-    //   Documents/AirSim/settings_<机型>.json   —— 机型专属配置（可选）
-    FString SafeName = FPaths::MakeValidFileName(ModelName);
-    const FString ModelFileName = FString::Printf(TEXT("settings_%s.json"), *SafeName);
-    const FString ModelFilePath = FPaths::ConvertRelativePathToFull(
-        FString(msr::airlib::Settings::getUserDirectoryFullPath(TCHAR_TO_UTF8(*ModelFileName)).c_str()));
-
-    FString TargetFile = TEXT("settings.json");
-    if (FPaths::FileExists(ModelFilePath))
-    {
-        TargetFile = ModelFileName;
-    }
-    else
-    {
-        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 未找到 %s，机型 %s 沿用默认 settings.json"),
-            *ModelFilePath, *ModelName);
-    }
+    // 目标文件由共用解析逻辑决定（机型专属文件存在则用之，否则默认 settings.json）；
+    // 配置面板打开时也走同一解析，保证面板编辑的文件与重建生效的文件一致
+    const FString TargetFile = ResolveSettingsFileName(ModelName);
 
     // 生效文件没变（如重复选同一机型）时无需重建 SimMode，直接整体重置
     if (HUD->GetActiveSettingsFileName().Equals(TargetFile, ESearchCase::IgnoreCase))

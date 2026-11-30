@@ -105,6 +105,12 @@ private:
     UFUNCTION()
     void TogglePanelFromKey();
 
+    /**
+     * 写回并重建成功后，联动把无人机外观切到面板对应的机型
+     * （"在调什么机型、重建后就是什么机型"）；无机型关联时不做任何事
+     */
+    void ApplyPendingModelAppearance();
+
     /** ESC：收起本管理器中所有处于展开状态的面板（settings.json 面板 + 环境面板） */
     void OnEscapePressed();
 
@@ -122,4 +128,10 @@ private:
 
     FTimerHandle CreateWidgetTimer;
     FTimerHandle BindRetryTimer;
+
+    /**
+     * 当前 settings 面板关联的机型名（机型条目"设置"按钮呼出时记录，即菜单显示名）。
+     * 面板写回重建成功后据此联动切换外观与机型跟踪（见 ApplyPendingModelAppearance）
+     */
+    FString PendingSettingsModelName;
 };
