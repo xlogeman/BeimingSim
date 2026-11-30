@@ -71,8 +71,17 @@ public:
     bool ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSettingParam>& Params,
         float ClockSpeed = -1.f);
 
-    /** 值字符串类型探测（面板"新增参数"用）：0 布尔 / 1 数值 / 2 字符串 */
-    static int32 DetectValueType(const FString& Value);
+    /**
+     * 给载具添加新设备（传感器）：按类型写入固定参数模板，自动备份 .bak 并重建 SimMode。
+     * 同名设备已存在时返回 false。
+     */
+    bool AddVehicleSensor(const FString& VehicleName, const FString& SensorName, int32 SensorType);
+
+    /**
+     * 给载具添加新相机设备（RGB/深度等，ImageType 指定成像类型）：写入默认相机对象
+     * （Enabled + CaptureSettings），自动备份 .bak 并重建 SimMode。同名相机已存在时返回 false。
+     */
+    bool AddVehicleCamera(const FString& VehicleName, const FString& CameraName, int32 ImageType);
 
     /**
      * 展开/收起环境配置面板（O 键，USimEnvironmentWidget：天气/风/时间/暂停）。

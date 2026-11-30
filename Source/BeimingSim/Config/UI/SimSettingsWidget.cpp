@@ -30,7 +30,27 @@ namespace
         FComboBoxStyle Style = FCoreStyle::Get().GetWidgetStyle<FComboBoxStyle>("ComboBox");
         Style.ComboButtonStyle.ButtonStyle = MakeButtonStyle(false);
         Style.ComboButtonStyle.MenuBorderBrush = MakeRoundBrush(PanelBg, 6.f, FLinearColor::White, 1.f);
+        // 高度对齐参数行输入框：去掉按钮默认内边距，内容边距取输入框同级 (6,3)
+        Style.ComboButtonStyle.ButtonStyle.NormalPadding = FMargin(0, 0);
+        Style.ComboButtonStyle.ButtonStyle.PressedPadding = FMargin(0, 0);
+        Style.ComboButtonStyle.ContentPadding = FMargin(6.f, 3.f);
         return Style;
+    }
+
+    /** 参数行输入框的字体（UComboBoxString 的字号不走样式，需单独设置 Font 属性），与输入框加粗字号一致 */
+    FSlateFontInfo MakeRowFont()
+    {
+        return FCoreStyle::GetDefaultFontStyle("Bold", 14);
+    }
+
+    /** UComboBoxString::Font 是 protected UPROPERTY，反射写入；须在加入视口（Slate 构建）前调用 */
+    void SetComboFont(UComboBoxString* Combo, const FSlateFontInfo& Font)
+    {
+        if (FStructProperty* Prop = Combo ? CastField<FStructProperty>(
+            UComboBoxString::StaticClass()->FindPropertyByName("Font")) : nullptr)
+        {
+            *Prop->ContainerPtrToValuePtr<FSlateFontInfo>(Combo) = Font;
+        }
     }
 }
 
@@ -93,7 +113,7 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
     AddEntrySection(Content);
 
     // ---- 状态与操作按钮 ----
-    StatusLabel = MakeLabel(TEXT(""), 12, FLinearColor::Yellow);
+    StatusLabel = MakeLabel(TEXT(""), 13, FLinearColor::Yellow);
     Content->AddChildToVerticalBox(StatusLabel)->SetPadding(FMargin(4, 8, 0, 2));
 
     UHorizontalBox* BtnRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("BtnRow"));
@@ -104,7 +124,7 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
     RebuildSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
     Box->AddChildToVerticalBox(BtnRow)->SetPadding(FMargin(0, 6, 0, 0));
 
-    Box->AddChildToVerticalBox(MakeLabel(TEXT("机型菜单内条目右侧“设置”按钮 呼出"), 12, FLinearColor::Gray))
+    Box->AddChildToVerticalBox(MakeLabel(TEXT("机型菜单内条目右侧“设置”按钮 呼出"), 13, FLinearColor::Gray))
         ->SetPadding(FMargin(4, 8, 0, 0));
 
     RefreshFromSettings();
@@ -170,10 +190,50 @@ void USimSettingsWidget::AddEntrySection(UVerticalBox* Content)
     // 可编辑对象条目下拉框（根设置/顶层段/载具/相机/传感器/数组元素）
     EntryCombo = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("EntryCombo"));
     EntryCombo->SetWidgetStyle(MakeComboStyle());
+    SetComboFont(EntryCombo, MakeRowFont());
     EntryCombo->OnSelectionChanged.AddDynamic(this, &USimSettingsWidget::OnEntrySelected);
     Content->AddChildToVerticalBox(EntryCombo)->SetPadding(FMargin(0, 2));
 
-    // 参数键值行容器
+    // 添加设备行（常驻一条，仅选中载具条目时可见）：设备名 + 类型下拉 + 添加按钮。
+    // 设备参数由类型固定模板生成，面板不支持手工新增任意参数。
+    // 放在参数行上方（固定位置），下拉/添加不受参数行数量影响
+    AddDeviceRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("AddDeviceRow"));
+    AddDeviceRow->SetVisibility(ESlateVisibility::Collapsed);
+
+    NewDeviceNameBox = WidgetTree->ConstructWidget<UEditableTextBox>();
+    NewDeviceNameBox->SetWidgetStyle(SimSettingsRowStyle::MakeTextBoxStyle());
+    NewDeviceNameBox->SetHintText(FText::FromString(TEXT("新设备名（如 front_lidar）")));
+    USizeBox* NameBox = WidgetTree->ConstructWidget<USizeBox>();
+    NameBox->SetWidthOverride(200.f);
+    NameBox->SetContent(NewDeviceNameBox);
+    AddDeviceRow->AddChildToHorizontalBox(NameBox)->SetVerticalAlignment(VAlign_Center);
+
+    NewDeviceTypeCombo = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("NewDeviceTypeCombo"));
+    NewDeviceTypeCombo->SetWidgetStyle(MakeComboStyle());
+    SetComboFont(NewDeviceTypeCombo, MakeRowFont());
+    // 选项以编号开头：1-8 为传感器 SensorType（AirLib SensorBase.hpp）；
+    // 100+ImageType 为相机（AirSim ImageType 0-6），点击时分流到相机添加
+    for (const TCHAR* Option : { TEXT("1 气压计"), TEXT("2 IMU"), TEXT("3 GPS"), TEXT("4 磁力计"),
+        TEXT("5 距离传感器"), TEXT("6 Lidar"), TEXT("7 Echo"), TEXT("8 GPULidar"),
+        TEXT("100 RGB 相机"), TEXT("101 深度相机（平面）"), TEXT("102 深度相机（透视）"),
+        TEXT("103 深度可视化相机"), TEXT("104 分割相机"), TEXT("105 红外相机"), TEXT("106 法线相机") })
+    {
+        NewDeviceTypeCombo->AddOption(Option);
+    }
+    if (NewDeviceTypeCombo->GetOptionCount() > 0)
+    {
+        NewDeviceTypeCombo->SetSelectedIndex(1); // 默认 IMU
+    }
+    AddDeviceRow->AddChildToHorizontalBox(NewDeviceTypeCombo)
+        ->SetVerticalAlignment(VAlign_Center);
+
+    UButton* AddDeviceBtn = MakeButton(TEXT("添加设备"), true);
+    AddDeviceBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnAddDeviceClicked);
+    AddDeviceRow->AddChildToHorizontalBox(AddDeviceBtn)->SetVerticalAlignment(VAlign_Center);
+
+    Content->AddChildToVerticalBox(AddDeviceRow)->SetPadding(FMargin(0, 4, 0, 2));
+
+    // 参数键值行容器（位于添加设备行下方，随条目参数数量增减）
     ParamRowsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ParamRowsBox"));
     Content->AddChildToVerticalBox(ParamRowsBox)->SetPadding(FMargin(0, 2));
 
@@ -197,25 +257,35 @@ void USimSettingsWidget::AddEntrySection(UVerticalBox* Content)
 
 bool USimSettingsWidget::SelectEntryByName(const FString& Name)
 {
-    if (Name.IsEmpty() || !EntryCombo)
+    const int32 Index = FindEntryIndexByName(Name);
+    if (Index != INDEX_NONE && EntryCombo)
     {
-        return false;
-    }
-    for (const FSimSettingsEntry& Ref : EntryRefs)
-    {
-        if (Ref.DisplayName == Name)
-        {
-            // 下拉框选项与 EntryRefs 一一对应；SetSelectedOption 触发 OnEntrySelected 重建参数行
-            EntryCombo->SetSelectedOption(Name);
-            return true;
-        }
+        // 下拉框选项与 EntryRefs 一一对应；SetSelectedOption 触发 OnEntrySelected 重建参数行
+        EntryCombo->SetSelectedOption(Name);
+        return true;
     }
     return false;
 }
 
-void USimSettingsWidget::RebuildParamRows(bool bFetchFromManager)
+int32 USimSettingsWidget::FindEntryIndexByName(const FString& Name) const
 {
-    // 清掉旧行（从 WidgetTree 移除，避免残留）
+    if (Name.IsEmpty())
+    {
+        return INDEX_NONE;
+    }
+    for (int32 i = 0; i < EntryRefs.Num(); ++i)
+    {
+        if (EntryRefs[i].DisplayName == Name)
+        {
+            return i;
+        }
+    }
+    return INDEX_NONE;
+}
+
+void USimSettingsWidget::RebuildParamRows()
+{
+    // 清掉旧行（从 WidgetTree 移除，避免残留；添加设备行常驻，单独控制可见性）
     for (UWidget* Row : ParamRows)
     {
         WidgetTree->RemoveWidget(Row);
@@ -226,13 +296,10 @@ void USimSettingsWidget::RebuildParamRows(bool bFetchFromManager)
         return;
     }
 
-    if (bFetchFromManager)
+    EntryParams.Reset();
+    if (Manager.IsValid())
     {
-        EntryParams.Reset();
-        if (Manager.IsValid())
-        {
-            Manager->GetEntryParams(CurrentEntryRef, EntryParams);
-        }
+        Manager->GetEntryParams(CurrentEntryRef, EntryParams);
     }
 
     for (const FSimSettingParam& Param : EntryParams)
@@ -244,77 +311,87 @@ void USimSettingsWidget::RebuildParamRows(bool bFetchFromManager)
         ParamRows.Add(Row);
     }
 
-    // 新增参数行
-    UHorizontalBox* AddRow = WidgetTree->ConstructWidget<UHorizontalBox>();
-    NewParamKeyBox = WidgetTree->ConstructWidget<UEditableTextBox>();
-    NewParamKeyBox->SetWidgetStyle(SimSettingsRowStyle::MakeTextBoxStyle());
-    NewParamKeyBox->SetHintText(FText::FromString(TEXT("新参数名")));
-    USizeBox* NewKeyBox = WidgetTree->ConstructWidget<USizeBox>();
-    NewKeyBox->SetWidthOverride(170.f);
-    NewKeyBox->SetContent(NewParamKeyBox);
-    AddRow->AddChildToHorizontalBox(NewKeyBox)->SetVerticalAlignment(VAlign_Center);
+    UpdateAddDeviceRowVisibility();
+}
 
-    NewParamValueBox = WidgetTree->ConstructWidget<UEditableTextBox>();
-    NewParamValueBox->SetWidgetStyle(SimSettingsRowStyle::MakeTextBoxStyle());
-    NewParamValueBox->SetHintText(FText::FromString(TEXT("值（true/false/数字/文本）")));
-    UHorizontalBoxSlot* NewValueSlot = AddRow->AddChildToHorizontalBox(NewParamValueBox);
-    NewValueSlot->SetVerticalAlignment(VAlign_Center);
-    NewValueSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-
-    UButton* AddBtn = MakeButton(TEXT("添加"));
-    AddBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnEntryParamAdd);
-    AddRow->AddChildToHorizontalBox(AddBtn)->SetVerticalAlignment(VAlign_Center);
-
-    ParamRowsBox->AddChildToVerticalBox(AddRow)->SetPadding(FMargin(0, 4, 0, 2));
+void USimSettingsWidget::UpdateAddDeviceRowVisibility()
+{
+    // "添加设备"仅对载具条目有意义（给这架飞机加传感器）；
+    // 每类设备的参数固定，其余条目一律不显示添加行，也不支持手工新增参数
+    const bool bVehicleEntry = CurrentEntryRef.Path.Num() == 2 &&
+        CurrentEntryRef.Path[0] == TEXT("Vehicles");
+    if (AddDeviceRow)
+    {
+        AddDeviceRow->SetVisibility(bVehicleEntry
+            ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+    }
+    if (bVehicleEntry && NewDeviceNameBox)
+    {
+        NewDeviceNameBox->SetText(FText::GetEmpty());
+    }
 }
 
 void USimSettingsWidget::OnEntrySelected(FString SelectedItem, ESelectInfo::Type /*SelectionType*/)
 {
-    for (const FSimSettingsEntry& Ref : EntryRefs)
+    const int32 Index = FindEntryIndexByName(SelectedItem);
+    if (Index != INDEX_NONE)
     {
-        if (Ref.DisplayName == SelectedItem)
-        {
-            CurrentEntryRef = Ref;
-            // 载具条目（路径 Vehicles/<机型名>）时标题后附加机型名，其余条目只显示基础标题
-            SetTitle(Ref.Path.Num() == 2 && Ref.Path[0] == TEXT("Vehicles") ? Ref.DisplayName : FString());
-            RebuildParamRows();
-            return;
-        }
+        CurrentEntryRef = EntryRefs[Index];
+        // 载具条目（路径 Vehicles/<机型名>）时标题后附加机型名，其余条目只显示基础标题
+        SetTitle(CurrentEntryRef.Path.Num() == 2 && CurrentEntryRef.Path[0] == TEXT("Vehicles")
+            ? CurrentEntryRef.DisplayName : FString());
+        RebuildParamRows();
     }
 }
 
-void USimSettingsWidget::OnEntryParamAdd()
+void USimSettingsWidget::OnAddDeviceClicked()
 {
-    if (!NewParamKeyBox || !NewParamValueBox)
+    if (!Manager.IsValid() || !NewDeviceNameBox || !NewDeviceTypeCombo)
     {
         return;
     }
-    const FString Key = NewParamKeyBox->GetText().ToString().TrimStartAndEnd();
-    const FString Value = NewParamValueBox->GetText().ToString().TrimStartAndEnd();
-    if (Key.IsEmpty() || Value.IsEmpty())
+    if (CurrentEntryRef.Path.Num() != 2 || CurrentEntryRef.Path[0] != TEXT("Vehicles"))
     {
-        SetStatusText(TEXT("新增参数：请填写参数名和值"));
+        SetStatusText(TEXT("只有选中载具条目时才能添加设备"));
         return;
     }
-    for (const FSimSettingParam& Existing : EntryParams)
+    const FString VehicleName = CurrentEntryRef.Path[1];
+    const FString SensorName = NewDeviceNameBox->GetText().ToString().TrimStartAndEnd();
+    if (SensorName.IsEmpty())
     {
-        if (Existing.Key == Key)
-        {
-            SetStatusText(TEXT("参数已存在，直接在列表中修改即可"));
-            return;
-        }
+        SetStatusText(TEXT("请先填写新设备名"));
+        return;
     }
 
-    FSimSettingParam Param;
-    Param.Key = Key;
-    Param.RawValue = Value;
-    Param.Type = Manager.IsValid() ? Manager->DetectValueType(Value) : 2;
-    EntryParams.Add(Param);
-    NewParamKeyBox->SetText(FText::GetEmpty());
-    NewParamValueBox->SetText(FText::GetEmpty());
-    // 保留内存中的 EntryParams（含新增项），不重新从 json 拉取
-    RebuildParamRows(false);
-    SetStatusText(TEXT("参数已加入列表，点“保存并重建”生效"));
+    // 选项文本以编号开头：100+ImageType 为相机（100-106），1-8 为传感器
+    const int32 DeviceCode = FCString::Atoi(*NewDeviceTypeCombo->GetSelectedOption());
+    const bool bAdded = DeviceCode >= 100
+        ? Manager->AddVehicleCamera(VehicleName, SensorName, DeviceCode - 100)
+        : Manager->AddVehicleSensor(VehicleName, SensorName, DeviceCode);
+    if (!bAdded)
+    {
+        SetStatusText(DeviceCode >= 100
+            ? TEXT("添加相机失败（同名相机可能已存在），详见日志")
+            : TEXT("添加设备失败（同名设备可能已存在），详见日志"));
+        return;
+    }
+    const FString NewDisplayName = FString::Printf(TEXT("%s › %s"), *VehicleName, *SensorName);
+
+    // 写回成功：重新拉取条目列表并选中新建的传感器条目
+    EntryRefs.Reset();
+    Manager->GetEntryList(EntryRefs);
+    if (EntryCombo)
+    {
+        EntryCombo->ClearOptions();
+        for (const FSimSettingsEntry& Ref : EntryRefs)
+        {
+            EntryCombo->AddOption(Ref.DisplayName);
+        }
+    }
+    if (!SelectEntryByName(NewDisplayName))
+    {
+        SetStatusText(TEXT("设备已添加，点下拉框查看"));
+    }
 }
 
 void USimSettingsWidget::OnCloseClicked()

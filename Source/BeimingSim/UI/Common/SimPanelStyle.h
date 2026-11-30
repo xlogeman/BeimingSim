@@ -115,7 +115,7 @@ namespace SimPanelStyle
     {
         UButton* Btn = Tree->ConstructWidget<UButton>(UButton::StaticClass());
         Btn->SetStyle(MakeButtonStyle(bPrimary));
-        UTextBlock* Label = MakeLabel(Tree, Text, 13, FLinearColor::White, bPrimary);
+        UTextBlock* Label = MakeLabel(Tree, Text, 14, FLinearColor::White, true);
         Btn->AddChild(Label);
         if (UButtonSlot* ContentSlot = Cast<UButtonSlot>(Btn->GetContent()->Slot))
         {
@@ -141,7 +141,7 @@ namespace SimPanelStyle
         BarSlot->SetVerticalAlignment(VAlign_Center);
         BarSlot->SetPadding(FMargin(4, 0, 8, 0));
 
-        UTextBlock* Label = MakeLabel(Tree, Title, 15, FLinearColor::White, true);
+        UTextBlock* Label = MakeLabel(Tree, Title, 17, FLinearColor::White, true);
         UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(Label);
         LabelSlot->SetVerticalAlignment(VAlign_Center);
 

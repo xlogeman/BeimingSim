@@ -184,7 +184,12 @@ bool ASimConfigManager::ApplyEntryParams(const FSimSettingsEntry& Entry, const T
     return EntryProvider.IsValid() && EntryProvider->ApplyEntryParams(Entry, Params, ClockSpeed);
 }
 
-int32 ASimConfigManager::DetectValueType(const FString& Value)
+bool ASimConfigManager::AddVehicleSensor(const FString& VehicleName, const FString& SensorName, int32 SensorType)
 {
-    return FSimSettingsEntryService::DetectValueType(Value);
+    return EntryProvider.IsValid() && EntryProvider->AddVehicleSensor(VehicleName, SensorName, SensorType);
+}
+
+bool ASimConfigManager::AddVehicleCamera(const FString& VehicleName, const FString& CameraName, int32 ImageType)
+{
+    return EntryProvider.IsValid() && EntryProvider->AddVehicleCamera(VehicleName, CameraName, ImageType);
 }
