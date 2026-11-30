@@ -21,7 +21,7 @@ namespace
     // 格子内配色（比面板底色更深一档，与卡片区分）
     const FLinearColor SlotBg(0.03f, 0.04f, 0.07f, 0.85f);
     const FLinearColor SlotHoverBg(0.10f, 0.13f, 0.21f, 0.95f);
-    const FLinearColor SlotOutline(0.28f, 0.34f, 0.46f, 0.55f);
+    const FLinearColor SlotCellOutline(0.28f, 0.34f, 0.46f, 0.55f);
     const FLinearColor SlotFilledOutline(0.85f, 0.68f, 0.25f, 0.80f); // 有物品时描边泛金
 }
 
@@ -35,9 +35,9 @@ void UInventorySlotWidget::SetupSlot(ESlotKind InKind, int32 InKey, const FStrin
     WidgetTree->RootWidget = SlotButton;
 
     FButtonStyle Style = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
-    Style.Normal = FSlateRoundedBoxBrush(SlotBg, SlotRadius, SlotOutline, 1.f);
-    Style.Hovered = FSlateRoundedBoxBrush(SlotHoverBg, SlotRadius, SlotOutline, 1.f);
-    Style.Pressed = FSlateRoundedBoxBrush(SlotBg, SlotRadius, SlotOutline, 1.f);
+    Style.Normal = FSlateRoundedBoxBrush(SlotBg, SlotRadius, SlotCellOutline, 1.f);
+    Style.Hovered = FSlateRoundedBoxBrush(SlotHoverBg, SlotRadius, SlotCellOutline, 1.f);
+    Style.Pressed = FSlateRoundedBoxBrush(SlotBg, SlotRadius, SlotCellOutline, 1.f);
     Style.SetNormalPadding(FMargin(0.f));
     Style.SetPressedPadding(FMargin(0.f));
     SlotButton->SetStyle(Style);
@@ -132,7 +132,7 @@ void UInventorySlotWidget::ClearItem()
     }
     if (SlotBorder)
     {
-        SlotBorder->SetBrush(FSlateRoundedBoxBrush(SlotBg, SlotRadius, SlotOutline, 1.f));
+        SlotBorder->SetBrush(FSlateRoundedBoxBrush(SlotBg, SlotRadius, SlotCellOutline, 1.f));
     }
 }
 

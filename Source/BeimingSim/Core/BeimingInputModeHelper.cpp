@@ -36,6 +36,7 @@ void FBeimingInputModeHelper::ApplyCharacterControl(APlayerController* PC)
     {
         GameViewport->SetMouseCaptureMode(EMouseCaptureMode::CapturePermanently);
     }
+    UE_LOG(LogTemp, Log, TEXT("[AtkTrace] ApplyCharacterControl: 已进入人物操控输入态（GameOnly + CapturePermanently）"));
 }
 
 void FBeimingInputModeHelper::ApplyCharacterMenu(APlayerController* PC)
@@ -51,6 +52,7 @@ void FBeimingInputModeHelper::ApplyCharacterMenu(APlayerController* PC)
     {
         GameViewport->SetMouseCaptureMode(EMouseCaptureMode::NoCapture);
     }
+    UE_LOG(LogTemp, Log, TEXT("[AtkTrace] ApplyCharacterMenu: 已进入菜单输入态（GameAndUI + NoCapture，此时左键不会下发给游戏输入）"));
 }
 
 void FBeimingInputModeHelper::ApplyFreeFlyIdle(APlayerController* PC)
