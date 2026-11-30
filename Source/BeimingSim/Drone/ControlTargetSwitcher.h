@@ -8,6 +8,7 @@
 
 class AFlyingPawn;
 class APawn;
+class UCharacterInventoryWidget;
 class UControlTargetSwitchWidget;
 class UTexture;
 class UTextureRenderTarget2D;
@@ -144,8 +145,19 @@ private:
     UFUNCTION()
     void OnMenuToggled(bool bOpen);
 
+    /** 某人物条目行尾"背包"按钮：唤出该角色的装备/背包面板（保持菜单展开） */
+    UFUNCTION()
+    void OnCharacterInventoryRequested(int32 Index);
+
+    /** 关闭装备/背包面板（ESC / 菜单收起联动） */
+    void CloseInventoryPanel();
+
     UPROPERTY()
     UControlTargetSwitchWidget* MenuWidget = nullptr;
+
+    /** 人物装备/背包面板（首次点击背包按钮时创建，之后复用） */
+    UPROPERTY()
+    TObjectPtr<UCharacterInventoryWidget> InventoryWidget = nullptr;
 
     /**
      * 扫描结果：可用的无人机蓝图"生成的类"（第 0 项固定为 AirSim 默认机型）。
@@ -186,6 +198,10 @@ private:
     /** 缩略图阶段生成的人物临时实例（与 CharacterClasses 一一对应，拍照后销毁） */
     UPROPERTY(Transient)
     TArray<TObjectPtr<AActor>> CharTempInstances;
+
+    /** 与 CharacterClasses 一一对应的人物 3D 预览缩略图（背包面板预览复用，可能为空） */
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UTexture>> CharacterThumbnails;
 
     // 人物资产预热的硬引用（UPROPERTY 引用阻止 GC）：资产被回收后首次切人物
     // 会整链同步重载（蓝图类/网格/动画），游戏线程卡顿可达数秒，足以令地面站

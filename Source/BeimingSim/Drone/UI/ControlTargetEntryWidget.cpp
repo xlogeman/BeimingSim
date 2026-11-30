@@ -18,7 +18,8 @@
 using namespace SimPanelStyle;
 using namespace ControlSwitchStyle;
 
-void UControlTargetEntryWidget::SetupEntry(int32 InIndex, const FString& InLabel, bool bInShowSettings)
+void UControlTargetEntryWidget::SetupEntry(int32 InIndex, const FString& InLabel, bool bInShowSettings,
+    bool bInShowBackpack)
 {
     EntryIndex = InIndex;
 
@@ -63,46 +64,66 @@ void UControlTargetEntryWidget::SetupEntry(int32 InIndex, const FString& InLabel
     LabelSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
     LabelSlot->SetPadding(FMargin(0, 0, 12, 0));
 
-    if (bInShowSettings)
+    // 行尾方形小图标按钮的公共构建逻辑（齿轮/背包共用样式与图标排版）
+    auto MakeIconButton = [this, InIndex](const FString& BtnName, UTexture2D* Icon,
+        const FString& TipText) -> UButton*
     {
-        // 行尾"设置"按钮：嵌套按钮，点击不会触发外层条目选中
-        SettingsButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(),
-            *FString::Printf(TEXT("Settings%d"), InIndex));
-        FButtonStyle SettingsStyle = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
-        SettingsStyle.Normal = FSlateRoundedBoxBrush(GearBtnBg, EntryRadius, GearBtnOutline, 1.f);
-        SettingsStyle.Hovered = FSlateRoundedBoxBrush(GearBtnHoverBg, EntryRadius, GearBtnOutline, 1.f);
-        SettingsStyle.Pressed = FSlateRoundedBoxBrush(GearBtnPressBg, EntryRadius, GearBtnOutline, 1.f);
-        SettingsStyle.SetNormalPadding(FMargin(GearButtonPad));
-        SettingsStyle.SetPressedPadding(FMargin(GearButtonPad));
-        SettingsButton->SetStyle(SettingsStyle);
+        UButton* IconBtn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(),
+            *FString::Printf(TEXT("%s%d"), *BtnName, InIndex));
+        FButtonStyle IconBtnStyle = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
+        IconBtnStyle.Normal = FSlateRoundedBoxBrush(GearBtnBg, EntryRadius, GearBtnOutline, 1.f);
+        IconBtnStyle.Hovered = FSlateRoundedBoxBrush(GearBtnHoverBg, EntryRadius, GearBtnOutline, 1.f);
+        IconBtnStyle.Pressed = FSlateRoundedBoxBrush(GearBtnPressBg, EntryRadius, GearBtnOutline, 1.f);
+        IconBtnStyle.SetNormalPadding(FMargin(GearButtonPad));
+        IconBtnStyle.SetPressedPadding(FMargin(GearButtonPad));
+        IconBtn->SetStyle(IconBtnStyle);
+        IconBtn->SetToolTipText(FText::FromString(TipText));
 
-        if (UTexture2D* GearTex = GetGearIconTexture())
+        if (Icon)
         {
-            SettingsButton->SetToolTipText(FText::FromString(TEXT("设置：打开该机型的仿真参数配置")));
-            UImage* GearImg = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(),
-                *FString::Printf(TEXT("GearIcon%d"), InIndex));
-            FSlateBrush GearBrush;
-            GearBrush.DrawAs = ESlateBrushDrawType::Image;
-            GearBrush.ImageSize = FVector2D(GearIconDisplaySize, GearIconDisplaySize);
-            GearBrush.SetResourceObject(GearTex);
-            GearImg->SetBrush(GearBrush);
-            GearImg->SetColorAndOpacity(ParamLabelColor);
-            SettingsButton->AddChild(GearImg);
-            if (UButtonSlot* GearSlot = Cast<UButtonSlot>(GearImg->Slot))
+            UImage* IconImg = WidgetTree->ConstructWidget<UImage>(UImage::StaticClass(),
+                *FString::Printf(TEXT("%sIcon%d"), *BtnName, InIndex));
+            FSlateBrush IconBrush;
+            IconBrush.DrawAs = ESlateBrushDrawType::Image;
+            IconBrush.ImageSize = FVector2D(GearIconDisplaySize, GearIconDisplaySize);
+            IconBrush.SetResourceObject(Icon);
+            IconImg->SetBrush(IconBrush);
+            IconImg->SetColorAndOpacity(ParamLabelColor);
+            IconBtn->AddChild(IconImg);
+            if (UButtonSlot* ImgSlot = Cast<UButtonSlot>(IconImg->Slot))
             {
-                GearSlot->SetHorizontalAlignment(HAlign_Center);
-                GearSlot->SetVerticalAlignment(VAlign_Center);
+                ImgSlot->SetHorizontalAlignment(HAlign_Center);
+                ImgSlot->SetVerticalAlignment(VAlign_Center);
             }
         }
         else
         {
-            UTextBlock* SettingsLabel = MakeLabel(WidgetTree, TEXT("设置"), 12, ParamLabelColor, true);
-            SettingsLabel->SetJustification(ETextJustify::Center);
-            SettingsLabel->SetMinDesiredWidth(48.f);
-            SettingsButton->AddChild(SettingsLabel);
+            UTextBlock* FallbackLabel = MakeLabel(WidgetTree, BtnName, 12, ParamLabelColor, true);
+            FallbackLabel->SetJustification(ETextJustify::Center);
+            FallbackLabel->SetMinDesiredWidth(48.f);
+            IconBtn->AddChild(FallbackLabel);
         }
+        return IconBtn;
+    };
+
+    if (bInShowSettings)
+    {
+        // 行尾"设置"按钮：嵌套按钮，点击不会触发外层条目选中
+        SettingsButton = MakeIconButton(TEXT("Settings"), GetGearIconTexture(),
+            TEXT("设置：打开该机型的仿真参数配置"));
         SettingsButton->OnClicked.AddDynamic(this, &UControlTargetEntryWidget::HandleSettingsClicked);
         Row->AddChildToHorizontalBox(SettingsButton)->SetVerticalAlignment(VAlign_Center);
+    }
+
+    if (bInShowBackpack)
+    {
+        // 行尾"背包"按钮：打开该角色的装备/背包面板
+        BackpackButton = MakeIconButton(TEXT("Backpack"), GetBagIconTexture(),
+            TEXT("背包：打开该角色的装备与背包"));
+        BackpackButton->OnClicked.AddDynamic(this, &UControlTargetEntryWidget::HandleBackpackClicked);
+        UHorizontalBoxSlot* BackpackSlot = Row->AddChildToHorizontalBox(BackpackButton);
+        BackpackSlot->SetPadding(FMargin(8, 0, 0, 0));
+        BackpackSlot->SetVerticalAlignment(VAlign_Center);
     }
 
     EntryButton->AddChild(Row);
@@ -193,4 +214,9 @@ void UControlTargetEntryWidget::HandleEntryUnhovered()
 void UControlTargetEntryWidget::HandleSettingsClicked()
 {
     OnEntrySettings.Broadcast(EntryIndex);
+}
+
+void UControlTargetEntryWidget::HandleBackpackClicked()
+{
+    OnEntryBackpack.Broadcast(EntryIndex);
 }

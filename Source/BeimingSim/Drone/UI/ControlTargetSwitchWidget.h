@@ -37,6 +37,7 @@ public:
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSettingsRequested, int32, ModelIndex);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMenuToggled, bool, bOpen);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCharacterPicked, int32, Index);
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCharacterInventoryRequested, int32, Index);
 
     /** 点击某个机型按钮时广播（参数为按钮下标） */
     FOnDroneModelPicked OnModelPicked;
@@ -49,6 +50,9 @@ public:
 
     /** 点击某个人物条目时广播（参数为条目下标） */
     FOnCharacterPicked OnCharacterPicked;
+
+    /** 点击某人物条目行尾"背包"按钮时广播（参数为人物下标） */
+    FOnCharacterInventoryRequested OnCharacterInventoryRequested;
 
     /** 用机型名与人物名构建菜单，需在 AddToViewport 之前调用；缩略图可稍后用 SetEntryThumbnail/SetCharacterThumbnail 补充 */
     void BuildMenu(const TArray<FString>& InModelNames, const TArray<FString>& InCharacterNames);
@@ -86,6 +90,7 @@ protected:
     UFUNCTION() void HandleEntryUnhovered();
     UFUNCTION() void HandleEntrySettings(int32 Index);
     UFUNCTION() void HandleCharacterClicked(int32 Index);
+    UFUNCTION() void HandleCharacterBackpack(int32 Index);
     UFUNCTION() void HandleCategoryClicked(int32 Index);
 
 private:
