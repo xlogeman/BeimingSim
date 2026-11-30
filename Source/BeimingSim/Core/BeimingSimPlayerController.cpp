@@ -169,6 +169,7 @@ void ABeimingSimPlayerController::ApplyVehicleIdleInputMode()
 
 void ABeimingSimPlayerController::ApplyCharacterControlInputMode()
 {
+    UE_LOG(LogTemp, Log, TEXT("[AtkTrace] PC::ApplyCharacterControlInputMode 被调用（调用栈上一环：Switcher 或 FreeFly 恢复）"));
     FBeimingInputModeHelper::ApplyCharacterControl(this);
 }
 
