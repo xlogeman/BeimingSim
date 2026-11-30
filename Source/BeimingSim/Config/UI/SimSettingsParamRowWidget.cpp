@@ -19,11 +19,11 @@ namespace
     /** 数值参数输入框宽度：数值通常只有几位数字，固定窄宽度避免拉满整行 */
     constexpr float NumericInputWidth = 160.f;
     /** 键名列固定宽度：所有常规参数的值按此列左对齐 */
-    constexpr float KeyColumnWidth = 170.f;
+    constexpr float KeyColumnWidth = 190.f;
     /** 长名参数解除限宽后，名字与值之间的间距（避免紧挨着键名） */
     constexpr float KeyShiftGap = 12.f;
-    constexpr float KeyCharWidthAscii = 7.f;
-    constexpr float KeyCharWidthWide = 13.f;
+    constexpr float KeyCharWidthAscii = 8.f;
+    constexpr float KeyCharWidthWide = 15.f;
 }
 
 namespace SimSettingsRowStyle
@@ -38,6 +38,8 @@ namespace SimSettingsRowStyle
         Style.SetForegroundColor(FSlateColor(FLinearColor::White));
         Style.SetReadOnlyForegroundColor(FSlateColor(ParamLabelColor));
         Style.SetPadding(FMargin(6, 3));
+        // 输入框/提示文字放大加粗到与整体面板一致（默认核心样式字号偏小偏细）
+        Style.TextStyle.Font = FCoreStyle::GetDefaultFontStyle("Bold", 14);
         return Style;
     }
 
@@ -64,7 +66,7 @@ void USimSettingsParamRowWidget::SetupParamRow(const FSimSettingParam& Param)
     // 键名：常规参数固定列宽对齐；仅当估算宽度超过固定列宽时才解除限宽并留出间距
     if (SimSettingsRowStyle::EstimateKeyWidth(Param.Key) > KeyColumnWidth)
     {
-        KeyLabel = MakeLabel(WidgetTree, Param.Key, 12, ParamLabelColor);
+        KeyLabel = MakeLabel(WidgetTree, Param.Key, 14, ParamLabelColor, true);
         UHorizontalBoxSlot* LongKeySlot = Row->AddChildToHorizontalBox(KeyLabel);
         LongKeySlot->SetVerticalAlignment(VAlign_Center);
         LongKeySlot->SetPadding(FMargin(0, 0, KeyShiftGap, 0));
@@ -73,7 +75,7 @@ void USimSettingsParamRowWidget::SetupParamRow(const FSimSettingParam& Param)
     {
         USizeBox* KeyBox = WidgetTree->ConstructWidget<USizeBox>();
         KeyBox->SetWidthOverride(KeyColumnWidth);
-        KeyLabel = MakeLabel(WidgetTree, Param.Key, 12, ParamLabelColor);
+        KeyLabel = MakeLabel(WidgetTree, Param.Key, 14, ParamLabelColor, true);
         KeyBox->SetContent(KeyLabel);
         Row->AddChildToHorizontalBox(KeyBox)->SetVerticalAlignment(VAlign_Center);
     }
@@ -110,7 +112,7 @@ void USimSettingsParamRowWidget::SetupParamRow(const FSimSettingParam& Param)
     else
     {
         // 复合值：只读展示
-        UTextBlock* ReadOnly = MakeLabel(WidgetTree, Param.RawValue, 11, NoteColor);
+        UTextBlock* ReadOnly = MakeLabel(WidgetTree, Param.RawValue, 13, NoteColor);
         ReadOnly->SetAutoWrapText(true);
         Row->AddChildToHorizontalBox(ReadOnly);
     }

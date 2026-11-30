@@ -14,6 +14,7 @@ class UComboBoxString;
 class UCanvasPanel;
 class UCanvasPanelSlot;
 class UEditableTextBox;
+class UHorizontalBox;
 class UTextBlock;
 class UVerticalBox;
 
@@ -60,18 +61,22 @@ protected:
 
     // ---- settings 对象编辑区（写回 settings.json → 重建 SimMode 生效）----
     UFUNCTION() void OnEntrySelected(FString SelectedItem, ESelectInfo::Type SelectionType);
-    UFUNCTION() void OnEntryParamAdd();
+    UFUNCTION() void OnAddDeviceClicked();
 
 private:
     UButton* MakeButton(const FString& Text, bool bPrimary = false);
     UTextBlock* MakeLabel(const FString& Text, int32 FontSize, FLinearColor Color, bool bBold = false) const;
     void AddSectionHeader(UVerticalBox* Parent, const FString& Title);
-    /** 构建"settings 对象"区：下拉框 + 参数键值行 + 新增参数行 */
+    /** 构建"settings 对象"区：下拉框 + 参数键值行 + 添加设备行（仅载具条目可见） */
     void AddEntrySection(UVerticalBox* Content);
-    /** 按当前选中条目重建参数键值行；bFetchFromManager=false 时保留内存中的 EntryParams（新增参数后重建行用） */
-    void RebuildParamRows(bool bFetchFromManager = true);
+    /** 按当前选中条目重建参数键值行，并按条目类型更新添加设备行的可见性 */
+    void RebuildParamRows();
+    /** 更新"添加设备"行可见性：仅选中载具条目（Vehicles/<机型名>）时显示 */
+    void UpdateAddDeviceRowVisibility();
     /** 选中指定显示名的条目并重建参数行；名称为空或未命中时保持当前选中，返回是否命中 */
     bool SelectEntryByName(const FString& Name);
+    /** 从 EntryRefs 中找到显示名对应的条目下标；未命中返回 INDEX_NONE */
+    int32 FindEntryIndexByName(const FString& Name) const;
     void SetStatusText(const FString& Text);
     /** 更新面板标题：机型名为空时只显示基础标题，否则显示"settings.json 配置 · 机型名" */
     void SetTitle(const FString& ModelName);
@@ -104,11 +109,15 @@ private:
     UPROPERTY()
     TArray<TObjectPtr<USimSettingsParamRowWidget>> ParamRows;
 
+    // ---- 添加设备行（仅载具条目可见；设备参数固定，由类型模板生成，不支持手工添加参数）----
     UPROPERTY()
-    TObjectPtr<UEditableTextBox> NewParamKeyBox = nullptr;
+    TObjectPtr<UHorizontalBox> AddDeviceRow = nullptr;
 
     UPROPERTY()
-    TObjectPtr<UEditableTextBox> NewParamValueBox = nullptr;
+    TObjectPtr<UEditableTextBox> NewDeviceNameBox = nullptr;
+
+    UPROPERTY()
+    TObjectPtr<UComboBoxString> NewDeviceTypeCombo = nullptr;
 
     /** 当前条目的参数列表（与 ParamRows 一一对应） */
     TArray<FSimSettingParam> EntryParams;
