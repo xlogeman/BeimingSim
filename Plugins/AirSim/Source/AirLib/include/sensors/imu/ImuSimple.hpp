@@ -63,6 +63,17 @@ namespace airlib
                                                                           ground_truth.kinematics->pose.orientation,
                                                                           true);
 
+            // BEIMING patch: IMU 若不装在机体原点，需把加速度换算到安装点。
+            // r 为机体系 FRD 下的偏移（米）；alpha = 机体角加速度，omega = 机体角速度。
+            // 刚体上各点角速度/姿态相同，所以角速度与姿态输出不变，只修正加速度：
+            //   a_sensor = a_origin + alpha × r + omega × (omega × r)
+            const Vector3r& r = params_.position;
+            if (!r.isZero()) {
+                const Vector3r& omega = ground_truth.kinematics->twist.angular;
+                const Vector3r& alpha = ground_truth.kinematics->accelerations.angular;
+                output.linear_acceleration += alpha.cross(r) + omega.cross(omega.cross(r));
+            }
+
             //add noise
             if (add_noise) {
                 // TODO: Add noise in orientation?

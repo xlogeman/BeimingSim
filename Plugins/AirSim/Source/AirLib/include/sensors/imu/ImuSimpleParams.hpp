@@ -48,9 +48,18 @@ namespace airlib
 
         real_T min_sample_time = 1 / 1000.0f; //internal IMU frequency
 
+        // BEIMING patch: IMU 安装位置（机体系 FRD，单位米，相对机体原点/质心）。
+        // 默认零 = 原版行为；settings.json 的 "Imu" 段直接填 X/Y/Z 即可，
+        // 例如机头前方 10cm 填 "X": 0.1。
+        Vector3r position = Vector3r::Zero();
+
         bool initializeFromSettings(const AirSimSettings::ImuSetting& settings)
         {
             const auto& json = settings.settings;
+
+            // BEIMING patch: 读取 IMU 安装位置，缺省仍为零偏移（兼容旧配置）
+            position = AirSimSettings::createVectorSetting(json, Vector3r::Zero());
+
             float arw = json.getFloat("AngularRandomWalk", Utils::nan<float>());
             if (!std::isnan(arw)) {
                 gyro.arw = arw / sqrt(3600.0f) * M_PIf / 180; // //deg/sqrt(hour) converted to rad/sqrt(sec)
