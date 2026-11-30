@@ -1,7 +1,9 @@
 #include "Config/SimConfigManager.h"
 #include "Config/UI/SimEnvironmentWidget.h"
 #include "Config/UI/SimSettingsWidget.h"
+#include "Drone/ControlTargetSwitcher.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "Components/InputComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
@@ -112,6 +114,10 @@ void ASimConfigManager::TogglePanel()
 
 void ASimConfigManager::OpenSettingsPanel(const FString& PreferEntryName)
 {
+    // 记录面板关联机型：写回重建成功后联动把外观切到该机型
+    //（"在调什么机型、保存重建后就是什么机型"）
+    PendingSettingsModelName = PreferEntryName;
+
     // 机型条目"设置"按钮：强制展开居中的 settings.json 面板并选中对应载具条目
     if (SettingsWidget)
     {
@@ -120,6 +126,19 @@ void ASimConfigManager::OpenSettingsPanel(const FString& PreferEntryName)
     else
     {
         UE_LOG(LogTemp, Warning, TEXT("SimConfig: settings 配置面板尚未就绪"));
+    }
+}
+
+void ASimConfigManager::ApplyPendingModelAppearance()
+{
+    if (PendingSettingsModelName.IsEmpty())
+    {
+        return;
+    }
+    for (TActorIterator<AControlTargetSwitcher> It(GetWorld()); It; ++It)
+    {
+        It->ApplyModelAppearance(PendingSettingsModelName);
+        return;
     }
 }
 
@@ -181,15 +200,31 @@ void ASimConfigManager::GetEntryParams(const FSimSettingsEntry& Entry, TArray<FS
 bool ASimConfigManager::ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSettingParam>& Params,
     float ClockSpeed)
 {
-    return EntryProvider.IsValid() && EntryProvider->ApplyEntryParams(Entry, Params, ClockSpeed);
+    // 写回+重建成功后，联动把外观切到面板关联机型（内部各服务负责落盘与 RecreateSimMode）
+    const bool bOk = EntryProvider.IsValid() && EntryProvider->ApplyEntryParams(Entry, Params, ClockSpeed);
+    if (bOk)
+    {
+        ApplyPendingModelAppearance();
+    }
+    return bOk;
 }
 
 bool ASimConfigManager::AddVehicleSensor(const FString& VehicleName, const FString& SensorName, int32 SensorType)
 {
-    return EntryProvider.IsValid() && EntryProvider->AddVehicleSensor(VehicleName, SensorName, SensorType);
+    const bool bOk = EntryProvider.IsValid() && EntryProvider->AddVehicleSensor(VehicleName, SensorName, SensorType);
+    if (bOk)
+    {
+        ApplyPendingModelAppearance();
+    }
+    return bOk;
 }
 
 bool ASimConfigManager::AddVehicleCamera(const FString& VehicleName, const FString& CameraName, int32 ImageType)
 {
-    return EntryProvider.IsValid() && EntryProvider->AddVehicleCamera(VehicleName, CameraName, ImageType);
+    const bool bOk = EntryProvider.IsValid() && EntryProvider->AddVehicleCamera(VehicleName, CameraName, ImageType);
+    if (bOk)
+    {
+        ApplyPendingModelAppearance();
+    }
+    return bOk;
 }

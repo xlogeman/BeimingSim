@@ -118,7 +118,13 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
     AddAddDeviceSection(FixedArea);
 
     StatusLabel = MakeLabel(TEXT(""), 13, FLinearColor::Yellow);
-    FixedArea->AddChildToVerticalBox(StatusLabel)->SetPadding(FMargin(4, 4, 0, 2));
+    // 状态文字定宽自动换行：面板宽度不随提示长短变化（否则长提示会把整个面板撑宽，
+    // 保存重建后提示变短、面板又缩回去，观感突兀）
+    StatusLabel->SetAutoWrapText(true);
+    USizeBox* StatusBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("StatusBox"));
+    StatusBox->SetWidthOverride(460.f);
+    StatusBox->SetContent(StatusLabel);
+    FixedArea->AddChildToVerticalBox(StatusBox)->SetPadding(FMargin(4, 4, 0, 2));
 
     UHorizontalBox* BtnRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("BtnRow"));
     UButton* SaveRebuildBtn = MakeButton(TEXT("保存并重建"), true);
@@ -148,13 +154,22 @@ void USimSettingsWidget::RefreshFromSettings()
 void USimSettingsWidget::OpenPanel(const FString& PreferEntryName)
 {
     bOpen = true;
+    // 生效文件可能已被切换（机型条目"设置"按钮会先切文件）或被外部手工编辑，
+    // 每次展开都重新拉取条目列表，避免显示上一个文件的条目与参数
+    ReloadEntryList();
     RefreshFromSettings();
     // 标题无条件带上被点击的机型名：settings.json 中没有同名载具条目时自动选中会失败，
     // 但机型名仍要展示，否则用户不知道这个面板是为哪架飞机打开的
     if (!PreferEntryName.IsEmpty())
     {
         SetTitle(PreferEntryName);
-        SelectEntryByName(PreferEntryName);
+        if (!SelectEntryByName(PreferEntryName))
+        {
+            // 选中失败必须显式提示：面板当前显示的是其他条目的参数，直接保存会写错对象
+            SetStatusText(FString::Printf(
+                TEXT("当前生效文件中无「%s」载具条目，面板显示的是其他条目参数；可在下方下拉框手动选择"),
+                *PreferEntryName));
+        }
     }
 }
 
@@ -244,16 +259,24 @@ void USimSettingsWidget::AddEntrySection(UVerticalBox* Content)
     ParamRowsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ParamRowsBox"));
     Content->AddChildToVerticalBox(ParamRowsBox)->SetPadding(FMargin(0, 2));
 
-    // 候选列表：根设置 + 顶层段/数组元素 + 各载具及其相机 + 全部传感器
+    // 候选条目列表与下拉框选项在 ReloadEntryList 中填充（打开面板/文件切换后都会重拉）
+    ReloadEntryList();
+}
+
+void USimSettingsWidget::ReloadEntryList()
+{
     EntryRefs.Reset();
     if (Manager.IsValid())
     {
         Manager->GetEntryList(EntryRefs);
     }
-    EntryCombo->ClearOptions();
-    for (const FSimSettingsEntry& Ref : EntryRefs)
+    if (EntryCombo)
     {
-        EntryCombo->AddOption(Ref.DisplayName);
+        EntryCombo->ClearOptions();
+        for (const FSimSettingsEntry& Ref : EntryRefs)
+        {
+            EntryCombo->AddOption(Ref.DisplayName);
+        }
     }
     if (EntryRefs.Num() > 0)
     {
@@ -362,16 +385,7 @@ void USimSettingsWidget::OnAddDeviceClicked()
     const FString NewDisplayName = FString::Printf(TEXT("%s › %s"), *VehicleName, *SensorName);
 
     // 写回成功：重新拉取条目列表并选中新建的传感器条目
-    EntryRefs.Reset();
-    Manager->GetEntryList(EntryRefs);
-    if (EntryCombo)
-    {
-        EntryCombo->ClearOptions();
-        for (const FSimSettingsEntry& Ref : EntryRefs)
-        {
-            EntryCombo->AddOption(Ref.DisplayName);
-        }
-    }
+    ReloadEntryList();
     if (!SelectEntryByName(NewDisplayName))
     {
         SetStatusText(TEXT("设备已添加，点下拉框查看"));

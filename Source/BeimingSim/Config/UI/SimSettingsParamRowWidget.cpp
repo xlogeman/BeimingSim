@@ -17,11 +17,11 @@ namespace
     const FLinearColor InputBg(0.09f, 0.11f, 0.17f, 1.f);
     const FLinearColor InputFocusBg(0.07f, 0.09f, 0.14f, 1.f);
     /** 数值参数输入框宽度：数值通常只有几位数字，固定窄宽度避免拉满整行 */
-    constexpr float NumericInputWidth = 160.f;
-    /** 键名列固定宽度：所有常规参数的值按此列左对齐 */
-    constexpr float KeyColumnWidth = 190.f;
+    constexpr float NumericInputWidth = 120.f;
+    /** 键名列固定宽度：所有常规参数的值按此列左对齐（加宽以容纳较长的参数名） */
+    constexpr float KeyColumnWidth = 250.f;
     /** 长名参数解除限宽后，名字与值之间的间距（避免紧挨着键名） */
-    constexpr float KeyShiftGap = 12.f;
+    constexpr float KeyShiftGap = 16.f;
     constexpr float KeyCharWidthAscii = 8.f;
     constexpr float KeyCharWidthWide = 15.f;
 }

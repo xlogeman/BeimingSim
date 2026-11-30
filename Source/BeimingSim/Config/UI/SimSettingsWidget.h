@@ -73,6 +73,8 @@ private:
     void AddAddDeviceSection(UVerticalBox* FixedArea);
     /** 按当前选中条目重建参数键值行 */
     void RebuildParamRows();
+    /** 重新拉取当前生效 settings 文件的条目列表并重建下拉框选项（文件可能已被切换/外部编辑） */
+    void ReloadEntryList();
     /** 选中指定显示名的条目并重建参数行；名称为空或未命中时保持当前选中，返回是否命中 */
     bool SelectEntryByName(const FString& Name);
     /** 从 EntryRefs 中找到显示名对应的条目下标；未命中返回 INDEX_NONE */
