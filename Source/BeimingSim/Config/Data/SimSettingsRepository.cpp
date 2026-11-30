@@ -9,6 +9,115 @@
 #include "SimHUD/SimHUD.h"
 #include "common/Settings.hpp"
 
+FString FSimSettingsRepository::JsonEscape(const FString& Str)
+{
+    FString Out;
+    Out.Reserve(Str.Len() + 8);
+    for (const TCHAR C : Str)
+    {
+        switch (C)
+        {
+        case TEXT('"'):  Out += TEXT("\\\""); break;
+        case TEXT('\\'): Out += TEXT("\\\\"); break;
+        case TEXT('\b'): Out += TEXT("\\b"); break;
+        case TEXT('\f'): Out += TEXT("\\f"); break;
+        case TEXT('\n'): Out += TEXT("\\n"); break;
+        case TEXT('\r'): Out += TEXT("\\r"); break;
+        case TEXT('\t'): Out += TEXT("\\t"); break;
+        default:
+            // 控制字符按 \u00XX 转义，其余（含中文）原样输出
+            if (static_cast<uint32>(C) < 0x20)
+            {
+                Out += FString::Printf(TEXT("\\u%04x"), static_cast<uint32>(C));
+            }
+            else
+            {
+                Out += C;
+            }
+            break;
+        }
+    }
+    return Out;
+}
+
+FString FSimSettingsRepository::WriteJsonValue(const TSharedPtr<FJsonValue>& Value, int32 Depth, bool bPretty)
+{
+    const FString Indent(bPretty ? FString::ChrN(Depth * 2, TEXT(' ')) : TEXT(""));
+    const FString IndentInner(bPretty ? FString::ChrN((Depth + 1) * 2, TEXT(' ')) : TEXT(""));
+    const FString NewLine(bPretty ? TEXT("\n") : TEXT(""));
+
+    switch (Value->Type)
+    {
+    case EJson::Object:
+    {
+        const TSharedPtr<FJsonObject> Obj = Value->AsObject();
+        if (!Obj.IsValid() || Obj->Values.Num() == 0)
+        {
+            return TEXT("{}");
+        }
+        FString Out = TEXT("{") + NewLine;
+        bool bFirst = true;
+        for (const auto& Pair : Obj->Values)
+        {
+            if (!bFirst)
+            {
+                Out += TEXT(",") + NewLine;
+            }
+            bFirst = false;
+            Out += IndentInner + TEXT("\"") + JsonEscape(FString(Pair.Key.Len(), *Pair.Key)) + TEXT("\": ")
+                + WriteJsonValue(Pair.Value, Depth + 1, bPretty);
+        }
+        return Out + NewLine + Indent + TEXT("}");
+    }
+    case EJson::Array:
+    {
+        const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
+        if (!Value->TryGetArray(Arr) || !Arr || Arr->Num() == 0)
+        {
+            return TEXT("[]");
+        }
+        FString Out = TEXT("[") + NewLine;
+        for (int32 i = 0; i < Arr->Num(); ++i)
+        {
+            Out += IndentInner + WriteJsonValue((*Arr)[i], Depth + 1, bPretty);
+            Out += (i + 1 < Arr->Num() ? TEXT(",") : TEXT("")) + NewLine;
+        }
+        return Out + Indent + TEXT("]");
+    }
+    case EJson::Boolean:
+        return Value->AsBool() ? TEXT("true") : TEXT("false");
+    case EJson::Number:
+    {
+        // 先用 %.12g 截去双精度展开尾巴（0.040000000000000001 → 0.04）；
+        // 若截断后读回不再是同一个 double（原值需要 >12 位有效数字，如高精度经纬度），
+        // 自动改用 %.17g 输出（double 往返无损的位数），保证不丢精度
+        const double Num = Value->AsNumber();
+        const FString Truncated = FString::Printf(TEXT("%.12g"), Num);
+        double RoundTrip = 0;
+        if (LexTryParseString(RoundTrip, *Truncated) && RoundTrip == Num)
+        {
+            return Truncated;
+        }
+        return FString::Printf(TEXT("%.17g"), Num);
+    }
+    case EJson::String:
+        return TEXT("\"") + JsonEscape(Value->AsString()) + TEXT("\"");
+    case EJson::Null:
+    default:
+        return TEXT("null");
+    }
+}
+
+void FSimSettingsRepository::SerializeSettings(const TSharedPtr<FJsonObject>& Root, FString& OutText)
+{
+    if (!Root.IsValid())
+    {
+        OutText.Reset();
+        return;
+    }
+    OutText = WriteJsonValue(MakeShared<FJsonValueObject>(Root), 0, true) + TEXT("\n");
+}
+
 FString FSimSettingsRepository::GetSettingsFilePath() const
 {
     if (!World)
