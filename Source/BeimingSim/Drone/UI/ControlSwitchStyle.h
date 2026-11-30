@@ -23,10 +23,15 @@ namespace ControlSwitchStyle
     constexpr float TooltipRadius = 10.f;
     constexpr float GearIconDisplaySize = 22.f; // 齿轮按钮内图标显示尺寸
     constexpr float GearButtonPad = 10.f;       // 齿轮按钮四边内边距（图标 22 + 边距 10*2 = 42px 方形按钮）
+    constexpr float SlotSize = 56.f;            // 背包/装备物品格边长
+    constexpr float SlotRadius = 6.f;           // 物品格圆角
     const FVector2D ThumbSize(80.f, 80.f);
     const FVector2D TooltipImageSize(220.f, 220.f);
     constexpr float TooltipTextWidth = 240.f;
 
     /** 生成白色齿轮图标纹理（进程内弱引用缓存，PIE 重启后不会因 GC 失效） */
     UTexture2D* GetGearIconTexture();
+
+    /** 生成白色背包图标纹理（缓存策略同齿轮图标） */
+    UTexture2D* GetBagIconTexture();
 }

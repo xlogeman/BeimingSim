@@ -1,5 +1,6 @@
 #include "ControlTargetSwitcher.h"
 #include "Drone/UI/ControlTargetSwitchWidget.h"
+#include "Character/UI/CharacterInventoryWidget.h"
 #include "Drone/Services/SwitchTargetDiscovery.h"
 #include "Drone/Services/DroneAppearanceApplier.h"
 #include "Drone/Services/PawnThumbnailService.h"
@@ -132,6 +133,12 @@ void AControlTargetSwitcher::CapturePendingThumbnails()
             CharThumb = FPawnThumbnailService::CaptureThumbnail(CharTempInstances[i]);
             CharTempInstances[i]->Destroy();
         }
+        // 面板预览复用同一份 RT（菜单条目缩略图与之同源）
+        if (!CharacterThumbnails.IsValidIndex(i))
+        {
+            CharacterThumbnails.SetNum(i + 1);
+        }
+        CharacterThumbnails[i] = CharThumb;
         if (MenuWidget)
         {
             MenuWidget->SetCharacterThumbnail(i, CharThumb);
@@ -159,6 +166,7 @@ void AControlTargetSwitcher::CreateWidgetInternal()
     // 页签点击只切换菜单显示（Widget 内部处理），不直接切操控对象；
     // 实际切换只发生在点击具体条目时（与机型一致的交互）
     MenuWidget->OnCharacterPicked.AddDynamic(this, &AControlTargetSwitcher::OnCharacterPicked);
+    MenuWidget->OnCharacterInventoryRequested.AddDynamic(this, &AControlTargetSwitcher::OnCharacterInventoryRequested);
     // 填充各机型的介绍与参数（悬停弹窗内容），未配置的机型由控件内部兜底
     for (int32 i = 0; i < DisplayNames.Num(); ++i)
     {
@@ -212,6 +220,10 @@ bool AControlTargetSwitcher::IsMenuOpen() const
 
 void AControlTargetSwitcher::CloseMenu()
 {
+    if (InventoryWidget && InventoryWidget->IsPanelOpen())
+    {
+        InventoryWidget->ClosePanel();
+    }
     if (IsMenuOpen() && MenuWidget)
     {
         MenuWidget->ToggleMenu();
@@ -384,6 +396,11 @@ void AControlTargetSwitcher::OpenSettingsPanel(int32 ModelIndex)
 
 void AControlTargetSwitcher::OnMenuToggled(bool bOpen)
 {
+    // 菜单收起时联动关闭装备/背包面板（与 settings.json 配置面板同策略：仅随菜单存在）
+    if (!bOpen)
+    {
+        CloseInventoryPanel();
+    }
     // 人物操控态下切换输入模式：菜单展开需要光标点击条目，
     // 收起后恢复鼠标捕获（第三人称转视角）
     if (ActiveCategory == EControlCategory::Character)
@@ -536,6 +553,34 @@ APawn* AControlTargetSwitcher::EnsureCharacterPawn(int32 Index)
     APawn* Spawned = GetWorld()->SpawnActor<APawn>(CharClass, FTransform(BaseRot, BaseLoc), Params);
     SpawnedCharacters[Index] = Spawned;
     return Spawned;
+}
+
+void AControlTargetSwitcher::OnCharacterInventoryRequested(int32 Index)
+{
+    if (!CharacterNames.IsValidIndex(Index))
+    {
+        return;
+    }
+    if (!InventoryWidget)
+    {
+        InventoryWidget = CreateWidget<UCharacterInventoryWidget>(GetWorld(), UCharacterInventoryWidget::StaticClass());
+    }
+    if (!InventoryWidget)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 人物装备/背包面板创建失败"));
+        return;
+    }
+    // 接口阶段：面板只负责展示与点击广播，装备/卸装逻辑由后续 InventoryService 实现
+    UTexture* Preview = CharacterThumbnails.IsValidIndex(Index) ? CharacterThumbnails[Index].Get() : nullptr;
+    InventoryWidget->OpenPanel(CharacterNames[Index], Preview);
+}
+
+void AControlTargetSwitcher::CloseInventoryPanel()
+{
+    if (InventoryWidget && InventoryWidget->IsPanelOpen())
+    {
+        InventoryWidget->ClosePanel();
+    }
 }
 
 void AControlTargetSwitcher::OnCharacterPicked(int32 Index)

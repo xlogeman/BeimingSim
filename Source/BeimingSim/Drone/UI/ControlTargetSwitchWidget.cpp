@@ -111,8 +111,9 @@ void UControlTargetSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, 
     {
         UControlTargetEntryWidget* Row = CreateWidget<UControlTargetEntryWidget>(
             this, UControlTargetEntryWidget::StaticClass());
-        Row->SetupEntry(i, CharacterNames[i], /*bShowSettings*/ false);
+        Row->SetupEntry(i, CharacterNames[i], /*bShowSettings*/ false, /*bShowBackpack*/ true);
         Row->OnEntryClicked.AddDynamic(this, &UControlTargetSwitchWidget::HandleCharacterClicked);
+        Row->OnEntryBackpack.AddDynamic(this, &UControlTargetSwitchWidget::HandleCharacterBackpack);
         UVerticalBoxSlot* RowSlot = CharListBox->AddChildToVerticalBox(Row);
         RowSlot->SetPadding(FMargin(0, 4));
         RowSlot->SetHorizontalAlignment(HAlign_Fill);
@@ -407,6 +408,15 @@ void UControlTargetSwitchWidget::HandleEntrySettings(int32 Index)
 void UControlTargetSwitchWidget::HandleCharacterClicked(int32 Index)
 {
     RequestPickCharacter(Index);
+}
+
+void UControlTargetSwitchWidget::HandleCharacterBackpack(int32 Index)
+{
+    // 背包按钮：广播后菜单保持展开（与"设置"按钮一致的交互），面板由 Switcher 唤出
+    if (CharacterNames.IsValidIndex(Index))
+    {
+        OnCharacterInventoryRequested.Broadcast(Index);
+    }
 }
 
 void UControlTargetSwitchWidget::HandleCategoryClicked(int32 Index)
