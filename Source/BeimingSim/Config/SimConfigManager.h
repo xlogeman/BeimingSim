@@ -65,12 +65,14 @@ public:
     void GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSettingParam>& OutParams) const;
 
     /**
-     * 写回某个条目的参数（Type==3 的只读项自动跳过），自动备份 .bak 并原地重建 SimMode。
+     * 写回某个条目的参数（Type==3 的只读项自动跳过），自动备份 .bak。
+     * bRecreateSimMode=true（默认）时原地重建 SimMode 生效；false 时只落盘
+     * （供 settings 面板批量写回多个条目后统一重建一次）。
      * 必备传感器的 Enabled 强制为 true（历史配置为 false 时一并纠正，且不接受写回）。
      * ClockSpeed >= 0 时同时把时钟速度写入根设置（单次落盘、单次重建）。
      */
     bool ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSettingParam>& Params,
-        float ClockSpeed = -1.f);
+        float ClockSpeed = -1.f, bool bRecreateSimMode = true);
 
     /**
      * 给载具添加新设备（传感器）：按类型写入固定参数模板，自动备份 .bak 并重建 SimMode。

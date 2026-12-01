@@ -329,6 +329,26 @@ void USimSettingsWidget::RebuildParamRows()
         Manager->GetEntryParams(CurrentEntryRef, EntryParams);
     }
 
+    // 有本条目的暂存修改（此前编辑过又切走）时，用暂存值覆盖回显，保证切换不丢改动
+    if (const FSimPendingEntryEdit* Pending = PendingEdits.Find(CurrentEntryRef.DisplayName))
+    {
+        TMap<FString, FString> PendingValues;
+        for (const FSimSettingParam& PendingParam : Pending->Params)
+        {
+            PendingValues.Add(PendingParam.Key, PendingParam.RawValue);
+        }
+        for (FSimSettingParam& Param : EntryParams)
+        {
+            if (Param.Type != 3)
+            {
+                if (const FString* Value = PendingValues.Find(Param.Key))
+                {
+                    Param.RawValue = *Value;
+                }
+            }
+        }
+    }
+
     for (const FSimSettingParam& Param : EntryParams)
     {
         USimSettingsParamRowWidget* Row = CreateWidget<USimSettingsParamRowWidget>(
@@ -341,6 +361,9 @@ void USimSettingsWidget::RebuildParamRows()
 
 void USimSettingsWidget::OnEntrySelected(FString SelectedItem, ESelectInfo::Type /*SelectionType*/)
 {
+    // 切走前把当前条目的未保存修改暂存（多条目修改待"保存并重建"一次写回）
+    StashCurrentEntryEdits();
+
     const int32 Index = FindEntryIndexByName(SelectedItem);
     if (Index != INDEX_NONE)
     {
@@ -395,6 +418,50 @@ void USimSettingsWidget::OnCloseClicked()
     TogglePanel();
 }
 
+bool USimSettingsWidget::CollectEditedParams(TArray<FSimSettingParam>& OutParams) const
+{
+    OutParams.Reset();
+    bool bChanged = false;
+    for (int32 i = 0; i < EntryParams.Num(); ++i)
+    {
+        FSimSettingParam Param = EntryParams[i];
+        if (ParamRows.IsValidIndex(i))
+        {
+            const FString RowValue = ParamRows[i]->GetValue();
+            if (RowValue != Param.RawValue)
+            {
+                bChanged = true;
+            }
+            Param.RawValue = RowValue;
+        }
+        OutParams.Add(Param);
+    }
+    return bChanged;
+}
+
+void USimSettingsWidget::StashCurrentEntryEdits()
+{
+    if (CurrentEntryRef.DisplayName.IsEmpty())
+    {
+        return;
+    }
+    // 生效文件被切换（机型"设置"按钮）后，旧文件的暂存修改不再适用，直接作废
+    const FString CurrentFile = Manager.IsValid() ? Manager->GetSettingsFilePath() : FString();
+    if (PendingEdits.Num() > 0 && CurrentFile != PendingEditsFilePath)
+    {
+        PendingEdits.Reset();
+    }
+    PendingEditsFilePath = CurrentFile;
+
+    TArray<FSimSettingParam> Edited;
+    if (CollectEditedParams(Edited))
+    {
+        FSimPendingEntryEdit& Pending = PendingEdits.FindOrAdd(CurrentEntryRef.DisplayName);
+        Pending.Entry = CurrentEntryRef;
+        Pending.Params = MoveTemp(Edited);
+    }
+}
+
 void USimSettingsWidget::OnSaveRebuild()
 {
     if (!Manager.IsValid())
@@ -402,33 +469,38 @@ void USimSettingsWidget::OnSaveRebuild()
         SetStatusText(TEXT("配置管理器未就绪"));
         return;
     }
-    if (CurrentEntryRef.DisplayName.IsEmpty())
+    // 先把当前条目改动暂存，再与此前切走的条目修改一起批量写回
+    StashCurrentEntryEdits();
+    if (PendingEdits.Num() == 0)
     {
-        SetStatusText(TEXT("请先选择要编辑的 settings 条目"));
+        SetStatusText(TEXT("没有需要保存的修改"));
         return;
     }
 
-    // 从行控件收集最新值（只读项原样保留，Manager 侧会跳过）
-    TArray<FSimSettingParam> Edited;
-    for (int32 i = 0; i < EntryParams.Num(); ++i)
+    // 批量写回：前 N-1 个条目只落盘不重建，最后一个条目落盘后统一重建一次 SimMode。
+    // 写回顺序对结果无影响（各条目互不覆盖）；任何一条失败则中止，保留暂存供重试
+    bool bAllOk = true;
+    int32 AppliedCount = 0;
+    for (auto It = PendingEdits.CreateConstIterator(); It; ++It)
     {
-        FSimSettingParam Param = EntryParams[i];
-        if (ParamRows.IsValidIndex(i))
+        const FSimPendingEntryEdit& Pending = It.Value();
+        const bool bLast = AppliedCount == PendingEdits.Num() - 1;
+        if (!Manager->ApplyEntryParams(Pending.Entry, Pending.Params, -1.f, bLast))
         {
-            Param.RawValue = ParamRows[i]->GetValue();
+            bAllOk = false;
+            break;
         }
-        Edited.Add(Param);
+        ++AppliedCount;
     }
 
-    const bool bOk = Manager->ApplyEntryParams(CurrentEntryRef, Edited);
-    if (!bOk)
+    if (!bAllOk)
     {
         SetStatusText(TEXT("保存失败，详见日志"));
         return;
     }
 
-    // 保存成功：不显示提示黄字。先亮出转圈提示框（重建期间会卡顿，重建完成后自动淡出），
-    // 随后配置面板与机型菜单走各自的淡入淡出丝滑收起
+    // 全部写回成功：清空暂存，重建提示/收起面板与原单条目保存流程一致
+    PendingEdits.Reset();
     SetStatusText(TEXT(""));
     Manager->BeginRebuildNotify();
     TogglePanel();

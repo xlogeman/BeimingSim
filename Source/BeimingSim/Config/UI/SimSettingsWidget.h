@@ -71,7 +71,7 @@ private:
     void AddEntrySection(UVerticalBox* Content);
     /** 构建"添加设备"区（滚动区外固定操作区，常驻可见）：设备名 + 类型下拉 + 添加设备按钮 */
     void AddAddDeviceSection(UVerticalBox* FixedArea);
-    /** 按当前选中条目重建参数键值行 */
+    /** 按当前选中条目重建参数键值行（有暂存修改时以暂存值覆盖显示，见 PendingEdits） */
     void RebuildParamRows();
     /** 重新拉取当前生效 settings 文件的条目列表并重建下拉框选项（文件可能已被切换/外部编辑） */
     void ReloadEntryList();
@@ -79,6 +79,16 @@ private:
     bool SelectEntryByName(const FString& Name);
     /** 从 EntryRefs 中找到显示名对应的条目下标；未命中返回 INDEX_NONE */
     int32 FindEntryIndexByName(const FString& Name) const;
+    /**
+     * 收集当前参数行里被用户改过的值（与 EntryParams 原值逐行比较）；
+     * 无任何修改时返回 false
+     */
+    bool CollectEditedParams(TArray<FSimSettingParam>& OutParams) const;
+    /**
+     * 把当前条目的未保存修改暂存到 PendingEdits（切换条目/保存前调用，保证多条目
+     * 修改一次"保存并重建"全部落盘）。无实际修改时不暂存
+     */
+    void StashCurrentEntryEdits();
     void SetStatusText(const FString& Text);
     /**
      * 更新面板标题。机型名显示优先级：参数非空用参数（如选中载具条目），
@@ -130,6 +140,22 @@ private:
     /** 候选条目列表（与下拉框选项一一对应） */
     TArray<FSimSettingsEntry> EntryRefs;
     FSimSettingsEntry CurrentEntryRef;
+
+    /** 单个条目的未保存修改（条目 + 当时的完整参数值） */
+    struct FSimPendingEntryEdit
+    {
+        FSimSettingsEntry Entry;
+        TArray<FSimSettingParam> Params;
+    };
+    /**
+     * 按条目显示名暂存的未保存修改：切换条目时行控件会被销毁，
+     * 修改值先暂存到这里，切回时覆盖显示，"保存并重建"时全部条目一次写回。
+     * 保存成功后清空
+     */
+    TMap<FString, FSimPendingEntryEdit> PendingEdits;
+    /** 暂存修改所属的 settings 文件路径：机型"设置"按钮会切换生效文件，换文件后旧暂存作废 */
+    FString PendingEditsFilePath;
+
     /** 面板关联机型（机型条目"设置"按钮呼出时记录），标题始终显示它，随条目切换不丢失 */
     FString PanelModelName;
 
