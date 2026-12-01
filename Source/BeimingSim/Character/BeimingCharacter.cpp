@@ -145,6 +145,7 @@ void ABeimingCharacter::Tick(float DeltaTime)
                 const FAnimMontageInstance* MontInst = AnimInst->GetActiveMontageInstance();
                 UE_LOG(LogTemp, Log, TEXT("[AtkTrace] 蒙太奇播放中: %s 位置 %.2f SlotActive(%s)=%d 实例权重 %.2f"),
                     *Mont->GetName(), AnimInst->Montage_GetPosition(Mont),
+                    *AttackSlotName.ToString(),
                     AnimInst->IsSlotActive(AttackSlotName) ? 1 : 0,
                     MontInst ? MontInst->GetWeight() : -1.f);
             }

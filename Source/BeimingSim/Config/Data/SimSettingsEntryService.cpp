@@ -555,7 +555,7 @@ void FSimSettingsEntryService::GetEntryParams(const FSimSettingsEntry& Entry, TA
 }
 
 bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
-    const TArray<FSimSettingParam>& Params, float ClockSpeed)
+    const TArray<FSimSettingParam>& Params, float ClockSpeed, bool bRecreateSimMode)
 {
     const TSharedPtr<FJsonObject> Root = Repository.LoadSettingsRoot();
     if (!Root)
@@ -685,7 +685,11 @@ bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
     {
         return false;
     }
-    UE_LOG(LogTemp, Log, TEXT("SimConfig: 条目 %s 已写回并重建 SimMode"), *Entry.DisplayName);
-
+    // 批量写回模式（bRecreateSimMode=false）：只落盘，由调用方在全部条目写完后统一重建
+    if (!bRecreateSimMode)
+    {
+        UE_LOG(LogTemp, Log, TEXT("SimConfig: 条目 %s 已写回（批量模式，暂不重建）"), *Entry.DisplayName);
+        return true;
+    }
     return Repository.RecreateSimMode();
 }

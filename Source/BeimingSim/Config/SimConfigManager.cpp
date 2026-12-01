@@ -240,10 +240,11 @@ void ASimConfigManager::GetEntryParams(const FSimSettingsEntry& Entry, TArray<FS
 }
 
 bool ASimConfigManager::ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSettingParam>& Params,
-    float ClockSpeed)
+    float ClockSpeed, bool bRecreateSimMode)
 {
     // 写回+重建成功后，联动把外观切到面板关联机型（内部各服务负责落盘与 RecreateSimMode）
-    const bool bOk = EntryProvider.IsValid() && EntryProvider->ApplyEntryParams(Entry, Params, ClockSpeed);
+    const bool bOk = EntryProvider.IsValid() &&
+        EntryProvider->ApplyEntryParams(Entry, Params, ClockSpeed, bRecreateSimMode);
     if (bOk)
     {
         ApplyPendingModelAppearance();

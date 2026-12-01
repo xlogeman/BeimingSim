@@ -18,8 +18,12 @@ public:
 
     void GetEntryList(TArray<FSimSettingsEntry>& OutEntries) const;
     void GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSettingParam>& OutParams) const;
+    /**
+     * 写回某个条目的参数。bRecreateSimMode=false 时只落盘不重建（供面板批量写回
+     * 多个条目后统一重建一次，避免逐条目重复重建 SimMode）
+     */
     bool ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSettingParam>& Params,
-        float ClockSpeed = -1.f);
+        float ClockSpeed = -1.f, bool bRecreateSimMode = true);
 
     /**
      * 给载具添加一个新传感器设备：在 Vehicles.<VehicleName>.Sensors 下创建
