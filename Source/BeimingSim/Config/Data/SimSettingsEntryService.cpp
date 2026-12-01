@@ -516,11 +516,18 @@ void FSimSettingsEntryService::GetEntryParams(const FSimSettingsEntry& Entry, TA
             OutParams.Insert({ TEXT("Enabled"), TEXT("true"), 0 }, 0);
         }
 
-        // 注入 FOV_Degrees 行：相机自身 CaptureSettings 场景项 > CameraDefaults 场景项 >
-        // 默认 90（AirSim 未配置时 FOV 为 nan，即引擎组件默认 90）
+        // 注入 FOV_Degrees/Width/Height 行：三者都是相机 CaptureSettings 场景项里的字段，
+        // 面板以伪参数形式编辑，应用时写回该相机 CaptureSettings 的全部元素；
+        // 取值优先级：相机自身 CaptureSettings（ImageType 0 场景项）> CameraDefaults 场景项 >
+        // 默认值（AirSim 未配置时 FOV 为 nan 即引擎默认 90，分辨率为 256x144）
         double FovValue = 90.0;
+        double WidthValue = 256.0;
+        double HeightValue = 144.0;
         bool bFoundFov = false;
-        auto FindSceneFov = [&bFoundFov, &FovValue](const TSharedPtr<FJsonObject>& Section)
+        bool bFoundWidth = false;
+        bool bFoundHeight = false;
+        auto FindSceneValues = [&FovValue, &WidthValue, &HeightValue,
+            &bFoundFov, &bFoundWidth, &bFoundHeight](const TSharedPtr<FJsonObject>& Section)
         {
             const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
             TSharedPtr<FJsonValue> Field = Section->TryGetField(TEXT("CaptureSettings"));
@@ -532,25 +539,42 @@ void FSimSettingsEntryService::GetEntryParams(const FSimSettingsEntry& Entry, TA
                     {
                         double ImageType = -1;
                         Obj->TryGetNumberField(TEXT("ImageType"), ImageType);
-                        if (ImageType == 0 && Obj->TryGetNumberField(TEXT("FOV_Degrees"), FovValue))
+                        if (ImageType != 0)
                         {
+                            continue;
+                        }
+                        double Num = 0;
+                        if (Obj->TryGetNumberField(TEXT("FOV_Degrees"), Num))
+                        {
+                            FovValue = Num;
                             bFoundFov = true;
-                            return;
+                        }
+                        if (Obj->TryGetNumberField(TEXT("Width"), Num))
+                        {
+                            WidthValue = Num;
+                            bFoundWidth = true;
+                        }
+                        if (Obj->TryGetNumberField(TEXT("Height"), Num))
+                        {
+                            HeightValue = Num;
+                            bFoundHeight = true;
                         }
                     }
                 }
             }
         };
-        FindSceneFov(Target);
-        if (!bFoundFov)
+        FindSceneValues(Target);
+        if (!bFoundFov || !bFoundWidth || !bFoundHeight)
         {
             if (const TSharedPtr<FJsonObject> Defaults = NavigateObject(Root, { TEXT("CameraDefaults") }))
             {
-                FindSceneFov(Defaults);
+                FindSceneValues(Defaults);
             }
         }
         const int32 InsertIndex = (OutParams.Num() > 0 && OutParams[0].Key == TEXT("Enabled")) ? 1 : 0;
         OutParams.Insert({ TEXT("FOV_Degrees"), FString::Printf(TEXT("%.1f"), FovValue), 1 }, InsertIndex);
+        OutParams.Insert({ TEXT("Width"), FString::FromInt(static_cast<int32>(WidthValue)), 1 }, InsertIndex + 1);
+        OutParams.Insert({ TEXT("Height"), FString::FromInt(static_cast<int32>(HeightValue)), 1 }, InsertIndex + 2);
     }
 }
 
@@ -599,24 +623,23 @@ bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
         Target->SetBoolField(TEXT("Enabled"), true);
     }
 
-    // 相机条目：FOV_Degrees 不是相机对象的直接字段，而是写入该相机 CaptureSettings 的
-    // 全部元素（与运行时 setCameraFoV 对所有 ImageType 生效的语义一致）；
+    // 相机条目：FOV_Degrees/Width/Height 是伪参数，不是相机对象的直接字段，而是写入该相机
+    // CaptureSettings 的全部元素（与运行时 setCameraFoV 对所有 ImageType 生效的语义一致）；
     // 相机尚无 CaptureSettings 时补建 ImageType 0 的场景元素
-    // （AirSim 无该配置时本就全用结构体默认值，因此新建条目只多出 FOV 一个有效字段）
+    // （AirSim 无该配置时本就全用结构体默认值，因此新建条目只多出被编辑的有效字段）
     TArray<FSimSettingParam> RemainingParams;
-    float PendingFov = 0.f;
-    bool bApplyFov = false;
+    TMap<FString, double> PendingCaptureValues;
     for (const FSimSettingParam& Param : Params)
     {
-        if (Entry.bCamera && Param.Key == TEXT("FOV_Degrees") && Param.Type != 3)
+        if (Entry.bCamera && Param.Type != 3 &&
+            (Param.Key == TEXT("FOV_Degrees") || Param.Key == TEXT("Width") || Param.Key == TEXT("Height")))
         {
-            PendingFov = FCString::Atof(*Param.RawValue);
-            bApplyFov = true;
+            PendingCaptureValues.Add(Param.Key, FCString::Atod(*Param.RawValue));
             continue;
         }
         RemainingParams.Add(Param);
     }
-    if (bApplyFov)
+    if (PendingCaptureValues.Num() > 0)
     {
         const TArray<TSharedPtr<FJsonValue>>* CaptureArray = nullptr;
         TSharedPtr<FJsonValue> CaptureField = Target->TryGetField(TEXT("CaptureSettings"));
@@ -626,7 +649,10 @@ bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
             {
                 if (const TSharedPtr<FJsonObject> CaptureObj = AsJsonObject(Elem))
                 {
-                    CaptureObj->SetNumberField(TEXT("FOV_Degrees"), PendingFov);
+                    for (const auto& Pair : PendingCaptureValues)
+                    {
+                        CaptureObj->SetNumberField(Pair.Key, Pair.Value);
+                    }
                 }
             }
         }
@@ -634,7 +660,10 @@ bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
         {
             const TSharedPtr<FJsonObject> SceneCapture = MakeShared<FJsonObject>();
             SceneCapture->SetNumberField(TEXT("ImageType"), 0);
-            SceneCapture->SetNumberField(TEXT("FOV_Degrees"), PendingFov);
+            for (const auto& Pair : PendingCaptureValues)
+            {
+                SceneCapture->SetNumberField(Pair.Key, Pair.Value);
+            }
             Target->SetArrayField(TEXT("CaptureSettings"),
                 { MakeShared<FJsonValueObject>(SceneCapture) });
         }
