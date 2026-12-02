@@ -92,8 +92,6 @@ void ABeimingCharacter::BeginPlay()
     {
         if (UAnimMontage* Montage = MontagePtr.LoadSynchronous())
         {
-            UE_LOG(LogTemp, Log, TEXT("[AtkTrace] BeginPlay: 攻击蒙太奇 %s 长度 %.2f 秒"),
-                *Montage->GetName(), Montage->GetPlayLength());
             AttackMontages.Add(Montage);
         }
         else
@@ -102,8 +100,6 @@ void ABeimingCharacter::BeginPlay()
                 *MontagePtr.ToSoftObjectPath().ToString());
         }
     }
-    UE_LOG(LogTemp, Log, TEXT("[AtkTrace] BeginPlay: 攻击蒙太奇加载完成，共 %d 段（AttackMontageAssets %d 条）"),
-        AttackMontages.Num(), AttackMontageAssets.Num());
 }
 
 void ABeimingCharacter::OnAttackPressed()
