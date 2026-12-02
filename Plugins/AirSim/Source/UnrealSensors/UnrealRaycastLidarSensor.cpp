@@ -2,9 +2,14 @@
 // 射线走 ECC_Visibility 碰撞通道（与 UnrealLidarSensor::shootLaser 同一封装
 // UAirBlueprintLib::GetObstacleAdv），ParallelFor 按列并行，噪声在主线程预生成
 // （mt19937 非线程安全；UnrealLidarSensor 在并行段内直接采样存在竞态，此处规避）。
+// 点云布局 6 floats/点: x, y, z(NED 米) + rgb + intensity + time（圈内相对时间，
+// 秒；供下游 FAST-LIO 逐点去畸变）。time 为该列所在 burst 的真实捕获时刻
+// （仿真时钟，相对圈起始）——同一 tick 的射线共享同一位姿与同一捕获时刻，
+// 不再按方位角推算相位，避免把"单时刻快照"标注成跨越整个扫描周期的假运动。
 #include "UnrealRaycastLidarSensor.h"
 #include "AirBlueprintLib.h"
 #include "common/Common.hpp"
+#include "common/ClockFactory.hpp"
 #include "Async/ParallelFor.h"
 #include "NedTransform.h"
 #include "DrawDebugHelpers.h"
@@ -99,144 +104,181 @@ bool UnrealRaycastLidarSensor::getPointCloud(const msr::airlib::Pose& lidar_pose
     const uint32 measurement_per_cycle = params.measurement_per_cycle;
     const uint32 total_points = number_of_lasers * measurement_per_cycle;
 
-    if (!temp_initialized_ || point_cloud_temp.size() != total_points * 5) {
-        point_cloud_temp.assign(total_points * 5, 0);
+    if (!temp_initialized_ || point_cloud_temp.size() != total_points * 6) {
+        point_cloud_temp.assign(total_points * 6, 0);
         temp_initialized_ = true;
     }
 
     if (number_of_lasers == 0 || h_angles_.Num() == 0)
         return false;
 
+    // 仿真时钟"现在"：本调用内所有射线共享同一捕获时刻（同一位姿、同一 instant）
+    const uint64 now_ns = msr::airlib::ClockFactory::get()->nowNanos();
+    if (cycle_start_ns_ == 0)
+        cycle_start_ns_ = now_ns;
+
     // columns to scan this tick, spread by rotation frequency (fractional remainder carries over)
     float advance = static_cast<float>(delta_time) * params.horizontal_rotation_frequency * measurement_per_cycle;
     scan_pos_ += advance;
     int32 cols_to_scan = static_cast<int32>(scan_pos_);
-    if (cols_to_scan <= 0)
+    if (cols_to_scan <= 0 && pending_cols_ <= 0)
         return false;
     scan_pos_ -= cols_to_scan;
-    // clamp pathological dt (pause/resume spikes): never scan more than one cycle per tick
+    // clamp pathological dt (pause/resume spikes): never accumulate more than one cycle per tick
     if (cols_to_scan > static_cast<int32>(measurement_per_cycle))
         cols_to_scan = measurement_per_cycle;
 
-    // the scan of this tick ends a full cycle → a new frame is complete
-    const bool wrapped = (col_index_ + cols_to_scan) >= static_cast<int32>(measurement_per_cycle);
+    int32 budget = pending_cols_ + cols_to_scan;
+    if (budget <= 0)
+        return false;
+    if (budget > static_cast<int32>(measurement_per_cycle))
+        budget = measurement_per_cycle;
 
-    // ray origin in world (NED, composed from relative poses)
-    const Vector3r start = VectorMath::add(lidar_pose, vehicle_pose).position;
+    // debug points are collected during the parallel loop, drawn afterwards on the game thread
+    TArray<FVector> draw_points;
+    if (params.draw_debug_points)
+        draw_points.Init(FVector::ZeroVector, budget * number_of_lasers);
 
     // pre-generate raw noise samples on this thread (mt19937 is not thread safe);
     // distance-dependent scaling is applied inside the parallel loop per hit
     std::vector<float> noise_buf;
     if (params.generate_noise) {
-        noise_buf.resize(cols_to_scan * number_of_lasers);
+        noise_buf.resize(budget * number_of_lasers);
         for (auto& n : noise_buf)
             n = dist_(gen_);
     }
 
-    // debug points are collected during the parallel loop, drawn afterwards on the game thread
-    TArray<FVector> draw_points;
-    if (params.draw_debug_points)
-        draw_points.Init(FVector::ZeroVector, cols_to_scan * number_of_lasers);
+    // 分段扫描：一次调用的列预算可能跨越整圈边界。跨圈即交付已完成帧，
+    // 剩余列划入新圈（新圈起始时刻 = 跨圈后的真实捕获时刻），杜绝旧实现中
+    // "下一圈的列带着帧首相位时间混进当前帧、随后又被清零跳过"的错位扇区。
+    bool delivered = false;
+    int32 scanned_total = 0;
 
-    for (int32 c = 0; c < cols_to_scan; ++c) {
-        const int32 col = (col_index_ + c) % static_cast<int32>(measurement_per_cycle);
-        const float h_angle = h_angles_[col];
+    // ray origin in world (NED, composed from relative poses)
+    const Vector3r start = VectorMath::add(lidar_pose, vehicle_pose).position;
 
-        ParallelFor(number_of_lasers, [&](int32 laser) {
-            const float v_angle = v_angles_[laser];
-            const int32 noise_index = c * number_of_lasers + laser;
-            const uint32 point_index = (col * number_of_lasers + laser) * 5;
+    while (scanned_total < budget) {
+        const int32 remaining = static_cast<int32>(measurement_per_cycle) - col_index_;
+        const int32 n = FMath::Min(budget - scanned_total, remaining);
 
-            // ray quaternion in lidar frame (angles must be in radians)
-            const Quaternionr ray_q_l = VectorMath::toQuaternion(
-                Utils::degreesToRadians(v_angle),    // pitch - rotation around Y axis
-                0,                                   // roll  - rotation around X axis
-                Utils::degreesToRadians(h_angle));   // yaw   - rotation around Z axis
+        // 本段 burst 的真实捕获时刻（圈内相对秒）：同段所有列同一时刻
+        const double capture_elapsed =
+            static_cast<double>(now_ns - cycle_start_ns_) * 1e-9;
 
-            // ray direction in sensor frame (used to reconstruct the point at hit distance)
-            const Vector3r dir_sensor = VectorMath::rotateVector(VectorMath::front(), ray_q_l, true);
+        for (int32 c = 0; c < n; ++c) {
+            const int32 col = col_index_ + c;
+            const float h_angle = h_angles_[col];
 
-            // ray quaternion in world frame
-            const Quaternionr ray_q_b = VectorMath::coordOrientationAdd(ray_q_l, lidar_pose.orientation);
-            const Quaternionr ray_q_w = VectorMath::coordOrientationAdd(ray_q_b, vehicle_pose.orientation);
-            const Vector3r dir_world_ned = VectorMath::rotateVector(VectorMath::front(), ray_q_w, true);
+            ParallelFor(number_of_lasers, [&](int32 laser) {
+                const float v_angle = v_angles_[laser];
+                const int32 noise_index = (scanned_total + c) * number_of_lasers + laser;
+                const uint32 point_index = (col * number_of_lasers + laser) * 6;
 
-            // NED → Unreal coordinates
-            const Vector3r end = dir_world_ned * params.range + start;
-            FVector start_ue, end_ue;
-            if (external_) {
-                start_ue = ned_transform_->toFVector(start, 100, true);
-                end_ue = ned_transform_->toFVector(end, 100, true);
-            }
-            else {
-                start_ue = ned_transform_->fromLocalNed(start);
-                end_ue = ned_transform_->fromLocalNed(end);
-            }
-            const FVector dir_ue = (end_ue - start_ue).GetSafeNormal();
+                // ray quaternion in lidar frame (angles must be in radians)
+                const Quaternionr ray_q_l = VectorMath::toQuaternion(
+                    Utils::degreesToRadians(v_angle),    // pitch - rotation around Y axis
+                    0,                                   // roll  - rotation around X axis
+                    Utils::degreesToRadians(h_angle));   // yaw   - rotation around Z axis
 
-            FHitResult hit_result = FHitResult(ForceInit);
-            TArray<AActor*> actor_array;
-            const bool is_hit = UAirBlueprintLib::GetObstacleAdv(actor_, start_ue, end_ue, hit_result, actor_array, ECC_Visibility, true, true);
+                // ray direction in sensor frame (used to reconstruct the point at hit distance)
+                const Vector3r dir_sensor = VectorMath::rotateVector(VectorMath::front(), ray_q_l, true);
 
-            // optionally skip hits on marked objects (LidarIgnore tag / ignore physical material)
-            bool ignored = false;
-            if (is_hit && params.ignore_marked) {
-                const AActor* hit_actor = hit_result.GetActor();
-                if (hit_actor && hit_actor->ActorHasTag(FName("LidarIgnore")))
-                    ignored = true;
-                if (hit_result.PhysMaterial.IsValid() &&
-                    hit_result.PhysMaterial.Get()->GetFName().ToString().Contains(TEXT("Lidar_Ignore_PhysicalMaterial")))
-                    ignored = true;
-            }
+                // ray quaternion in world frame
+                const Quaternionr ray_q_b = VectorMath::coordOrientationAdd(ray_q_l, lidar_pose.orientation);
+                const Quaternionr ray_q_w = VectorMath::coordOrientationAdd(ray_q_b, vehicle_pose.orientation);
+                const Vector3r dir_world_ned = VectorMath::rotateVector(VectorMath::front(), ray_q_w, true);
 
-            if (is_hit && !ignored) {
-                // float-precise distance along the ray (cm → m)
-                float distance = hit_result.Distance / 100.0f;
-                if (params.generate_noise) {
-                    // Add noise based on normal distribution taking into account scaling of noise with distance
-                    distance += noise_buf[noise_index] *
-                        (1 + ((hit_result.Distance / 100) / params.range) * (params.noise_distance_scale - 1));
+                // NED → Unreal coordinates
+                const Vector3r end = dir_world_ned * params.range + start;
+                FVector start_ue, end_ue;
+                if (external_) {
+                    start_ue = ned_transform_->toFVector(start, 100, true);
+                    end_ue = ned_transform_->toFVector(end, 100, true);
                 }
-
-                // point in sensor frame (NED, meters)
-                const Vector3r point = dir_sensor * distance;
-
-                // Lambertian intensity from the collision hit normal
-                float final_intensity = 1.0f;
-                if (params.generate_intensity) {
-                    float impact_angle = FVector::DotProduct(-dir_ue, hit_result.ImpactNormal);
-                    impact_angle = FMath::Clamp(FMath::Abs(impact_angle), 0.0f, 1.0f);
-                    final_intensity = impact_angle * params.reflectivity;
+                else {
+                    start_ue = ned_transform_->fromLocalNed(start);
+                    end_ue = ned_transform_->fromLocalNed(end);
                 }
+                const FVector dir_ue = (end_ue - start_ue).GetSafeNormal();
 
-                // stable per-actor segmentation color, 0xRRGGBB packed into a float
-                float rgb = 0;
-                if (params.ground_truth) {
+                FHitResult hit_result = FHitResult(ForceInit);
+                TArray<AActor*> actor_array;
+                const bool is_hit = UAirBlueprintLib::GetObstacleAdv(actor_, start_ue, end_ue, hit_result, actor_array, ECC_Visibility, true, true);
+
+                // optionally skip hits on marked objects (LidarIgnore tag / ignore physical material)
+                bool ignored = false;
+                if (is_hit && params.ignore_marked) {
                     const AActor* hit_actor = hit_result.GetActor();
-                    rgb = paletteColorForActor(hit_actor ? hit_actor->GetName() : FString(""));
+                    if (hit_actor && hit_actor->ActorHasTag(FName("LidarIgnore")))
+                        ignored = true;
+                    if (hit_result.PhysMaterial.IsValid() &&
+                        hit_result.PhysMaterial.Get()->GetFName().ToString().Contains(TEXT("Lidar_Ignore_PhysicalMaterial")))
+                        ignored = true;
                 }
 
-                point_cloud_temp[point_index] = point.x();
-                point_cloud_temp[point_index + 1] = point.y();
-                point_cloud_temp[point_index + 2] = point.z();
-                point_cloud_temp[point_index + 3] = rgb;
-                point_cloud_temp[point_index + 4] = final_intensity;
+                if (is_hit && !ignored) {
+                    // float-precise distance along the ray (cm → m)
+                    float distance = hit_result.Distance / 100.0f;
+                    if (params.generate_noise) {
+                        // Add noise based on normal distribution taking into account scaling of noise with distance
+                        distance += noise_buf[noise_index] *
+                            (1 + ((hit_result.Distance / 100) / params.range) * (params.noise_distance_scale - 1));
+                    }
 
-                if (params.draw_debug_points)
-                    draw_points[noise_index] = hit_result.ImpactPoint;
-            }
-            else {
-                // out of range / no hit: pad with zeros (aligned with GPULidar semantics)
-                point_cloud_temp[point_index] = 0;
-                point_cloud_temp[point_index + 1] = 0;
-                point_cloud_temp[point_index + 2] = 0;
-                point_cloud_temp[point_index + 3] = 0;
-                point_cloud_temp[point_index + 4] = 0;
-            }
-        });
+                    // point in sensor frame (NED, meters)
+                    const Vector3r point = dir_sensor * distance;
+
+                    // Lambertian intensity from the collision hit normal
+                    float final_intensity = 1.0f;
+                    if (params.generate_intensity) {
+                        float impact_angle = FVector::DotProduct(-dir_ue, hit_result.ImpactNormal);
+                        impact_angle = FMath::Clamp(FMath::Abs(impact_angle), 0.0f, 1.0f);
+                        final_intensity = impact_angle * params.reflectivity;
+                    }
+
+                    // stable per-actor segmentation color, 0xRRGGBB packed into a float
+                    float rgb = 0;
+                    if (params.ground_truth) {
+                        const AActor* hit_actor = hit_result.GetActor();
+                        rgb = paletteColorForActor(hit_actor ? hit_actor->GetName() : FString(""));
+                    }
+
+                    point_cloud_temp[point_index] = point.x();
+                    point_cloud_temp[point_index + 1] = point.y();
+                    point_cloud_temp[point_index + 2] = point.z();
+                    point_cloud_temp[point_index + 3] = rgb;
+                    point_cloud_temp[point_index + 4] = final_intensity;
+                    point_cloud_temp[point_index + 5] = static_cast<float>(capture_elapsed);
+
+                    if (params.draw_debug_points)
+                        draw_points[noise_index] = hit_result.ImpactPoint;
+                }
+                else {
+                    // out of range / no hit: pad with zeros (aligned with GPULidar semantics;
+                    // index 5 time stays 0 but the point is dropped downstream via (0,0,0))
+                    point_cloud_temp[point_index] = 0;
+                    point_cloud_temp[point_index + 1] = 0;
+                    point_cloud_temp[point_index + 2] = 0;
+                    point_cloud_temp[point_index + 3] = 0;
+                    point_cloud_temp[point_index + 4] = 0;
+                    point_cloud_temp[point_index + 5] = 0;
+                }
+            });
+        }
+
+        col_index_ += n;
+        scanned_total += n;
+
+        if (col_index_ >= static_cast<int32>(measurement_per_cycle)) {
+            // a full cycle is complete → deliver the frame, start a new cycle
+            point_cloud_final = point_cloud_temp;
+            point_cloud_temp.assign(total_points * 6, 0);
+            col_index_ = 0;
+            cycle_start_ns_ = now_ns;
+            delivered = true;
+        }
     }
-
-    col_index_ = (col_index_ + cols_to_scan) % static_cast<int32>(measurement_per_cycle);
+    pending_cols_ = budget - scanned_total;
 
     if (params.draw_debug_points) {
         for (const FVector& draw_point : draw_points) {
@@ -253,12 +295,7 @@ bool UnrealRaycastLidarSensor::getPointCloud(const msr::airlib::Pose& lidar_pose
         }
     }
 
-    if (wrapped) {
-        point_cloud_final = point_cloud_temp;
-        point_cloud_temp.assign(total_points * 5, 0);
-        return true;
-    }
-    return false;
+    return delivered;
 }
 
 FVector UnrealRaycastLidarSensor::Vector3rToFVector(const Vector3r& input_vector) const

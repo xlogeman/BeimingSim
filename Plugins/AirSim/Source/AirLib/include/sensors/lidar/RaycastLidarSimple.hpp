@@ -1,6 +1,7 @@
 // BEIMING patch: 自研碰撞射线雷达逻辑层。
-// 模式对齐 LidarSimple（每 tick 传入 lidar/vehicle 相对位姿，分帧累积），输出对齐
-// GPULidarData 的 5 floats/点布局。getPointCloud 由 UE 侧（UnrealRaycastLidarSensor）
+// 模式对齐 LidarSimple（每 tick 传入 lidar/vehicle 相对位姿，分帧累积），输出为
+// 6 floats/点布局（x,y,z + rgb + intensity + 圈内相对时间）。getPointCloud 由 UE 侧
+// （UnrealRaycastLidarSensor）
 // 用碰撞场景查询实现，本层不依赖任何渲染资源，也无 Actor 需要管理。
 
 #ifndef msr_airlib_RaycastLidar_hpp
@@ -91,7 +92,7 @@ namespace airlib
 
     protected:
         // point_cloud_temp accumulates the in-progress cycle; point_cloud_final
-        // receives a completed cycle (5 floats per point, sensor frame NED, meters)
+        // receives a completed cycle (6 floats per point, sensor frame NED, meters;
         virtual bool getPointCloud(const Pose& lidar_pose, const Pose& vehicle_pose,
             TTimeDelta delta_time, vector<real_T>& point_cloud_temp, vector<real_T>& point_cloud_final) = 0;
 
