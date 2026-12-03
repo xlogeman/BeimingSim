@@ -12,7 +12,9 @@
 #include "MultirotorPawnEvents.h"
 #include <future>
 
-class MultirotorPawnSimApi : public PawnSimApi
+// BEIMING patch: 类加 AIRSIM_API 导出——BeimingSim 模块的热换装服务直接调用
+// swapAirframe/setSensorHotPlug，必须跨模块可见
+class AIRSIM_API MultirotorPawnSimApi : public PawnSimApi
 {
 public:
     typedef msr::airlib::real_T real_T;
@@ -52,6 +54,19 @@ public:
     {
         return vehicle_api_.get();
     }
+
+    // BEIMING patch: 机型热换装——vehicle_api（含 PX4 MavLink 连接）与物理注册关系
+    // 全部保持不变，仅按 new_vehicle_setting 原地重建物理参数（质量/桨布局/惯量）
+    // 与传感器集。new_setting 必须已由调用方替换进 AirSimSettings::singleton().vehicles，
+    // 且调用方须先 ASimModeBase::pause(true) 暂停物理、在游戏线程调用，结束后再恢复
+    bool swapAirframe(const msr::airlib::AirSimSettings::VehicleSetting* new_vehicle_setting);
+
+    // BEIMING patch: 单传感器热开关（配置面板即时生效）。
+    // bEnabled=false：摘除并销毁该类型全部传感器；
+    // bEnabled=true：先摘同类型旧传感器，再按 setting 创建新传感器并接入 ground truth。
+    // 同样要求调用方暂停物理后于游戏线程调用
+    bool setSensorHotPlug(msr::airlib::SensorBase::SensorType type,
+                          const msr::airlib::AirSimSettings::SensorSetting* setting, bool bEnabled);
 
     virtual msr::airlib::VehicleApiBase* getVehicleApiBase() const override
     {
