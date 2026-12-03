@@ -16,9 +16,18 @@ UnrealImageCapture::~UnrealImageCapture()
 {
 }
 
+// BEIMING patch: 见 CameraAccessMutex() 注释（热换装 vs RPC 取图互斥）
+std::mutex& UnrealImageCapture::CameraAccessMutex()
+{
+    static std::mutex mutex;
+    return mutex;
+}
+
 void UnrealImageCapture::getImages(const std::vector<msr::airlib::ImageCaptureBase::ImageRequest>& requests,
                                    std::vector<msr::airlib::ImageCaptureBase::ImageResponse>& responses) const
 {
+    // BEIMING patch: 与机型热换装（游戏线程重建 cameras_/相机 Actor）互斥
+    std::lock_guard<std::mutex> lock(CameraAccessMutex());
     if (cameras_->valsSize() == 0) {
         for (unsigned int i = 0; i < requests.size(); ++i) {
             responses.push_back(ImageResponse());
