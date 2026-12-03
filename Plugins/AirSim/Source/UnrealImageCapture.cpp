@@ -26,8 +26,10 @@ std::mutex& UnrealImageCapture::CameraAccessMutex()
 void UnrealImageCapture::getImages(const std::vector<msr::airlib::ImageCaptureBase::ImageRequest>& requests,
                                    std::vector<msr::airlib::ImageCaptureBase::ImageResponse>& responses) const
 {
-    // BEIMING patch: 与机型热换装（游戏线程重建 cameras_/相机 Actor）互斥
-    std::lock_guard<std::mutex> lock(CameraAccessMutex());
+    // BEIMING patch: 此处不再全程持锁——getSceneCaptureImage 内部只在"快照+收集"
+    // 快速段持锁，并在阻塞等待游戏线程回调（getScreenshot）之前释放。
+    // 若在此持锁阻塞，会与热换装（游戏线程持同一把锁刷新相机）互锁死等：
+    // RPC 线程等游戏线程回调 → 游戏线程等锁 → 永久卡死
     if (cameras_->valsSize() == 0) {
         for (unsigned int i = 0; i < requests.size(); ++i) {
             responses.push_back(ImageResponse());
@@ -44,38 +46,41 @@ void UnrealImageCapture::getSceneCaptureImage(const std::vector<msr::airlib::Ima
     std::vector<std::shared_ptr<RenderRequest::RenderParams>> render_params;
     std::vector<std::shared_ptr<RenderRequest::RenderResult>> render_results;
 
-    // BEIMING patch: 持锁阶段一次性快照相机指针并校验有效性。后续 OnEndDraw
-    // 延迟回调运行于游戏线程且已释放锁，期间机型热换装/SimMode 重建可能销毁
-    // 相机并重建 cameras_ 映射——回调不得再查映射表或解引用悬空指针
-    // （曾致 EXCPTION_ACCESS_VIOLATION 0x2 崩溃：地面站取图撞上 Tab 切机型）
+    // BEIMING patch: 持锁段 1——一次性快照相机指针并校验有效性 + 改可见性。
+    // 后续 OnEndDraw 延迟回调运行于游戏线程且已释放锁，期间机型热换装/SimMode
+    // 重建可能销毁相机并重建 cameras_ 映射——回调不得再查映射表或解引用悬空
+    // 指针（曾致 EXCPTION_ACCESS_VIOLATION 0x2 崩溃：地面站取图撞上 Tab 切机型）
     std::vector<APIPCamera*> camera_snapshot;
-    camera_snapshot.reserve(requests.size());
-    for (const auto& request : requests) {
-        APIPCamera* camera = nullptr;
-        const auto it = cameras_->find(request.camera_name);
-        if (it != cameras_->getMap().end()) {
-            camera = it->second;
-            if (!IsValid(camera)) {
-                camera = nullptr;
-            }
-        }
-        camera_snapshot.push_back(camera);
-    }
-
     bool visibilityChanged = false;
-    for (unsigned int i = 0; i < requests.size(); ++i) {
-        APIPCamera* camera = camera_snapshot[i];
-        if (camera == nullptr) {
-            continue;
+    {
+        std::lock_guard<std::mutex> lock(CameraAccessMutex());
+        camera_snapshot.reserve(requests.size());
+        for (const auto& request : requests) {
+            APIPCamera* camera = nullptr;
+            const auto it = cameras_->find(request.camera_name);
+            if (it != cameras_->getMap().end()) {
+                camera = it->second;
+                if (!IsValid(camera)) {
+                    camera = nullptr;
+                }
+            }
+            camera_snapshot.push_back(camera);
         }
-        //TODO: may be we should have these methods non-const?
-        if (requests[i].image_type == ImageType::Annotation) {
-            if (camera->GetAnnotationNameExist(requests[i].annotation_name)){
+
+        for (unsigned int i = 0; i < requests.size(); ++i) {
+            APIPCamera* camera = camera_snapshot[i];
+            if (camera == nullptr) {
+                continue;
+            }
+            //TODO: may be we should have these methods non-const?
+            if (requests[i].image_type == ImageType::Annotation) {
+                if (camera->GetAnnotationNameExist(requests[i].annotation_name)){
+                    visibilityChanged = const_cast<UnrealImageCapture*>(this)->updateCameraVisibility(camera, requests[i]) || visibilityChanged;
+                }
+            }
+            else {
                 visibilityChanged = const_cast<UnrealImageCapture*>(this)->updateCameraVisibility(camera, requests[i]) || visibilityChanged;
-			}
-        }
-        else {
-            visibilityChanged = const_cast<UnrealImageCapture*>(this)->updateCameraVisibility(camera, requests[i]) || visibilityChanged;
+            }
         }
     }
 
@@ -86,6 +91,10 @@ void UnrealImageCapture::getSceneCaptureImage(const std::vector<msr::airlib::Ima
     }
 
     UGameViewportClient* gameViewport = nullptr;
+    // BEIMING patch: 持锁段 2——收集渲染参数（解引用快照相机拿 capture/RT）。
+    // 此段结束即释放锁，getScreenshot 阻塞等待游戏线程回调期间不得持锁
+    {
+        std::lock_guard<std::mutex> lock(CameraAccessMutex());
     for (unsigned int i = 0; i < requests.size(); ++i) {
 
         APIPCamera* camera = camera_snapshot[i];
@@ -136,6 +145,7 @@ void UnrealImageCapture::getSceneCaptureImage(const std::vector<msr::airlib::Ima
         bool disable_gamma = false;
         if (requests[i].image_type == ImageCaptureBase::ImageType::Segmentation || requests[i].image_type == ImageCaptureBase::ImageType::Annotation)disable_gamma = true;
         render_params.push_back(std::make_shared<RenderRequest::RenderParams>(capture, textureTarget, requests[i].pixels_as_float, requests[i].compress, disable_gamma));
+    }
     }
 
     if (nullptr == gameViewport) {
