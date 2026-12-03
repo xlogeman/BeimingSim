@@ -56,10 +56,11 @@ public:
     void CloseMenu();
 
     /**
-     * 机型切换路线开关（CVar beiming.HotSwapEnabled，默认 0）：
-     *   0 = 重建路线（现状）：换 settings 文件 + RecreateSimMode，稳定但切换卡顿；
-     *   1 = 机身热换装路线（分步实现中，未接线时置 1 仅打日志并回退重建）。
-     * 后续 DroneAirframeHotSwap 各步骤均以本开关作为统一回退手段。
+     * 机型切换路线开关（CVar beiming.HotSwapEnabled，默认 1）：
+     *   1 = 机身热换装路线（默认）：原地替换物理参数/传感器/相机灯光，
+     *       PX4 断开重连 + 位姿回起飞点，无卡顿；
+     *   0 = 重建路线（回退手段）：换 settings 文件 + RecreateSimMode，
+     *       排查热换装问题时用控制台临时切回。
      */
     static bool IsHotSwapEnabled();
 

@@ -26,13 +26,13 @@
 // AirSim SimHUD：配置面板打开前切换"生效 settings 文件"
 #include "SimHUD/SimHUD.h"
 
-// BEIMING hotswap: 机型切换路线开关（第 0 步打底）。
-// 0 = 重建路线（默认，现状）；1 = 机身热换装路线（分步实现中，未接线时
-// 置 1 仅打日志并回退重建）。后续每步实现都以本开关作为统一回退手段。
+// BEIMING hotswap: 机型切换路线开关。
+// 1 = 机身热换装路线（默认，无卡顿）；0 = 旧重建路线（回退手段，
+// 排查热换装问题时用控制台 beiming.HotSwapEnabled 0 临时切回）。
 TAutoConsoleVariable<int32> CVarBeimingHotSwapEnabled(
     TEXT("beiming.HotSwapEnabled"),
-    0,
-    TEXT("机型切换路线：0=重建 SimMode（默认），1=机身热换装（实现中）"));
+    1,
+    TEXT("机型切换路线：1=机身热换装（默认），0=重建 SimMode（回退）"));
 
 bool AControlTargetSwitcher::IsHotSwapEnabled()
 {
