@@ -898,7 +898,9 @@ namespace airlib
             int failures = 0;
         };
 
-    protected: //methods
+    public: //methods
+        // BEIMING patch: 由 protected 提升为 public——机型热换装时外部需主动
+        // 断开/重连 PX4 链路（DroneAirframeHotSwap 调用）
         virtual void connect()
         {
             if (!connecting_) {
