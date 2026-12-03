@@ -11,6 +11,61 @@ MultirotorPawnSimApi::MultirotorPawnSimApi(const Params& params)
 {
 }
 
+// BEIMING patch: 机型热换装实现。关键约束：
+//  - 不重建 vehicle_api_：PX4 MavLink 连接（TCP/UDP/lockstep）原样保留
+//  - 不替换 multirotor_physics_body_ 指针：FastPhysicsEngine 缓存了 PhysicsBody*，
+//    改为 MultiRotorPhysicsBody::applyAirframeParams 原地重建内容
+//  - vehicle_params_->initialize 会清空并重建传感器（sensor_storage_ RAII 换新），
+//    MavLinkMultirotorApi 持有的 SensorCollection* 指向同一对象，热换装对它透明
+bool MultirotorPawnSimApi::swapAirframe(const AirSimSettings::VehicleSetting* new_vehicle_setting)
+{
+    if (!new_vehicle_setting || !vehicle_params_ || !vehicle_api_ || !multirotor_physics_body_) {
+        return false;
+    }
+    try {
+        // 重建机型参数与传感器集（setupParams 回到框架默认值，
+        // 再套用新 settings 的 PhysicsParams/Sensors 覆盖）
+        vehicle_params_->initialize(new_vehicle_setting);
+        multirotor_physics_body_->applyAirframeParams();
+    }
+    catch (const std::exception& e) {
+        Utils::log(Utils::stringf("swapAirframe failed: %s", e.what()), Utils::kLogLevelError);
+        return false;
+    }
+
+    //桨叶数量/状态与新机型对齐（旧值长度可能不同）
+    rotor_count_ = multirotor_physics_body_->wrenchVertexCount();
+    rotor_actuator_info_.assign(rotor_count_, RotorActuatorInfo());
+    rotor_states_.rotors.assign(rotor_count_, RotorParameters());
+    return true;
+}
+
+bool MultirotorPawnSimApi::setSensorHotPlug(msr::airlib::SensorBase::SensorType type,
+                                            const AirSimSettings::SensorSetting* setting, bool bEnabled)
+{
+    if (!vehicle_params_ || !multirotor_physics_body_) {
+        return false;
+    }
+    try {
+        // 先摘除该类型全部旧传感器（避免同类型叠加）
+        vehicle_params_->removeSensorsByType(type);
+        if (!bEnabled) {
+            return true;
+        }
+        if (!vehicle_params_->addSensorFromSettings(setting)) {
+            return false;
+        }
+        // 新传感器接入 ground truth（kinematics/environment）
+        multirotor_physics_body_->attachSensor(
+            vehicle_params_->getSensors().getMutableByType(type));
+    }
+    catch (const std::exception& e) {
+        Utils::log(Utils::stringf("setSensorHotPlug failed: %s", e.what()), Utils::kLogLevelError);
+        return false;
+    }
+    return true;
+}
+
 void MultirotorPawnSimApi::initialize()
 {
     PawnSimApi::initialize();
