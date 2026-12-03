@@ -55,6 +55,14 @@ public:
     /** 收起菜单（已收起时无操作）；settings.json 配置面板随 OnMenuToggled 联动收起 */
     void CloseMenu();
 
+    /**
+     * 机型切换路线开关（CVar beiming.HotSwapEnabled，默认 0）：
+     *   0 = 重建路线（现状）：换 settings 文件 + RecreateSimMode，稳定但切换卡顿；
+     *   1 = 机身热换装路线（分步实现中，未接线时置 1 仅打日志并回退重建）。
+     * 后续 DroneAirframeHotSwap 各步骤均以本开关作为统一回退手段。
+     */
+    static bool IsHotSwapEnabled();
+
     /** 自动扫描的根目录（递归），其中所有 AFlyingPawn 子类蓝图都会出现在菜单里 */
     UPROPERTY(EditAnywhere, Category = "DroneSwitch")
     FString ScanPath = TEXT("/Game/UAV");
