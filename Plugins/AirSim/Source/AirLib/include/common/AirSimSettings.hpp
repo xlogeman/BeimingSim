@@ -1112,7 +1112,12 @@ namespace airlib
             auto simmode_name = loaded.getString("SimMode", "Multirotor");
             Settings vehicle_json;
             std::unique_ptr<VehicleSetting> setting;
-            if (loaded.getChild(vehicle_name, vehicle_json)) {
+            // BEIMING fix: 载具配置在 "Vehicles" 层级之下（与 loadVehiclesString
+            // 的 getChild("Vehicles") → getChild(key) 两级结构一致），
+            // 此前直接在根层级找载具名，永远解析失败
+            Settings vehicles_child;
+            if (loaded.getChild("Vehicles", vehicles_child) &&
+                vehicles_child.getChild(vehicle_name, vehicle_json)) {
                 try {
                     setting = createVehicleSetting(simmode_name, vehicle_json, vehicle_name,
                                                    sensor_defaults, camera_defaults);
