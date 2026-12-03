@@ -161,6 +161,11 @@ public:
 
     virtual bool isPaused() const;
     virtual void pause(bool is_paused);
+
+    // BEIMING hotswap: 等待在途物理拍执行完毕（默认无物理世界，空实现）。
+    // pause(true) 只阻止新拍开始，不等待正在执行的一拍——热换装紧随其后
+    // 销毁传感器时会撞上物理线程（曾致 RaycastLidar 点云缓冲 UAF 崩溃）
+    virtual void waitForPhysicsDrain() {}
     virtual void continueForTime(double seconds);
     virtual void continueForFrames(uint32_t frames);
 
