@@ -99,6 +99,16 @@ namespace airlib
             kinematics_->setParent(this);
         }
 
+        // BEIMING patch: 机身热换装用——仅更新质量/惯量，保留 kinematics/environment
+        // 指针与当前运动状态（换机型不重置位置速度）
+        void initialize(real_T mass, const Matrix3x3r& inertia)
+        {
+            mass_ = mass;
+            mass_inv_ = 1.0f / mass;
+            inertia_ = inertia;
+            inertia_inv_ = inertia_.inverse();
+        }
+
         //enable physics body detection
         virtual UpdatableObject* getPhysicsBody() override
         {

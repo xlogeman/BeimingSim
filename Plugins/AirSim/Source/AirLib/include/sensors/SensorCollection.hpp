@@ -57,6 +57,36 @@ namespace airlib
             }
         }
 
+        // BEIMING patch: 传感器热插拔——按类型摘除全部传感器。
+        // 返回被摘除的裸指针列表（shared_ptr 所有权仍在创建方 storage 中，
+        // 调用方负责同步清空 storage 使对象真正销毁）
+        vector<SensorBasePtr> removeByType(SensorBase::SensorType type)
+        {
+            vector<SensorBasePtr> removed;
+            auto type_int = static_cast<uint>(type);
+            const auto& it = sensors_.find(type_int);
+            if (it != sensors_.end()) {
+                for (auto& sensor : *it->second) {
+                    removed.push_back(sensor);
+                }
+                sensors_.erase(it);
+            }
+            return removed;
+        }
+
+        // BEIMING patch: 可变版本 getByType（热插拔后对新传感器初始化用）
+        SensorBase* getMutableByType(SensorBase::SensorType type, uint index = 0)
+        {
+            auto type_int = static_cast<uint>(type);
+            const auto& it = sensors_.find(type_int);
+            if (it == sensors_.end()) {
+                return nullptr;
+            }
+            else {
+                return it->second->at(index);
+            }
+        }
+
         void initialize(const Kinematics::State* kinematics, const Environment* environment)
         {
             for (auto& pair : sensors_) {

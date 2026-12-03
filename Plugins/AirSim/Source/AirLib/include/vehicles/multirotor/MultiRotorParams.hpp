@@ -5,6 +5,7 @@
 #define msr_airlib_MultiRotorParameters_hpp
 
 #include "common/Common.hpp"
+#include <algorithm>
 #include "RotorParams.hpp"
 #include "sensors/SensorCollection.hpp"
 #include "sensors/SensorFactory.hpp"
@@ -97,6 +98,35 @@ namespace airlib
             const auto& sensor_settings = vehicle_setting->sensors;
 
             getSensorFactory()->createSensorsFromSettings(sensor_settings, sensors_, sensor_storage_);
+        }
+
+        // BEIMING patch: 传感器热插拔（配置面板运行时开关某类传感器）
+        // 创建并挂载一个传感器（setting->enabled 为 false 时返回 false）；
+        // 新传感器需调用方随 physics body 的 attachSensor 接入 ground truth
+        bool addSensorFromSettings(const AirSimSettings::SensorSetting* sensor_setting)
+        {
+            if (sensor_setting == nullptr || !sensor_setting->enabled)
+                return false;
+            auto sensor = getSensorFactory()->createSensorFromSettings(sensor_setting);
+            if (!sensor)
+                return false;
+            sensor_storage_.push_back(sensor);
+            sensors_.insert(sensor.get(), sensor_setting->sensor_type);
+            return true;
+        }
+
+        // 摘除某类型的全部传感器并销毁（storage 同步清理）。
+        // 调用方必须已暂停物理/确保无并发读取
+        uint removeSensorsByType(SensorBase::SensorType type)
+        {
+            auto removed = sensors_.removeByType(type);
+            for (auto* raw : removed) {
+                sensor_storage_.erase(
+                    std::remove_if(sensor_storage_.begin(), sensor_storage_.end(),
+                                   [raw](const std::shared_ptr<SensorBase>& p) { return p.get() == raw; }),
+                    sensor_storage_.end());
+            }
+            return static_cast<uint>(removed.size());
         }
 
         // Applies physics parameter overrides from the vehicle's "PhysicsParams" section in
