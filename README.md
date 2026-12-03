@@ -88,6 +88,8 @@ BeimingSim/
 改动 `Source/AirLib/` 下任何源码/头文件后，按顺序执行（PowerShell）：
 
 ```powershell
+cd D:\A_Code\MyProject\BeimingSim
+
 # 1. 重编 AirLib 库（改头文件导致类布局变化时必须用 /t:Rebuild 全量）
 & "D:\VisualStudio\MSBuild\Current\Bin\MSBuild.exe" `
     "Plugins\AirSim\Source\AirLib\AirLib.vcxproj" `

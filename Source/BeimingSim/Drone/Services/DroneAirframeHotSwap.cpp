@@ -103,10 +103,18 @@ namespace
             return false;
         }
 
-        // 2. 替换 singleton 里的载具配置：此后一切 getVehicleSetting() 读取新机型
-        Settings.vehicles[VehicleName] = std::move(Parsed);
+        // 2. 替换载具配置：必须通过插件模块导出的 installVehicleSetting——
+        //    header-only AirLib 使 AirSimSettings::singleton() 在游戏模块与
+        //    AirSim 插件模块各有一份实例，直接改本模块那份对 PawnSimApi 侧
+        //    （相机/灯光刷新读 getVehicleSetting()）完全不可见，相机永远
+        //    使用主 settings.json 的旧位置（切 X100/X300 画面不在 settings 位）
         const msr::airlib::AirSimSettings::VehicleSetting* NewSetting =
-            Settings.vehicles[VehicleName].get();
+            MultirotorPawnSimApi::installVehicleSetting(
+                VehicleName, std::move(Parsed));
+        if (!NewSetting)
+        {
+            return false;
+        }
 
         // 3. 暂停物理 → 断开 PX4 → 原地热换装 → 相机/灯光刷新 → 整体重置回
         //    初始起飞点 → 恢复物理 → 重连 PX4。

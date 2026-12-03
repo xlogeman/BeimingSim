@@ -11,6 +11,20 @@ MultirotorPawnSimApi::MultirotorPawnSimApi(const Params& params)
 {
 }
 
+// BEIMING patch: 把新载具配置装进插件模块自己的 AirSimSettings 单例（见头文件注释：
+// header-only AirLib 导致各模块各有一份 singleton() 静态实例，必须在本模块内替换）
+const AirSimSettings::VehicleSetting* MultirotorPawnSimApi::installVehicleSetting(
+    const std::string& vehicle_name,
+    std::unique_ptr<AirSimSettings::VehicleSetting> setting)
+{
+    if (!setting) {
+        return nullptr;
+    }
+    const AirSimSettings::VehicleSetting* installed = setting.get();
+    AirSimSettings::singleton().vehicles[vehicle_name] = std::move(setting);
+    return installed;
+}
+
 // BEIMING patch: 机型热换装实现。关键约束：
 //  - 不重建 vehicle_api_：PX4 MavLink 连接（TCP/UDP/lockstep）原样保留
 //  - 不替换 multirotor_physics_body_ 指针：FastPhysicsEngine 缓存了 PhysicsBody*，

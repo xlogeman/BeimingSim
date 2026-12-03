@@ -57,9 +57,20 @@ public:
 
     // BEIMING patch: 机型热换装——vehicle_api（含 PX4 MavLink 连接）与物理注册关系
     // 全部保持不变，仅按 new_vehicle_setting 原地重建物理参数（质量/桨布局/惯量）
-    // 与传感器集。new_setting 必须已由调用方替换进 AirSimSettings::singleton().vehicles，
+    // 与传感器集。new_setting 由 installVehicleSetting 返回（已在插件模块单例中），
     // 且调用方须先 ASimModeBase::pause(true) 暂停物理、在游戏线程调用，结束后再恢复
     bool swapAirframe(const msr::airlib::AirSimSettings::VehicleSetting* new_vehicle_setting);
+
+    // BEIMING patch: 把新载具配置装进 AirSim 插件模块自己的 AirSimSettings 单例。
+    // AirLib 为 header-only（AIRLIB_HEADER_ONLY=1），AirSimSettings::singleton() 的
+    // 函数局部静态在每个包含它的模块各有一份——BeimingSim 游戏模块直接改
+    // singleton().vehicles 改的是游戏模块那份，插件侧 getVehicleSetting()（相机/
+    // 灯光刷新、HUD 等）读的永远是启动时主 settings.json 的旧值。本函数定义在
+    // 插件 .cpp 中，编译进 AirSim 模块，保证改的是插件侧单例。
+    // 返回装进单例的裸指针，供 swapAirframe 使用（所有权归单例）
+    static const msr::airlib::AirSimSettings::VehicleSetting* installVehicleSetting(
+        const std::string& vehicle_name,
+        std::unique_ptr<msr::airlib::AirSimSettings::VehicleSetting> setting);
 
     // BEIMING patch: 单传感器热开关（配置面板即时生效）。
     // bEnabled=false：摘除并销毁该类型全部传感器；
