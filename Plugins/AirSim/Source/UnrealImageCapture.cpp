@@ -44,11 +44,30 @@ void UnrealImageCapture::getSceneCaptureImage(const std::vector<msr::airlib::Ima
     std::vector<std::shared_ptr<RenderRequest::RenderParams>> render_params;
     std::vector<std::shared_ptr<RenderRequest::RenderResult>> render_results;
 
-    
+    // BEIMING patch: 持锁阶段一次性快照相机指针并校验有效性。后续 OnEndDraw
+    // 延迟回调运行于游戏线程且已释放锁，期间机型热换装/SimMode 重建可能销毁
+    // 相机并重建 cameras_ 映射——回调不得再查映射表或解引用悬空指针
+    // （曾致 EXCPTION_ACCESS_VIOLATION 0x2 崩溃：地面站取图撞上 Tab 切机型）
+    std::vector<APIPCamera*> camera_snapshot;
+    camera_snapshot.reserve(requests.size());
+    for (const auto& request : requests) {
+        APIPCamera* camera = nullptr;
+        const auto it = cameras_->find(request.camera_name);
+        if (it != cameras_->getMap().end()) {
+            camera = it->second;
+            if (!IsValid(camera)) {
+                camera = nullptr;
+            }
+        }
+        camera_snapshot.push_back(camera);
+    }
 
     bool visibilityChanged = false;
     for (unsigned int i = 0; i < requests.size(); ++i) {
-        APIPCamera* camera = cameras_->at(requests.at(i).camera_name);
+        APIPCamera* camera = camera_snapshot[i];
+        if (camera == nullptr) {
+            continue;
+        }
         //TODO: may be we should have these methods non-const?
         if (requests[i].image_type == ImageType::Annotation) {
             if (camera->GetAnnotationNameExist(requests[i].annotation_name)){
@@ -69,14 +88,21 @@ void UnrealImageCapture::getSceneCaptureImage(const std::vector<msr::airlib::Ima
     UGameViewportClient* gameViewport = nullptr;
     for (unsigned int i = 0; i < requests.size(); ++i) {
 
-        APIPCamera* camera = cameras_->at(requests.at(i).camera_name);
+        APIPCamera* camera = camera_snapshot[i];
+
+        responses.push_back(ImageResponse());
+        ImageResponse& response = responses.at(i);
+        if (camera == nullptr) {
+            // BEIMING patch: 相机已被热换装/重建销毁——本帧该请求回占位错误，
+            // 不再解引用（旧代码此处直接解引用悬空指针）
+            response.message = "Camera is not available (airframe swapping or camera removed)";
+            continue;
+        }
 
         if (gameViewport == nullptr) {
             gameViewport = camera->GetWorld()->GetGameViewport();
         }
 
-        responses.push_back(ImageResponse());
-        ImageResponse& response = responses.at(i);          
         UTextureRenderTarget2D* textureTarget = nullptr;
         USceneCaptureComponent2D* capture = nullptr;
         if (requests[i].image_type == ImageType::Annotation) {
@@ -116,12 +142,18 @@ void UnrealImageCapture::getSceneCaptureImage(const std::vector<msr::airlib::Ima
         return;
     }
 
-    auto query_camera_pose_cb = [this, &requests, &responses]() {
+    auto query_camera_pose_cb = [this, &requests, &responses, camera_snapshot]() {
         size_t count = requests.size();
         for (size_t i = 0; i < count; i++) {
             const ImageRequest& request = requests.at(i);
-            APIPCamera* camera = cameras_->at(request.camera_name);
             ImageResponse& response = responses.at(i);
+            // BEIMING patch: 只碰持锁阶段拍下的快照，且逐个复核 IsValid——
+            // 回调执行时相机可能刚被热换装/重建销毁（UObject 已置 Garbage 但
+            // 尚未 GC），此时跳过位姿填充，避免解引用悬空指针
+            APIPCamera* camera = camera_snapshot.at(i);
+            if (camera == nullptr || !IsValid(camera)) {
+                continue;
+            }
             auto camera_pose = camera->getPose();
             response.camera_position = camera_pose.position;
             response.camera_orientation = camera_pose.orientation;
@@ -142,10 +174,12 @@ void UnrealImageCapture::getSceneCaptureImage(const std::vector<msr::airlib::Ima
 
         if (use_safe_method) {
             // Currently, we don't have a way to synthronize image capturing and camera pose when safe method is used,
-            APIPCamera* camera = cameras_->at(request.camera_name);
-            msr::airlib::Pose pose = camera->getPose();
-            response.camera_position = pose.position;
-            response.camera_orientation = pose.orientation;
+            APIPCamera* camera = camera_snapshot[i];
+            if (camera != nullptr && IsValid(camera)) {
+                msr::airlib::Pose pose = camera->getPose();
+                response.camera_position = pose.position;
+                response.camera_orientation = pose.orientation;
+            }
         }
         response.pixels_as_float = request.pixels_as_float;
         response.compress = request.compress;
