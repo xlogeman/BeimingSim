@@ -27,6 +27,24 @@ bool MultirotorPawnSimApi::swapAirframe(const AirSimSettings::VehicleSetting* ne
         // 再套用新 settings 的 PhysicsParams/Sensors 覆盖）
         vehicle_params_->initialize(new_vehicle_setting);
         multirotor_physics_body_->applyAirframeParams();
+
+        // BEIMING debug: 转储重建后的实际参数，供热换装行为比对
+        {
+            const auto& p = vehicle_params_->getParams();
+            const real_T arm0 = p.rotor_poses.empty()
+                ? 0 : static_cast<real_T>(std::sqrt(
+                      std::pow(p.rotor_poses[0].position.x(), 2) +
+                      std::pow(p.rotor_poses[0].position.y(), 2)));
+            Utils::log(Utils::stringf(
+                "swapAirframe result: rotor_count=%d mass=%.3f arm=%.3f rotor_z=%.3f "
+                "CT=%.5f CP=%.5f max_rpm=%.0f prop_d=%.3f max_thrust=%.2f tilt_angle=%.3f drag=%.3f",
+                p.rotor_count, p.mass, arm0,
+                p.rotor_poses.empty() ? 0.0f : p.rotor_poses[0].position.z(),
+                p.rotor_params.C_T, p.rotor_params.C_P, p.rotor_params.max_rpm,
+                p.rotor_params.propeller_diameter, p.rotor_params.max_thrust,
+                p.rotor_params.max_tilt_angle, p.linear_drag_coefficient),
+                Utils::kLogLevelInfo);
+        }
     }
     catch (const std::exception& e) {
         Utils::log(Utils::stringf("swapAirframe failed: %s", e.what()), Utils::kLogLevelError);
