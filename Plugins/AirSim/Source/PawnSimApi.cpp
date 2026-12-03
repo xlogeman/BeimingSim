@@ -135,28 +135,6 @@ void PawnSimApi::refreshCamerasAndLightsFromSettings()
     std::lock_guard<std::mutex> lock(UnrealImageCapture::CameraAccessMutex());
     setupCamerasFromSettings(params_.cameras);
     setupLightsFromSettings(params_.lights);
-
-    // BEIMING debug: 转储刷新后各相机位姿，供热换装相机位置比对
-    {
-        const auto& vehicle_cameras = getVehicleSetting()->cameras;
-        const auto& camera_defaults = AirSimSettings::singleton().camera_defaults;
-        for (const auto& pair : cameras_.getMap()) {
-            APIPCamera* camera = pair.second;
-            if (!IsValid(camera) || !camera->GetRootComponent())
-                continue;
-            const FVector WorldLoc = camera->GetActorLocation();
-            const FVector RelLoc = camera->GetRootComponent()->GetRelativeLocation();
-            const FString ActorName = camera->GetName();
-            const FString ParentName = camera->GetRootComponent()->GetAttachParent()
-                ? camera->GetRootComponent()->GetAttachParent()->GetName() : TEXT("none");
-            // settings 期望位置（NED 米）
-            const auto& setting = Utils::findOrDefault(vehicle_cameras, pair.first, camera_defaults);
-            UE_LOG(LogTemp, Log, TEXT("CameraRefresh: key=%s actor=%s parent=%s rel=(%.2f, %.2f, %.2f) world=(%.1f, %.1f, %.1f) setting_pos=(%.2f, %.2f, %.2f)"),
-                UTF8_TO_TCHAR(pair.first.c_str()), *ActorName, *ParentName,
-                RelLoc.X, RelLoc.Y, RelLoc.Z, WorldLoc.X, WorldLoc.Y, WorldLoc.Z,
-                setting.position.x(), setting.position.y(), setting.position.z());
-        }
-    }
 }
 
 void PawnSimApi::setupCamerasFromSettings(const common_utils::UniqueValueMap<std::string, APIPCamera*>& cameras)

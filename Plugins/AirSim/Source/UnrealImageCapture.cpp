@@ -49,7 +49,7 @@ void UnrealImageCapture::getSceneCaptureImage(const std::vector<msr::airlib::Ima
     // BEIMING patch: 持锁段 1——一次性快照相机指针并校验有效性 + 改可见性。
     // 后续 OnEndDraw 延迟回调运行于游戏线程且已释放锁，期间机型热换装/SimMode
     // 重建可能销毁相机并重建 cameras_ 映射——回调不得再查映射表或解引用悬空
-    // 指针（曾致 EXCPTION_ACCESS_VIOLATION 0x2 崩溃：地面站取图撞上 Tab 切机型）
+    // 指针（曾致 EXCEPTION_ACCESS_VIOLATION 0x2 崩溃：地面站取图撞上 Tab 切机型）
     std::vector<APIPCamera*> camera_snapshot;
     bool visibilityChanged = false;
     {
