@@ -24,6 +24,19 @@
 // AirSim SimHUD：配置面板打开前切换"生效 settings 文件"
 #include "SimHUD/SimHUD.h"
 
+// BEIMING hotswap: 机型切换路线开关（第 0 步打底）。
+// 0 = 重建路线（默认，现状）；1 = 机身热换装路线（分步实现中，未接线时
+// 置 1 仅打日志并回退重建）。后续每步实现都以本开关作为统一回退手段。
+TAutoConsoleVariable<int32> CVarBeimingHotSwapEnabled(
+    TEXT("beiming.HotSwapEnabled"),
+    0,
+    TEXT("机型切换路线：0=重建 SimMode（默认），1=机身热换装（实现中）"));
+
+bool AControlTargetSwitcher::IsHotSwapEnabled()
+{
+    return CVarBeimingHotSwapEnabled.GetValueOnGameThread() != 0;
+}
+
 AControlTargetSwitcher::AControlTargetSwitcher()
 {
     PrimaryActorTick.bCanEverTick = false;
@@ -469,6 +482,11 @@ void AControlTargetSwitcher::ApplyModel(int32 Index)
     CurrentModelIndex = Index;
     const FString Name = DisplayNames.IsValidIndex(Index) ? DisplayNames[Index]
         : DiscoveredClasses[Index].ToSoftObjectPath().GetAssetName();
+    // BEIMING hotswap: 开关置 1 时走机身热换装路线（分步实现中，未接线前仅提示并回退）
+    if (IsHotSwapEnabled())
+    {
+        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: HotSwap 开关已开，但热换装路线尚未实现（机型 %s），本次回退重建路线"), *Name);
+    }
     // 换外观后按机型切换 settings 文件并整体重置（等效重新点击 Play）：
     // 存在 settings_<机型>.json 时传感器/PhysicsParams 等按新机型配置重建生效
     FDroneSettingsSwitcher SettingsSwitcher(GetWorld());
