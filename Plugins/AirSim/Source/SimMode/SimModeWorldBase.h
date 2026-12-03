@@ -31,6 +31,7 @@ public:
 
     virtual bool isPaused() const override;
     virtual void pause(bool is_paused) override;
+    virtual void waitForPhysicsDrain() override;
     virtual void continueForTime(double seconds) override;
     virtual void continueForFrames(uint32_t frames) override;
 

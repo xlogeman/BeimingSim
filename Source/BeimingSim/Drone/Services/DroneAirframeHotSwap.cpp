@@ -120,6 +120,10 @@ namespace
         }
 
         SimMode->pause(true);
+        // BEIMING hotswap: pause 只拦新拍不排在途拍——先等物理线程当前一拍
+        // （可能正在更新 RaycastLidar 等传感器）执行完，再动传感器/物理对象，
+        // 否则游戏线程销毁传感器与物理线程更新并发 → UAF 崩溃
+        SimMode->waitForPhysicsDrain();
         if (MavApi)
         {
             MavApi->disconnect();

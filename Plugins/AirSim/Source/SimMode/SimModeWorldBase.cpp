@@ -98,6 +98,15 @@ void ASimModeWorldBase::pause(bool is_paused)
     ASimModeBase::pause(is_paused);
 }
 
+// BEIMING hotswap: pause(true) 只设标志、不等待在途拍；此处用 executor 的
+// 每拍互斥锁做"排空"——若物理线程正在执行一拍则阻塞等它跑完，paused_
+// 已置位（调用方先 pause(true)）不会再开新拍，返回后传感器可安全重建
+void ASimModeWorldBase::waitForPhysicsDrain()
+{
+    physics_world_->lock();
+    physics_world_->unlock();
+}
+
 void ASimModeWorldBase::continueForTime(double seconds)
 {
     int64 start_frame_number = UKismetSystemLibrary::GetFrameCount();
