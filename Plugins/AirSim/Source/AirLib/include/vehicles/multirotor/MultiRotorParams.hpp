@@ -69,6 +69,12 @@ namespace airlib
             sensor_storage_.clear();
             sensors_.clear();
 
+            // BEIMING patch: 热换装语义=重新构造。setupFrame* 系列对 params_ 是
+            // 覆盖式赋值但**不重置 rotor_params**（max_tilt_angle 等只在首次
+            // 构造时是默认值）——不重置则跨机型残留（曾致切回四旋翼后
+            // tilt_angle=0.44 残留，PX4 通道 2/3 电机油门被当倾转指令 → 起飞乱飞）
+            params_ = Params();
+
             setupParams();
 
             applyPhysicsParamsFromSettings(vehicle_setting);
