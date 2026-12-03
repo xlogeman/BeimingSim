@@ -10,6 +10,6 @@ public class BeimingSimEditorTarget : TargetRules
 		Type = TargetType.Editor;
 		DefaultBuildSettings = BuildSettingsVersion.V7;
 		IncludeOrderVersion = EngineIncludeOrderVersion.Unreal5_8;
-		ExtraModuleNames.Add("BeimingSim");
+		ExtraModuleNames.AddRange(new string[] { "BeimingSim", "BeimingSimEditor" });
 	}
 }
