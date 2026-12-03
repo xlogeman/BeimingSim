@@ -1,4 +1,5 @@
 #include "PawnSimApi.h"
+#include <mutex>
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "Kismet/KismetSystemLibrary.h"
@@ -123,6 +124,17 @@ void PawnSimApi::detectUsbRc()
                                                std::to_string(joystick_state_.connection_error_code),
                                                LogDebugLevel::Informational);
     }
+}
+
+// BEIMING patch: 机型热换装后的渲染侧刷新——相机/灯光都按稳定名复用重建，
+// 隐含依赖"getVehicleSetting() 已指向新机型配置"（调用方先替换 singleton.vehicles）
+void PawnSimApi::refreshCamerasAndLightsFromSettings()
+{
+    // BEIMING patch: 重建期间 RPC 线程可能在取图（UnrealImageCapture::getImages
+    // 直接 cameras_->at 并解引用相机裸指针），持同一把锁防止并发 UAF
+    std::lock_guard<std::mutex> lock(UnrealImageCapture::CameraAccessMutex());
+    setupCamerasFromSettings(params_.cameras);
+    setupLightsFromSettings(params_.lights);
 }
 
 void PawnSimApi::setupCamerasFromSettings(const common_utils::UniqueValueMap<std::string, APIPCamera*>& cameras)

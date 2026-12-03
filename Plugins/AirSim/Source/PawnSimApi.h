@@ -29,7 +29,9 @@
 
 #include "PawnEvents.h"
 
-class PawnSimApi : public msr::airlib::VehicleSimApiBase
+// BEIMING patch: 类加 AIRSIM_API 导出——BeimingSim 模块的机型热换装服务
+// 直接调用 getPawn/refreshCamerasAndLightsFromSettings，必须跨模块可见
+class AIRSIM_API PawnSimApi : public msr::airlib::VehicleSimApiBase
 {
 public: //types
     typedef msr::airlib::GeoPoint GeoPoint;
@@ -157,6 +159,10 @@ public: //Unreal specific methods
 
     void possess();
     void setRCForceFeedback(float rumble_strength, float auto_center);
+
+    // BEIMING patch: 机型热换装后的渲染侧刷新——按（已被调用方替换进 singleton 的）
+    // 新 VehicleSetting 复用/重配相机与灯光（复用逻辑见 createCamerasFromSettings v3 注释）
+    void refreshCamerasAndLightsFromSettings();
 
 private: //methods
     bool canTeleportWhileMove() const;
