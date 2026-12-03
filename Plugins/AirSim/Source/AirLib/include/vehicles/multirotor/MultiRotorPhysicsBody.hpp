@@ -149,6 +149,29 @@ namespace airlib
             return rotors_.at(rotor_index).getOutput();
         }
 
+        // BEIMING patch: 机身热换装——对象不变（FastPhysicsEngine 缓存的 PhysicsBody*
+        // 指针不失效），原地按 params_ 当前内容重建质量/惯量/桨布局/阻力面/传感器。
+        // 调用前调用方需先 MultiRotorParams::initialize(new_setting) 并暂停物理引擎
+        void applyAirframeParams()
+        {
+            const auto& params = params_->getParams();
+            // 仅更新质量/惯量：保留 kinematics/environment 指针与当前运动状态
+            PhysicsBody::initialize(params.mass, params.inertia);
+
+            createRotors(*params_, rotors_, &getEnvironment());
+            createDragVertices();
+
+            initSensors(*params_, getKinematics(), getEnvironment());
+        }
+
+        // BEIMING patch: 热插拔新传感器接入 ground truth（kinematics/environment）
+        void attachSensor(SensorBase* sensor)
+        {
+            if (sensor) {
+                sensor->initialize(&getKinematics(), &getEnvironment());
+            }
+        }
+
         virtual ~MultiRotorPhysicsBody() = default;
 
     private: //methods
