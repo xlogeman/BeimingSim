@@ -1090,6 +1090,44 @@ namespace airlib
             return vehicle_setting;
         }
 
+        // BEIMING patch: 机型热换装——从任意 settings 文件解析某载具的 VehicleSetting。
+        // 临时借用 Settings 单例加载目标文件，解析完成后恢复原 settings.json，
+        // 不影响 AirSimSettings::singleton() 已解析的全局状态。
+        // 失败（文件不存在/无该载具）返回 nullptr
+    public:
+        static std::unique_ptr<VehicleSetting> loadVehicleSettingFromFile(
+            const std::string& file_path, const std::string& vehicle_name,
+            std::map<std::string, std::shared_ptr<SensorSetting>>& sensor_defaults,
+            const CameraSetting& camera_defaults)
+        {
+            const std::string active_file = Settings::singleton().getFullFilePath();
+
+            Settings& loaded = Settings::loadJSonFile(file_path);
+            if (!loaded.isLoadSuccess()) {
+                if (!active_file.empty() && active_file != file_path)
+                    Settings::loadJSonFile(active_file);
+                return nullptr;
+            }
+
+            auto simmode_name = loaded.getString("SimMode", "Multirotor");
+            Settings vehicle_json;
+            std::unique_ptr<VehicleSetting> setting;
+            if (loaded.getChild(vehicle_name, vehicle_json)) {
+                try {
+                    setting = createVehicleSetting(simmode_name, vehicle_json, vehicle_name,
+                                                   sensor_defaults, camera_defaults);
+                }
+                catch (const std::exception& /*e*/) {
+                    setting = nullptr;
+                }
+            }
+
+            // 恢复原生效 settings 到单例（保证后续 getSettingsText/saveJSonString 语义不变）
+            if (!active_file.empty() && active_file != file_path)
+                Settings::loadJSonFile(active_file);
+            return setting;
+        }
+
         static std::unique_ptr<BeaconSetting> createBeaconSetting(const std::string& simmode_name, const Settings& settings_json, const std::string beacon_name)
         {
             auto beacon_type = Utils::toLower(settings_json.getString("BeaconType", ""));

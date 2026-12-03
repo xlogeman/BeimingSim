@@ -4,6 +4,8 @@
 #include "Drone/Services/SwitchTargetDiscovery.h"
 #include "Drone/Services/DroneAppearanceApplier.h"
 #include "Drone/Services/PawnThumbnailService.h"
+// BEIMING hotswap: 机身热换装路线（beiming.HotSwapEnabled=1 时使用）
+#include "Drone/Services/DroneAirframeHotSwap.h"
 #include "Drone/Services/DroneSettingsSwitcher.h"
 #include "Character/Services/CharacterAssetPrewarmer.h"
 #include "EngineUtils.h"
@@ -482,28 +484,36 @@ void AControlTargetSwitcher::ApplyModel(int32 Index)
     CurrentModelIndex = Index;
     const FString Name = DisplayNames.IsValidIndex(Index) ? DisplayNames[Index]
         : DiscoveredClasses[Index].ToSoftObjectPath().GetAssetName();
-    // BEIMING hotswap: 开关置 1 时走机身热换装路线（分步实现中，未接线前仅提示并回退）
+    // BEIMING hotswap: 开关置 1 走机身热换装路线（原地替换物理参数/传感器/相机灯光，
+    // PX4 断开重连 + 位姿回起飞点，无 SimMode 重建、无卡顿）；
+    // 开关为 0 时沿用旧重建路线（回退手段，稳定路径）
     if (IsHotSwapEnabled())
     {
-        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: HotSwap 开关已开，但热换装路线尚未实现（机型 %s），本次回退重建路线"), *Name);
-    }
-    // 换外观后按机型切换 settings 文件并整体重置（等效重新点击 Play）：
-    // 存在 settings_<机型>.json 时传感器/PhysicsParams 等按新机型配置重建生效
-    FDroneSettingsSwitcher SettingsSwitcher(GetWorld());
-    if (SettingsSwitcher.SwitchModelSettings(Name))
-    {
-        // 重建会卡顿（旧 SimMode 销毁 + 强 GC）：先亮出转圈提示框，重建完成后自动淡出
-        for (TActorIterator<ASimConfigManager> It(GetWorld()); It; ++It)
+        if (!FDroneAirframeHotSwap::SwapToModel(GetWorld(), Name))
         {
-            It->BeginRebuildNotify();
-            break;
+            UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 机型 %s 热换装失败，仅完成外观切换"), *Name);
         }
-        // SimHUD 重建第二阶段延迟 0.5s，整体重置延后到 1.0s 确保落在新 SimMode 创建后
-        GetWorldTimerManager().SetTimer(ModelSettingsResetTimer,
-            FTimerDelegate::CreateWeakLambda(this, [this]()
+    }
+    else
+    {
+        // 换外观后按机型切换 settings 文件并整体重置（等效重新点击 Play）：
+        // 存在 settings_<机型>.json 时传感器/PhysicsParams 等按新机型配置重建生效
+        FDroneSettingsSwitcher SettingsSwitcher(GetWorld());
+        if (SettingsSwitcher.SwitchModelSettings(Name))
+        {
+            // 重建会卡顿（旧 SimMode 销毁 + 强 GC）：先亮出转圈提示框，重建完成后自动淡出
+            for (TActorIterator<ASimConfigManager> It(GetWorld()); It; ++It)
             {
-                FDroneSettingsSwitcher::ResetSimulation(GetWorld());
-            }), 1.0f, false);
+                It->BeginRebuildNotify();
+                break;
+            }
+            // SimHUD 重建第二阶段延迟 0.5s，整体重置延后到 1.0s 确保落在新 SimMode 创建后
+            GetWorldTimerManager().SetTimer(ModelSettingsResetTimer,
+                FTimerDelegate::CreateWeakLambda(this, [this]()
+                {
+                    FDroneSettingsSwitcher::ResetSimulation(GetWorld());
+                }), 1.0f, false);
+        }
     }
     if (MenuWidget)
     {
