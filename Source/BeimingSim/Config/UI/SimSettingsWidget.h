@@ -63,19 +63,29 @@ protected:
     // ---- settings 对象编辑区（写回 settings.json → ApplySavedSettingsHot 热换装生效）----
     UFUNCTION() void OnEntrySelected(FString SelectedItem, ESelectInfo::Type SelectionType);
     UFUNCTION() void OnAddDeviceClicked();
+    /** 添加设备选项卡：切换设备类型时按类型重建全部默认参数行 */
+    UFUNCTION() void OnNewDeviceTypeChanged(FString SelectedItem, ESelectInfo::Type SelectionType);
     /** 弹确认框（校验可删后），真正删除在确认按钮回调 OnConfirmRemoveClicked */
     UFUNCTION() void OnRemoveDeviceClicked();
     UFUNCTION() void OnConfirmRemoveClicked();
     UFUNCTION() void OnCancelRemoveClicked();
+    UFUNCTION() void OnTabConfigClicked();
+    UFUNCTION() void OnTabAddDeviceClicked();
 
 private:
     UButton* MakeButton(const FString& Text, bool bPrimary = false, bool bDanger = false);
     UTextBlock* MakeLabel(const FString& Text, int32 FontSize, FLinearColor Color, bool bBold = false) const;
     void AddSectionHeader(UVerticalBox* Parent, const FString& Title);
-    /** 构建"settings 对象"区（滚动区内）：条目下拉框 + 参数键值行 */
+    /** 构建"settings 对象"选项卡（滚动区内）：条目下拉框 + 参数键值行 */
     void AddEntrySection(UVerticalBox* Content);
-    /** 构建"添加设备"区（滚动区外固定操作区，常驻可见）：设备名 + 类型下拉 + 添加设备按钮 */
-    void AddAddDeviceSection(UVerticalBox* FixedArea);
+    /** 构建顶部选项卡按钮行（参数配置 / 添加设备），切换显示对应选项卡内容 */
+    void AddTabButtons(UVerticalBox* FixedArea);
+    /** 切换选项卡（0 参数配置 / 1 添加设备），同步内容区与"保存"行显隐 */
+    void SetActiveTab(int32 Index);
+    /** 构建"添加设备"选项卡：设备名 + 类型下拉 + 类型默认参数行 + 添加按钮 */
+    void AddDeviceTabContent(UVerticalBox* Content);
+    /** 按当前选中的设备类型重建默认参数行（类型模板全部参数，用户可改值） */
+    void RebuildNewDeviceParamRows();
     /** 按当前选中条目重建参数键值行（有暂存修改时以暂存值覆盖显示，见 PendingEdits） */
     void RebuildParamRows();
     /** 重新拉取当前生效 settings 文件的条目列表并重建下拉框选项（文件可能已被切换/外部编辑） */
@@ -119,6 +129,23 @@ private:
     UPROPERTY()
     TObjectPtr<UTextBlock> TitleLabel = nullptr;
 
+    // ---- 选项卡 ----
+    UPROPERTY()
+    TObjectPtr<UButton> TabConfigBtn = nullptr;
+
+    UPROPERTY()
+    TObjectPtr<UButton> TabAddDeviceBtn = nullptr;
+
+    /** 选项卡 0：参数配置内容（条目下拉框 + 参数行） */
+    UPROPERTY()
+    TObjectPtr<UVerticalBox> ConfigTabBox = nullptr;
+
+    /** 选项卡 1：添加设备内容（设备名/类型 + 类型默认参数行 + 添加按钮） */
+    UPROPERTY()
+    TObjectPtr<UVerticalBox> AddDeviceTabBox = nullptr;
+
+    int32 ActiveTab = 0;
+
     // ---- settings 对象编辑区 ----
     UPROPERTY()
     TObjectPtr<UComboBoxString> EntryCombo = nullptr;
@@ -130,15 +157,25 @@ private:
     UPROPERTY()
     TArray<TObjectPtr<USimSettingsParamRowWidget>> ParamRows;
 
-    // ---- 添加设备行（固定在滚动区外，常驻可见；设备参数固定，由类型模板生成，不支持手工添加参数）----
+    // ---- 添加设备（选项卡 1；设备名/类型行 + 类型默认参数行，参数值可改后点"添加设备"落盘）----
     UPROPERTY()
-    TObjectPtr<UHorizontalBox> AddDeviceRow = nullptr;
+    TObjectPtr<UHorizontalBox> SaveButtonRow = nullptr;
 
     UPROPERTY()
     TObjectPtr<UEditableTextBox> NewDeviceNameBox = nullptr;
 
     UPROPERTY()
     TObjectPtr<UComboBoxString> NewDeviceTypeCombo = nullptr;
+
+    UPROPERTY()
+    TObjectPtr<UVerticalBox> NewDeviceParamRowsBox = nullptr;
+
+    /** 添加设备参数行（与 NewDeviceParams 一一对应，值由各行自己持有） */
+    UPROPERTY()
+    TArray<TObjectPtr<USimSettingsParamRowWidget>> NewDeviceParamRows;
+
+    /** 当前设备类型的全部默认参数（与 NewDeviceParamRows 一一对应） */
+    TArray<FSimSettingParam> NewDeviceParams;
 
     /** 删除确认弹窗（面板内遮罩层 + 居中小框），默认 Collapsed，弹窗时可见 */
     UPROPERTY()
@@ -161,6 +198,23 @@ private:
     /** 候选条目列表（与下拉框选项一一对应） */
     TArray<FSimSettingsEntry> EntryRefs;
     FSimSettingsEntry CurrentEntryRef;
+
+    /** 暂存的待添加设备（"添加设备"选项卡暂存，点"保存"才写入 settings.json 并热生效） */
+    struct FPendingNewDevice
+    {
+        FString VehicleName;
+        FString DeviceName;
+        /** 添加设备下拉框的设备编号（100+ 为相机） */
+        int32 DeviceCode = 0;
+        /** 左侧参数配置列表的显示名（"载具 › 设备名（待保存）"） */
+        FString DisplayName;
+        TArray<FSimSettingParam> Params;
+    };
+    TArray<FPendingNewDevice> PendingNewDevices;
+    /** 按显示名查找暂存设备；未命中返回 INDEX_NONE */
+    int32 FindPendingDeviceIndex(const FString& DisplayName) const;
+    /** 按载具名+设备名查找暂存设备（重名保护用）；未命中返回 INDEX_NONE */
+    int32 FindPendingDeviceIndex(const FString& VehicleName, const FString& DeviceName) const;
 
     /** 单个条目的未保存修改（条目 + 当时的完整参数值） */
     struct FSimPendingEntryEdit

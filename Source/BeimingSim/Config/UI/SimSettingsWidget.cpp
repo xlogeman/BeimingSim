@@ -1,5 +1,6 @@
 #include "Config/UI/SimSettingsWidget.h"
 #include "Config/SimConfigManager.h"
+#include "Config/Data/SimSettingsEntryService.h"
 #include "Drone/ControlTargetSwitcher.h"
 #include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -114,10 +115,10 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
     // ---- settings.json 对象编辑 ----
     AddEntrySection(Content);
 
-    // ---- 固定操作区（滚动区外，常驻可见）：添加设备行 + 状态提示 ----
+    // ---- 固定操作区（滚动区外，常驻可见）：选项卡切换按钮 + 状态提示 + 保存行 ----
     UVerticalBox* FixedArea = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("FixedArea"));
     Box->AddChildToVerticalBox(FixedArea)->SetPadding(FMargin(0, 2));
-    AddAddDeviceSection(FixedArea);
+    AddTabButtons(FixedArea);
 
     StatusLabel = MakeLabel(TEXT(""), 13, FLinearColor::Yellow);
     // 状态文字定宽自动换行：面板宽度不随提示长短变化（否则长提示会把整个面板撑宽，
@@ -129,11 +130,19 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
     FixedArea->AddChildToVerticalBox(StatusBox)->SetPadding(FMargin(4, 4, 0, 2));
 
     UHorizontalBox* BtnRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("BtnRow"));
+    SaveButtonRow = BtnRow;
     UButton* SaveRebuildBtn = MakeButton(TEXT("保存"), true);
     SaveRebuildBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnSave);
     UHorizontalBoxSlot* RebuildSlot = BtnRow->AddChildToHorizontalBox(SaveRebuildBtn);
     RebuildSlot->SetPadding(FMargin(2, 0));
     RebuildSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+    // 删除设备：红色危险按钮；删除对象是选项卡 0 下拉框当前选中的传感器/相机条目，
+    // 点击后弹确认框，确认才真正删除
+    UButton* RemoveDeviceBtn = MakeButton(TEXT("删除设备"), false, true);
+    RemoveDeviceBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnRemoveDeviceClicked);
+    UHorizontalBoxSlot* RemoveSlot = BtnRow->AddChildToHorizontalBox(RemoveDeviceBtn);
+    RemoveSlot->SetPadding(FMargin(2, 0));
+    RemoveSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
     Box->AddChildToVerticalBox(BtnRow)->SetPadding(FMargin(0, 6, 0, 0));
 
     Box->AddChildToVerticalBox(MakeLabel(TEXT("机型菜单内条目右侧“设置”按钮 呼出"), 13, FLinearColor::Gray))
@@ -181,6 +190,8 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
 
     // 两个确认框子项初始隐藏（各自独立，必须显隐同步）
     SetConfirmVisible(false);
+    // 初始停在选项卡 0（参数配置），把"添加设备"内容折叠
+    SetActiveTab(0);
 
     RefreshFromSettings();
 }
@@ -261,26 +272,74 @@ void USimSettingsWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTi
 
 // ---- settings 对象编辑区 ----
 
-void USimSettingsWidget::AddAddDeviceSection(UVerticalBox* FixedArea)
+void USimSettingsWidget::AddTabButtons(UVerticalBox* FixedArea)
 {
-    // 添加设备行：固定在滚动区外常驻可见（与"保存"同级）。
-    // 设备参数由类型固定模板生成，面板不支持手工新增任意参数；
-    // 仅当选中的是载具条目（Vehicles/<机型名>）时"添加设备"按钮可用
-    AddDeviceRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("AddDeviceRow"));
+    // 顶部选项卡按钮行：参数配置（原条目编辑区）/ 添加设备（选类型改参数后添加）
+    UHorizontalBox* TabRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("TabRow"));
 
+    TabConfigBtn = MakeButton(TEXT("参数配置"), true);
+    TabConfigBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnTabConfigClicked);
+    UHorizontalBoxSlot* ConfigSlot = TabRow->AddChildToHorizontalBox(TabConfigBtn);
+    ConfigSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+    ConfigSlot->SetPadding(FMargin(0, 0, 4, 0));
+
+    TabAddDeviceBtn = MakeButton(TEXT("添加设备"));
+    TabAddDeviceBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnTabAddDeviceClicked);
+    UHorizontalBoxSlot* AddSlot = TabRow->AddChildToHorizontalBox(TabAddDeviceBtn);
+    AddSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+    AddSlot->SetPadding(FMargin(4, 0, 0, 0));
+
+    FixedArea->AddChildToVerticalBox(TabRow);
+}
+
+void USimSettingsWidget::SetActiveTab(int32 Index)
+{
+    ActiveTab = FMath::Clamp(Index, 0, 1);
+    if (ConfigTabBox)
+    {
+        ConfigTabBox->SetVisibility(ActiveTab == 0 ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+    }
+    if (AddDeviceTabBox)
+    {
+        AddDeviceTabBox->SetVisibility(ActiveTab == 1 ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+    }
+    // 激活态用强调色按钮区分
+    if (TabConfigBtn)
+    {
+        TabConfigBtn->SetStyle(MakeButtonStyle(ActiveTab == 0));
+    }
+    if (TabAddDeviceBtn)
+    {
+        TabAddDeviceBtn->SetStyle(MakeButtonStyle(ActiveTab == 1));
+    }
+    // "保存"行只作用于参数配置选项卡
+    if (SaveButtonRow)
+    {
+        SaveButtonRow->SetVisibility(ActiveTab == 0 ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+    }
+    SetStatusText(TEXT(""));
+}
+
+void USimSettingsWidget::AddDeviceTabContent(UVerticalBox* Content)
+{
+    AddDeviceTabBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("AddDeviceTabBox"));
+    AddSectionHeader(AddDeviceTabBox, TEXT("添加设备（选类型 → 改参数 → 点添加）"));
+
+    // 设备名 + 类型下拉行
+    UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("NewDeviceRow"));
     NewDeviceNameBox = WidgetTree->ConstructWidget<UEditableTextBox>();
     NewDeviceNameBox->SetWidgetStyle(SimSettingsRowStyle::MakeTextBoxStyle());
     NewDeviceNameBox->SetHintText(FText::FromString(TEXT("新设备名（如 front_lidar）")));
     USizeBox* NameBox = WidgetTree->ConstructWidget<USizeBox>();
     NameBox->SetWidthOverride(200.f);
     NameBox->SetContent(NewDeviceNameBox);
-    AddDeviceRow->AddChildToHorizontalBox(NameBox)->SetVerticalAlignment(VAlign_Center);
+    Row->AddChildToHorizontalBox(NameBox)->SetVerticalAlignment(VAlign_Center);
 
     NewDeviceTypeCombo = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("NewDeviceTypeCombo"));
     NewDeviceTypeCombo->SetWidgetStyle(MakeComboStyle());
     SetComboFont(NewDeviceTypeCombo, MakeRowFont());
     // 选项以编号开头：传感器 SensorType 取自 AirLib SensorBase.hpp（12 为自研 RaycastLidar，
-    // 9-11 为模板/UWB/WiFi）；100+ImageType 为相机（AirSim ImageType 0-6），点击时分流到相机添加
+    // 9-11 为模板/UWB/WiFi）；100+ImageType 为相机（AirSim ImageType 0-6）
     for (const TCHAR* Option : { TEXT("1 气压计"), TEXT("2 IMU"), TEXT("3 GPS"), TEXT("4 磁力计"),
         TEXT("5 距离传感器"), TEXT("6 Lidar"), TEXT("7 Echo"), TEXT("8 GPULidar"), TEXT("12 射线雷达（自研）"),
         TEXT("9 模板传感器"), TEXT("10 UWB 定位"), TEXT("11 WiFi 测距"),
@@ -293,36 +352,90 @@ void USimSettingsWidget::AddAddDeviceSection(UVerticalBox* FixedArea)
     {
         NewDeviceTypeCombo->SetSelectedIndex(1); // 默认 IMU
     }
-    AddDeviceRow->AddChildToHorizontalBox(NewDeviceTypeCombo)
-        ->SetVerticalAlignment(VAlign_Center);
+    NewDeviceTypeCombo->OnSelectionChanged.AddDynamic(this, &USimSettingsWidget::OnNewDeviceTypeChanged);
+    Row->AddChildToHorizontalBox(NewDeviceTypeCombo)->SetVerticalAlignment(VAlign_Center);
+    AddDeviceTabBox->AddChildToVerticalBox(Row)->SetPadding(FMargin(0, 2));
 
+    // 类型默认参数行（切换类型时重建，全部参数可改）
+    UTextBlock* ParamHint = MakeLabel(TEXT("该类型全部参数（改好后点添加按钮）："), 13, ParamLabelColor);
+    AddDeviceTabBox->AddChildToVerticalBox(ParamHint)->SetPadding(FMargin(2, 6, 0, 0));
+
+    NewDeviceParamRowsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("NewDeviceParamRowsBox"));
+    AddDeviceTabBox->AddChildToVerticalBox(NewDeviceParamRowsBox)->SetPadding(FMargin(0, 2));
+
+    // 添加按钮（带全部参数落盘 + 热生效）
     UButton* AddDeviceBtn = MakeButton(TEXT("添加设备"), true);
     AddDeviceBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnAddDeviceClicked);
-    AddDeviceRow->AddChildToHorizontalBox(AddDeviceBtn)->SetVerticalAlignment(VAlign_Center);
+    UHorizontalBox* AddBtnRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("AddBtnRow"));
+    UHorizontalBoxSlot* AddBtnSlot = AddBtnRow->AddChildToHorizontalBox(AddDeviceBtn);
+    AddBtnSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+    AddDeviceTabBox->AddChildToVerticalBox(AddBtnRow)->SetPadding(FMargin(0, 6, 0, 0));
 
-    // 删除设备：红色危险按钮；删除的对象是条目下拉框当前选中的传感器/相机条目
-    // （非载具条目时提示），点击后弹确认框，确认才真正删除
-    UButton* RemoveDeviceBtn = MakeButton(TEXT("删除设备"), false, true);
-    RemoveDeviceBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnRemoveDeviceClicked);
-    AddDeviceRow->AddChildToHorizontalBox(RemoveDeviceBtn)->SetVerticalAlignment(VAlign_Center);
+    Content->AddChildToVerticalBox(AddDeviceTabBox);
 
-    FixedArea->AddChildToVerticalBox(AddDeviceRow)->SetPadding(FMargin(0, 4, 0, 0));
+    // 初始按默认类型（IMU）填充参数行
+    RebuildNewDeviceParamRows();
+}
+
+void USimSettingsWidget::RebuildNewDeviceParamRows()
+{
+    for (UWidget* Row : NewDeviceParamRows)
+    {
+        WidgetTree->RemoveWidget(Row);
+    }
+    NewDeviceParamRows.Reset();
+    if (!NewDeviceParamRowsBox || !NewDeviceTypeCombo)
+    {
+        return;
+    }
+
+    // 选项文本以编号开头，按设备编号取类型全部默认参数（100+ 为相机）
+    const int32 DeviceCode = FCString::Atoi(*NewDeviceTypeCombo->GetSelectedOption());
+    FSimSettingsEntryService::GetDeviceDefaultParams(DeviceCode, NewDeviceParams);
+    for (const FSimSettingParam& Param : NewDeviceParams)
+    {
+        USimSettingsParamRowWidget* Row = CreateWidget<USimSettingsParamRowWidget>(
+            this, USimSettingsParamRowWidget::StaticClass());
+        Row->SetupParamRow(Param);
+        NewDeviceParamRowsBox->AddChildToVerticalBox(Row)->SetPadding(FMargin(0, 2));
+        NewDeviceParamRows.Add(Row);
+    }
+}
+
+void USimSettingsWidget::OnNewDeviceTypeChanged(FString /*SelectedItem*/, ESelectInfo::Type /*SelectionType*/)
+{
+    RebuildNewDeviceParamRows();
+}
+
+void USimSettingsWidget::OnTabConfigClicked()
+{
+    SetActiveTab(0);
+}
+
+void USimSettingsWidget::OnTabAddDeviceClicked()
+{
+    SetActiveTab(1);
 }
 
 void USimSettingsWidget::AddEntrySection(UVerticalBox* Content)
 {
-    AddSectionHeader(Content, TEXT("settings 对象（保存后热生效）"));
+    // 选项卡 0：参数配置（条目下拉框 + 参数键值行）
+    ConfigTabBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ConfigTabBox"));
+    AddSectionHeader(ConfigTabBox, TEXT("settings 对象（保存后热生效）"));
 
     // 可编辑对象条目下拉框（根设置/顶层段/载具/相机/传感器/数组元素）
     EntryCombo = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("EntryCombo"));
     EntryCombo->SetWidgetStyle(MakeComboStyle());
     SetComboFont(EntryCombo, MakeRowFont());
     EntryCombo->OnSelectionChanged.AddDynamic(this, &USimSettingsWidget::OnEntrySelected);
-    Content->AddChildToVerticalBox(EntryCombo)->SetPadding(FMargin(0, 2));
+    ConfigTabBox->AddChildToVerticalBox(EntryCombo)->SetPadding(FMargin(0, 2));
 
     // 参数键值行容器（位于条目下拉框下方，随条目参数数量增减）
     ParamRowsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ParamRowsBox"));
-    Content->AddChildToVerticalBox(ParamRowsBox)->SetPadding(FMargin(0, 2));
+    ConfigTabBox->AddChildToVerticalBox(ParamRowsBox)->SetPadding(FMargin(0, 2));
+
+    Content->AddChildToVerticalBox(ConfigTabBox);
+    AddDeviceTabContent(Content);
 
     // 候选条目列表与下拉框选项在 ReloadEntryList 中填充（打开面板/文件切换后都会重拉）
     ReloadEntryList();
@@ -334,6 +447,17 @@ void USimSettingsWidget::ReloadEntryList()
     if (Manager.IsValid())
     {
         Manager->GetEntryList(EntryRefs);
+    }
+    // 暂存的待添加设备以伪条目形式追加（settings.json 中尚不存在，点"保存"才写入）
+    for (const FPendingNewDevice& Pending : PendingNewDevices)
+    {
+        FSimSettingsEntry Entry;
+        Entry.Path = { TEXT("Vehicles"), Pending.VehicleName,
+            Pending.DeviceCode >= 100 ? TEXT("Cameras") : TEXT("Sensors"), Pending.DeviceName };
+        Entry.DisplayName = Pending.DisplayName;
+        Entry.SensorType = Pending.DeviceCode >= 100 ? 0 : Pending.DeviceCode;
+        Entry.bCamera = Pending.DeviceCode >= 100;
+        EntryRefs.Add(Entry);
     }
     if (EntryCombo)
     {
@@ -348,6 +472,30 @@ void USimSettingsWidget::ReloadEntryList()
         // SetSelectedOption 会触发 OnEntrySelected，进而构建参数行
         EntryCombo->SetSelectedOption(EntryRefs[0].DisplayName);
     }
+}
+
+int32 USimSettingsWidget::FindPendingDeviceIndex(const FString& DisplayName) const
+{
+    for (int32 i = 0; i < PendingNewDevices.Num(); ++i)
+    {
+        if (PendingNewDevices[i].DisplayName == DisplayName)
+        {
+            return i;
+        }
+    }
+    return INDEX_NONE;
+}
+
+int32 USimSettingsWidget::FindPendingDeviceIndex(const FString& VehicleName, const FString& DeviceName) const
+{
+    for (int32 i = 0; i < PendingNewDevices.Num(); ++i)
+    {
+        if (PendingNewDevices[i].VehicleName == VehicleName && PendingNewDevices[i].DeviceName == DeviceName)
+        {
+            return i;
+        }
+    }
+    return INDEX_NONE;
 }
 
 bool USimSettingsWidget::SelectEntryByName(const FString& Name)
@@ -392,7 +540,13 @@ void USimSettingsWidget::RebuildParamRows()
     }
 
     EntryParams.Reset();
-    if (Manager.IsValid())
+    // 暂存待添加设备的伪条目：参数取暂存值（settings.json 中尚无定义）
+    const int32 PendingIndex = FindPendingDeviceIndex(CurrentEntryRef.DisplayName);
+    if (PendingIndex != INDEX_NONE)
+    {
+        EntryParams = PendingNewDevices[PendingIndex].Params;
+    }
+    else if (Manager.IsValid())
     {
         Manager->GetEntryParams(CurrentEntryRef, EntryParams);
     }
@@ -465,26 +619,45 @@ void USimSettingsWidget::OnAddDeviceClicked()
         SetStatusText(TEXT("未找到当前控制的机型（SimMode 未就绪？），无法添加设备"));
         return;
     }
-
     // 选项文本以编号开头：100+ImageType 为相机（100-106），1-8 为传感器
     const int32 DeviceCode = FCString::Atoi(*NewDeviceTypeCombo->GetSelectedOption());
-    const bool bAdded = DeviceCode >= 100
-        ? Manager->AddVehicleCamera(VehicleName, SensorName, DeviceCode - 100)
-        : Manager->AddVehicleSensor(VehicleName, SensorName, DeviceCode);
-    if (!bAdded)
+
+    // 重名保护：暂存列表与 settings.json 已有设备（Sensors/Cameras）都查重
+    if (FindPendingDeviceIndex(VehicleName, SensorName) != INDEX_NONE)
     {
-        SetStatusText(DeviceCode >= 100
-            ? TEXT("添加相机失败（同名相机可能已存在），详见日志")
-            : TEXT("添加设备失败（同名设备可能已存在），详见日志"));
+        SetStatusText(FString::Printf(TEXT("设备 %s 已在待保存列表中，不能重名"), *SensorName));
         return;
     }
-    const FString NewDisplayName = FString::Printf(TEXT("%s › %s"), *VehicleName, *SensorName);
-
-    // 写回成功：重新拉取条目列表并选中新建的传感器条目
-    ReloadEntryList();
-    if (!SelectEntryByName(NewDisplayName))
+    if (Manager->HasVehicleDevice(VehicleName, SensorName))
     {
-        SetStatusText(TEXT("设备已添加，点下拉框查看"));
+        SetStatusText(FString::Printf(TEXT("载具 %s 已存在设备 %s，不能重名"), *VehicleName, *SensorName));
+        return;
+    }
+
+    // 收集参数行用户改后的值（与类型默认模板一一对应；只读行原样返回）
+    TArray<FSimSettingParam> Params = NewDeviceParams;
+    for (int32 i = 0; i < Params.Num() && i < NewDeviceParamRows.Num(); ++i)
+    {
+        Params[i].RawValue = NewDeviceParamRows[i]->GetValue();
+    }
+
+    // 仅暂存不落盘：点"保存"才写入 settings.json 并热生效（可随时取消不生效）
+    FPendingNewDevice Pending;
+    Pending.VehicleName = VehicleName;
+    Pending.DeviceName = SensorName;
+    Pending.DeviceCode = DeviceCode;
+    Pending.DisplayName = FString::Printf(TEXT("%s › %s（待保存）"), *VehicleName, *SensorName);
+    Pending.Params = Params;
+    PendingNewDevices.Add(Pending);
+
+    // 暂存成功：清空右侧表单（设备名 + 参数行恢复类型默认），切回参数配置并选中暂存条目
+    NewDeviceNameBox->SetText(FText::GetEmpty());
+    RebuildNewDeviceParamRows();
+    ReloadEntryList();
+    SetActiveTab(0);
+    if (!SelectEntryByName(Pending.DisplayName))
+    {
+        SetStatusText(TEXT("设备已暂存，点\"保存\"后写入并生效"));
     }
 }
 
@@ -501,6 +674,16 @@ void USimSettingsWidget::OnRemoveDeviceClicked()
     if (!bDevice)
     {
         SetStatusText(TEXT("请先在下拉框选中要删除的传感器/相机条目"));
+        return;
+    }
+    // 暂存的待添加设备：未写入 settings.json，直接从暂存列表移除（无需预检/确认）
+    const int32 PendingIndex = FindPendingDeviceIndex(Entry.DisplayName);
+    if (PendingIndex != INDEX_NONE)
+    {
+        PendingEdits.Remove(Entry.DisplayName);
+        PendingNewDevices.RemoveAt(PendingIndex);
+        ReloadEntryList();
+        SetStatusText(TEXT("已取消暂存设备，settings 未改动"));
         return;
     }
     // 先预检一次（必备传感器/内置默认不可删），避免弹确认框后确认才失败
@@ -610,16 +793,20 @@ void USimSettingsWidget::OnSave()
     }
     // 先把当前条目改动暂存，再与此前切走的条目修改一起批量写回
     StashCurrentEntryEdits();
-    if (PendingEdits.Num() == 0)
+    if (PendingEdits.Num() == 0 && PendingNewDevices.Num() == 0)
     {
         SetStatusText(TEXT("没有需要保存的修改"));
         return;
     }
 
-    // 批量写回：全部条目只落盘不重建（写回顺序对结果无影响）；
-    // 任何一条失败则中止，保留暂存供重试
+    // 批量写回已有条目：全部条目只落盘不重建（写回顺序对结果无影响）；
+    // 任何一条失败则中止，保留暂存供重试。暂存设备的伪条目跳过（json 中尚无定义）
     for (auto It = PendingEdits.CreateConstIterator(); It; ++It)
     {
+        if (FindPendingDeviceIndex(It.Key()) != INDEX_NONE)
+        {
+            continue;
+        }
         const FSimPendingEntryEdit& Pending = It.Value();
         if (!Manager->ApplyEntryParams(Pending.Entry, Pending.Params))
         {
@@ -628,9 +815,28 @@ void USimSettingsWidget::OnSave()
         }
     }
 
+    // 写入暂存的待添加设备（参数取暂存值，用户在参数配置选项卡改过的以改动为准）
+    for (const FPendingNewDevice& Pending : PendingNewDevices)
+    {
+        TArray<FSimSettingParam> Params = Pending.Params;
+        if (const FSimPendingEntryEdit* Edited = PendingEdits.Find(Pending.DisplayName))
+        {
+            Params = Edited->Params;
+        }
+        const bool bAdded = Pending.DeviceCode >= 100
+            ? Manager->AddVehicleCamera(Pending.VehicleName, Pending.DeviceName, Pending.DeviceCode - 100, Params)
+            : Manager->AddVehicleSensor(Pending.VehicleName, Pending.DeviceName, Pending.DeviceCode, Params);
+        if (!bAdded)
+        {
+            SetStatusText(FString::Printf(TEXT("写入设备 %s 失败，详见日志"), *Pending.DeviceName));
+            return;
+        }
+    }
+
     // 全部落盘成功：清空暂存，统一热生效（设备热插拔/参数更新，无卡顿；
     // 失败自动回退重建 SimMode 并亮转圈提示），随后收起面板
     PendingEdits.Reset();
+    PendingNewDevices.Reset();
     SetStatusText(TEXT(""));
     if (!Manager->ApplySavedSettingsHot())
     {

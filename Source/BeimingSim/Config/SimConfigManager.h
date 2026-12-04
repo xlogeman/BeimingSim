@@ -87,16 +87,20 @@ public:
     bool ApplySavedSettingsHot();
 
     /**
-     * 给载具添加新设备（传感器）：按类型写入固定参数模板落盘，随后 ApplySavedSettingsHot 热生效。
+     * 给载具添加新设备（传感器）：Params 为面板"添加设备"选项卡收集的参数列表
+     * （空时用类型默认模板），写入落盘后 ApplySavedSettingsHot 热生效。
      * 同名设备已存在时返回 false。
      */
-    bool AddVehicleSensor(const FString& VehicleName, const FString& SensorName, int32 SensorType);
+    bool AddVehicleSensor(const FString& VehicleName, const FString& SensorName,
+        int32 SensorType, const TArray<FSimSettingParam>& Params = {});
 
     /**
-     * 给载具添加新相机设备（RGB/深度等，ImageType 指定成像类型）：写入默认相机对象
-     * （Enabled + CaptureSettings）落盘，随后 ApplySavedSettingsHot 热生效。同名相机已存在时返回 false。
+     * 给载具添加新相机设备（RGB/深度等，ImageType 指定成像类型）：Params 携带
+     * Width/Height/FOV_Degrees（缺省 256/144/90），落盘后 ApplySavedSettingsHot 热生效。
+     * 同名相机已存在时返回 false。
      */
-    bool AddVehicleCamera(const FString& VehicleName, const FString& CameraName, int32 ImageType);
+    bool AddVehicleCamera(const FString& VehicleName, const FString& CameraName,
+        int32 ImageType, const TArray<FSimSettingParam>& Params = {});
 
     /**
      * 删除一个设备条目（Entry 为面板当前选中的载具级传感器/相机条目）：
@@ -107,6 +111,9 @@ public:
 
     /** 只校验不落盘：Entry 是否满足可删条件（UI 弹确认框前预检用） */
     bool CanRemoveVehicleDevice(const FSimSettingsEntry& Entry) const;
+
+    /** 重名预检：DeviceName 是否已存在于载具的 Sensors/Cameras 段（添加设备暂存前防重名） */
+    bool HasVehicleDevice(const FString& VehicleName, const FString& DeviceName) const;
 
     /**
      * 重建开始提示：显示居中的"正在重建仿真"转圈提示框（重建期间游戏线程会卡顿）。
