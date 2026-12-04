@@ -296,11 +296,12 @@ bool ASimConfigManager::ApplySavedSettingsHot()
 }
 
 bool ASimConfigManager::AddVehicleSensor(const FString& VehicleName, const FString& SensorName,
-    int32 SensorType, const TArray<FSimSettingParam>& Params)
+    int32 SensorType, const TArray<FSimSettingParam>& Params, bool bHotApply)
 {
-    // EntryProvider 只负责落盘（不再内部重建）；成功后统一走热生效路线
+    // EntryProvider 只负责落盘（不再内部重建）；bHotApply 时走热生效路线
+    //（批量写入场景传 false，由调用方统一做一次热生效，避免背靠背 PX4 重连卡死）
     const bool bOk = EntryProvider.IsValid() && EntryProvider->AddVehicleSensor(VehicleName, SensorName, SensorType, Params);
-    if (bOk)
+    if (bOk && bHotApply)
     {
         ApplyPendingModelAppearance();
         ApplySavedSettingsHot();
@@ -309,10 +310,10 @@ bool ASimConfigManager::AddVehicleSensor(const FString& VehicleName, const FStri
 }
 
 bool ASimConfigManager::AddVehicleCamera(const FString& VehicleName, const FString& CameraName,
-    int32 ImageType, const TArray<FSimSettingParam>& Params)
+    int32 ImageType, const TArray<FSimSettingParam>& Params, bool bHotApply)
 {
     const bool bOk = EntryProvider.IsValid() && EntryProvider->AddVehicleCamera(VehicleName, CameraName, ImageType, Params);
-    if (bOk)
+    if (bOk && bHotApply)
     {
         ApplyPendingModelAppearance();
         ApplySavedSettingsHot();

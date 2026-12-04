@@ -92,15 +92,15 @@ public:
      * 同名设备已存在时返回 false。
      */
     bool AddVehicleSensor(const FString& VehicleName, const FString& SensorName,
-        int32 SensorType, const TArray<FSimSettingParam>& Params = {});
+        int32 SensorType, const TArray<FSimSettingParam>& Params = {}, bool bHotApply = true);
 
     /**
      * 给载具添加新相机设备（RGB/深度等，ImageType 指定成像类型）：Params 携带
-     * Width/Height/FOV_Degrees（缺省 256/144/90），落盘后 ApplySavedSettingsHot 热生效。
+     * 位姿与 Width/Height/FOV_Degrees（缺省 0/256/144/90），落盘后 ApplySavedSettingsHot 热生效。
      * 同名相机已存在时返回 false。
      */
     bool AddVehicleCamera(const FString& VehicleName, const FString& CameraName,
-        int32 ImageType, const TArray<FSimSettingParam>& Params = {});
+        int32 ImageType, const TArray<FSimSettingParam>& Params = {}, bool bHotApply = true);
 
     /**
      * 删除一个设备条目（Entry 为面板当前选中的载具级传感器/相机条目）：
