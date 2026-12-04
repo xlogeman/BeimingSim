@@ -295,10 +295,11 @@ bool ASimConfigManager::ApplySavedSettingsHot()
     return SettingsRepository.IsValid() && SettingsRepository->RecreateSimMode();
 }
 
-bool ASimConfigManager::AddVehicleSensor(const FString& VehicleName, const FString& SensorName, int32 SensorType)
+bool ASimConfigManager::AddVehicleSensor(const FString& VehicleName, const FString& SensorName,
+    int32 SensorType, const TArray<FSimSettingParam>& Params)
 {
     // EntryProvider 只负责落盘（不再内部重建）；成功后统一走热生效路线
-    const bool bOk = EntryProvider.IsValid() && EntryProvider->AddVehicleSensor(VehicleName, SensorName, SensorType);
+    const bool bOk = EntryProvider.IsValid() && EntryProvider->AddVehicleSensor(VehicleName, SensorName, SensorType, Params);
     if (bOk)
     {
         ApplyPendingModelAppearance();
@@ -307,9 +308,10 @@ bool ASimConfigManager::AddVehicleSensor(const FString& VehicleName, const FStri
     return bOk;
 }
 
-bool ASimConfigManager::AddVehicleCamera(const FString& VehicleName, const FString& CameraName, int32 ImageType)
+bool ASimConfigManager::AddVehicleCamera(const FString& VehicleName, const FString& CameraName,
+    int32 ImageType, const TArray<FSimSettingParam>& Params)
 {
-    const bool bOk = EntryProvider.IsValid() && EntryProvider->AddVehicleCamera(VehicleName, CameraName, ImageType);
+    const bool bOk = EntryProvider.IsValid() && EntryProvider->AddVehicleCamera(VehicleName, CameraName, ImageType, Params);
     if (bOk)
     {
         ApplyPendingModelAppearance();
@@ -321,6 +323,11 @@ bool ASimConfigManager::AddVehicleCamera(const FString& VehicleName, const FStri
 bool ASimConfigManager::CanRemoveVehicleDevice(const FSimSettingsEntry& Entry) const
 {
     return EntryProvider.IsValid() && EntryProvider->CanRemoveVehicleDevice(Entry);
+}
+
+bool ASimConfigManager::HasVehicleDevice(const FString& VehicleName, const FString& DeviceName) const
+{
+    return EntryProvider.IsValid() && EntryProvider->HasVehicleDevice(VehicleName, DeviceName);
 }
 
 bool ASimConfigManager::RemoveVehicleDevice(const FSimSettingsEntry& Entry)

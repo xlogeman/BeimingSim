@@ -179,6 +179,28 @@ void FSimSettingsEntryService::GetEntryList(TArray<FSimSettingsEntry>& OutEntrie
     }
 }
 
+void FSimSettingsEntryService::GetDeviceDefaultParams(int32 DeviceCode, TArray<FSimSettingParam>& OutParams)
+{
+    OutParams.Reset();
+    if (DeviceCode >= 100)
+    {
+        // 相机（DeviceCode = 100+ImageType）：ImageType 固定只读，位姿/分辨率/FOV 可改
+        OutParams.Add({ TEXT("Enabled"), TEXT("true"), 0 });
+        OutParams.Add({ TEXT("ImageType"), FString::FromInt(DeviceCode - 100), 3 });
+        OutParams.Add({ TEXT("X"), TEXT("0"), 1 });
+        OutParams.Add({ TEXT("Y"), TEXT("0"), 1 });
+        OutParams.Add({ TEXT("Z"), TEXT("0"), 1 });
+        OutParams.Add({ TEXT("Pitch"), TEXT("0"), 1 });
+        OutParams.Add({ TEXT("Roll"), TEXT("0"), 1 });
+        OutParams.Add({ TEXT("Yaw"), TEXT("0"), 1 });
+        OutParams.Add({ TEXT("Width"), TEXT("256"), 1 });
+        OutParams.Add({ TEXT("Height"), TEXT("144"), 1 });
+        OutParams.Add({ TEXT("FOV_Degrees"), TEXT("90"), 1 });
+        return;
+    }
+    GetSensorDefaultParams(DeviceCode, OutParams);
+}
+
 void FSimSettingsEntryService::GetSensorDefaultParams(int32 SensorType, TArray<FSimSettingParam>& OutParams)
 {
     OutParams.Reset();
@@ -299,10 +321,24 @@ void FSimSettingsEntryService::GetSensorDefaultParams(int32 SensorType, TArray<F
     default:
         break;
     }
+
+    // 位姿字段：机体固连传感器（气压计/GPS/磁力计）不解析位姿，其余类型均从
+    // settings 读取 X/Y/Z/Pitch/Roll/Yaw（各 Params::initializeFromSettings，
+    // 未写时按 nan→0 处理）。默认值 0 = 挂在机体原点、朝前
+    const bool bSupportsPose = SensorType == 2 || (SensorType >= 5 && SensorType <= 12);
+    if (bSupportsPose)
+    {
+        Num(TEXT("X"), 0);
+        Num(TEXT("Y"), 0);
+        Num(TEXT("Z"), 0);
+        Num(TEXT("Pitch"), 0);
+        Num(TEXT("Roll"), 0);
+        Num(TEXT("Yaw"), 0);
+    }
 }
 
 bool FSimSettingsEntryService::AddVehicleSensor(const FString& VehicleName,
-    const FString& SensorName, int32 SensorType)
+    const FString& SensorName, int32 SensorType, const TArray<FSimSettingParam>& Params)
 {
     if (VehicleName.IsEmpty() || SensorName.IsEmpty() || SensorType <= 0)
     {
@@ -330,10 +366,14 @@ bool FSimSettingsEntryService::AddVehicleSensor(const FString& VehicleName,
         return false;
     }
 
-    // 写入固定参数模板（对象/数组类复合字段不在此编辑）
+    // 按调用方给的参数列表写入（UI 从类型默认模板生成全部参数行，用户可改值后传入；
+    // 参数为空时回落类型默认模板，兼容旧调用）
+    TArray<FSimSettingParam> Template = Params;
+    if (Template.Num() == 0)
+    {
+        GetSensorDefaultParams(SensorType, Template);
+    }
     const TSharedPtr<FJsonObject> SensorObj = MakeShared<FJsonObject>();
-    TArray<FSimSettingParam> Template;
-    GetSensorDefaultParams(SensorType, Template);
     for (const FSimSettingParam& Param : Template)
     {
         switch (Param.Type)
@@ -358,13 +398,13 @@ bool FSimSettingsEntryService::AddVehicleSensor(const FString& VehicleName,
     {
         return false;
     }
-    UE_LOG(LogTemp, Log, TEXT("SimConfig: 载具 %s 新增设备 %s（类型 %d），落盘完成，由调用方热生效"),
-        *VehicleName, *SensorName, SensorType);
+    UE_LOG(LogTemp, Log, TEXT("SimConfig: 载具 %s 新增设备 %s（类型 %d，%d 个参数），落盘完成，由调用方热生效"),
+        *VehicleName, *SensorName, SensorType, Template.Num());
     return true;
 }
 
 bool FSimSettingsEntryService::AddVehicleCamera(const FString& VehicleName,
-    const FString& CameraName, int32 ImageType)
+    const FString& CameraName, int32 ImageType, const TArray<FSimSettingParam>& Params)
 {
     if (VehicleName.IsEmpty() || CameraName.IsEmpty())
     {
@@ -392,16 +432,44 @@ bool FSimSettingsEntryService::AddVehicleCamera(const FString& VehicleName,
         return false;
     }
 
-    // 相机对象：Enabled + 单个 CaptureSettings 场景项（ImageType 决定 RGB/深度/分割等成像类型）
-    // 未写位姿字段时用 AirSim 默认（原点朝前）；分辨率/FOV 取常用默认，可在面板相机条目里改 FOV
+    // 相机对象：Enabled + 单个 CaptureSettings 场景项（ImageType 决定 RGB/深度/分割等成像类型）。
+    // 位姿/分辨率/FOV 均由 UI 参数行传入（默认 0/256/144/90），找不到对应键时用默认
+    auto FindValue = [&Params](const TCHAR* Key, double Default) -> double
+    {
+        for (const FSimSettingParam& Param : Params)
+        {
+            if (Param.Key == Key)
+            {
+                return FCString::Atod(*Param.RawValue);
+            }
+        }
+        return Default;
+    };
     const TSharedPtr<FJsonObject> Capture = MakeShared<FJsonObject>();
     Capture->SetNumberField(TEXT("ImageType"), ImageType);
-    Capture->SetNumberField(TEXT("Width"), 256);
-    Capture->SetNumberField(TEXT("Height"), 144);
-    Capture->SetNumberField(TEXT("FOV_Degrees"), 90);
+    Capture->SetNumberField(TEXT("Width"), FindValue(TEXT("Width"), 256));
+    Capture->SetNumberField(TEXT("Height"), FindValue(TEXT("Height"), 144));
+    Capture->SetNumberField(TEXT("FOV_Degrees"), FindValue(TEXT("FOV_Degrees"), 90));
 
+    // Enabled 同样从参数行取值（默认 true）
+    bool bEnabled = true;
+    for (const FSimSettingParam& Param : Params)
+    {
+        if (Param.Key == TEXT("Enabled"))
+        {
+            bEnabled = Param.RawValue != TEXT("false");
+            break;
+        }
+    }
     const TSharedPtr<FJsonObject> CameraObj = MakeShared<FJsonObject>();
-    CameraObj->SetBoolField(TEXT("Enabled"), true);
+    CameraObj->SetBoolField(TEXT("Enabled"), bEnabled);
+    // 位姿字段（AirSim createCameraSetting 从相机对象顶层读 X/Y/Z/Pitch/Roll/Yaw）
+    CameraObj->SetNumberField(TEXT("X"), FindValue(TEXT("X"), 0));
+    CameraObj->SetNumberField(TEXT("Y"), FindValue(TEXT("Y"), 0));
+    CameraObj->SetNumberField(TEXT("Z"), FindValue(TEXT("Z"), 0));
+    CameraObj->SetNumberField(TEXT("Pitch"), FindValue(TEXT("Pitch"), 0));
+    CameraObj->SetNumberField(TEXT("Roll"), FindValue(TEXT("Roll"), 0));
+    CameraObj->SetNumberField(TEXT("Yaw"), FindValue(TEXT("Yaw"), 0));
     CameraObj->SetArrayField(TEXT("CaptureSettings"),
         { MakeShared<FJsonValueObject>(Capture) });
     Cameras->SetField(CameraName, MakeShared<FJsonValueObject>(CameraObj));
@@ -416,6 +484,29 @@ bool FSimSettingsEntryService::AddVehicleCamera(const FString& VehicleName,
     UE_LOG(LogTemp, Log, TEXT("SimConfig: 载具 %s 新增相机 %s（ImageType %d），落盘完成，由调用方热生效"),
         *VehicleName, *CameraName, ImageType);
     return true;
+}
+
+bool FSimSettingsEntryService::HasVehicleDevice(const FString& VehicleName, const FString& DeviceName) const
+{
+    // 重名预检：设备名是否已存在于载具的 Sensors 或 Cameras 段（读盘查询，不修改）
+    const TSharedPtr<FJsonObject> Root = Repository.LoadSettingsRoot();
+    if (!Root)
+    {
+        return false;
+    }
+    const TSharedPtr<FJsonObject>* VehiclesPtr = nullptr;
+    const TSharedPtr<FJsonObject>* VehiclePtr = nullptr;
+    const TSharedPtr<FJsonObject>* GroupPtr = nullptr;
+    if (!Root->TryGetObjectField(TEXT("Vehicles"), VehiclesPtr) ||
+        !(*VehiclesPtr)->TryGetObjectField(VehicleName, VehiclePtr))
+    {
+        return false;
+    }
+    if ((*VehiclePtr)->TryGetObjectField(TEXT("Sensors"), GroupPtr) && (*GroupPtr)->HasField(DeviceName))
+    {
+        return true;
+    }
+    return (*VehiclePtr)->TryGetObjectField(TEXT("Cameras"), GroupPtr) && (*GroupPtr)->HasField(DeviceName);
 }
 
 bool FSimSettingsEntryService::CanRemoveVehicleDevice(const FSimSettingsEntry& Entry) const
