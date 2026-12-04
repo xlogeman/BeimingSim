@@ -63,6 +63,7 @@ protected:
     // ---- settings 对象编辑区（写回 settings.json → ApplySavedSettingsHot 热换装生效）----
     UFUNCTION() void OnEntrySelected(FString SelectedItem, ESelectInfo::Type SelectionType);
     UFUNCTION() void OnAddDeviceClicked();
+    UFUNCTION() void OnRemoveDeviceClicked();
 
 private:
     UButton* MakeButton(const FString& Text, bool bPrimary = false);

@@ -238,12 +238,17 @@ void USimSettingsWidget::AddAddDeviceSection(UVerticalBox* FixedArea)
     AddDeviceBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnAddDeviceClicked);
     AddDeviceRow->AddChildToHorizontalBox(AddDeviceBtn)->SetVerticalAlignment(VAlign_Center);
 
+    // 删除设备：删除的对象是条目下拉框当前选中的传感器/相机条目（非载具条目时提示）
+    UButton* RemoveDeviceBtn = MakeButton(TEXT("删除设备"), false);
+    RemoveDeviceBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnRemoveDeviceClicked);
+    AddDeviceRow->AddChildToHorizontalBox(RemoveDeviceBtn)->SetVerticalAlignment(VAlign_Center);
+
     FixedArea->AddChildToVerticalBox(AddDeviceRow)->SetPadding(FMargin(0, 4, 0, 0));
 }
 
 void USimSettingsWidget::AddEntrySection(UVerticalBox* Content)
 {
-    AddSectionHeader(Content, TEXT("settings 对象（保存后重建 SimMode 生效）"));
+    AddSectionHeader(Content, TEXT("settings 对象（保存后热生效）"));
 
     // 可编辑对象条目下拉框（根设置/顶层段/载具/相机/传感器/数组元素）
     EntryCombo = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("EntryCombo"));
@@ -382,12 +387,19 @@ void USimSettingsWidget::OnAddDeviceClicked()
     {
         return;
     }
-    const FString VehicleName = CurrentEntryRef.Path.Num() == 2 &&
-        CurrentEntryRef.Path[0] == TEXT("Vehicles") ? CurrentEntryRef.Path[1] : FString();
+    // 目标载具固定为当前控制的机型（SimMode 中活动多旋翼，热换装作用于它）：
+    // settings 文件里可能同时存在多个载具段（如 PX4/AirSim），设备挂在其它
+    // 载具名下不参与热换装，等于没加
+    const FString VehicleName = Manager->GetActiveVehicleName();
     const FString SensorName = NewDeviceNameBox->GetText().ToString().TrimStartAndEnd();
     if (SensorName.IsEmpty())
     {
         SetStatusText(TEXT("请先填写新设备名"));
+        return;
+    }
+    if (VehicleName.IsEmpty())
+    {
+        SetStatusText(TEXT("未找到当前控制的机型（SimMode 未就绪？），无法添加设备"));
         return;
     }
 
@@ -410,6 +422,40 @@ void USimSettingsWidget::OnAddDeviceClicked()
     if (!SelectEntryByName(NewDisplayName))
     {
         SetStatusText(TEXT("设备已添加，点下拉框查看"));
+    }
+}
+
+void USimSettingsWidget::OnRemoveDeviceClicked()
+{
+    if (!Manager.IsValid())
+    {
+        return;
+    }
+    // 删除对象是条目下拉框当前选中的载具级传感器/相机条目
+    const FSimSettingsEntry& Entry = CurrentEntryRef;
+    const bool bDevice = Entry.Path.Num() == 4 && Entry.Path[0] == TEXT("Vehicles") &&
+        (Entry.Path[2] == TEXT("Sensors") || Entry.Path[2] == TEXT("Cameras"));
+    if (!bDevice)
+    {
+        SetStatusText(TEXT("请先在下拉框选中要删除的传感器/相机条目"));
+        return;
+    }
+
+    // 该条目若有暂存修改先移除，避免删除后残留在"保存"写回列表里
+    PendingEdits.Remove(Entry.DisplayName);
+
+    if (!Manager->RemoveVehicleDevice(Entry))
+    {
+        SetStatusText(TEXT("删除失败（必备传感器/内置默认不可删），详见日志"));
+        return;
+    }
+
+    // 删除成功：重拉条目列表并回落选中所属载具条目
+    const FString VehicleName = Entry.Path[1];
+    ReloadEntryList();
+    if (!SelectEntryByName(VehicleName))
+    {
+        SetStatusText(TEXT("设备已删除并生效"));
     }
 }
 

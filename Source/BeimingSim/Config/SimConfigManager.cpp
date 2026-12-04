@@ -9,6 +9,9 @@
 
 // SimHUD：绑定 SimMode 重建完成事件，重建结束后自动淡出转圈提示框
 #include "SimHUD/SimHUD.h"
+// GetActiveVehicleName：SimMode（API provider）与 PawnSimApi（载具名）
+#include "SimMode/SimModeBase.h"
+#include "PawnSimApi.h"
 #include "Components/InputComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
@@ -216,6 +219,30 @@ FString ASimConfigManager::GetSettingsFilePath() const
     return SettingsRepository.IsValid() ? SettingsRepository->GetSettingsFilePath() : FString();
 }
 
+FString ASimConfigManager::GetActiveVehicleName()
+{
+    // 当前控制的机型 = SimMode API provider 里第一个多旋翼 PawnSimApi 的载具名
+    //（与 DroneAirframeHotSwap 的热换装目标是同一个）
+    for (TActorIterator<ASimModeBase> It(GetWorld()); It; ++It)
+    {
+        auto* Provider = It->getApiProvider();
+        if (!Provider)
+        {
+            return FString();
+        }
+        for (msr::airlib::VehicleSimApiBase* SimApi : Provider->getVehicleSimApis())
+        {
+            auto* PawnApi = static_cast<PawnSimApi*>(SimApi);
+            if (PawnApi)
+            {
+                return UTF8_TO_TCHAR(PawnApi->getVehicleName().c_str());
+            }
+        }
+        return FString();
+    }
+    return FString();
+}
+
 void ASimConfigManager::GetEntryList(TArray<FSimSettingsEntry>& OutEntries) const
 {
     if (EntryProvider.IsValid())
@@ -286,6 +313,16 @@ bool ASimConfigManager::AddVehicleCamera(const FString& VehicleName, const FStri
     if (bOk)
     {
         ApplyPendingModelAppearance();
+        ApplySavedSettingsHot();
+    }
+    return bOk;
+}
+
+bool ASimConfigManager::RemoveVehicleDevice(const FSimSettingsEntry& Entry)
+{
+    const bool bOk = EntryProvider.IsValid() && EntryProvider->RemoveVehicleDevice(Entry);
+    if (bOk)
+    {
         ApplySavedSettingsHot();
     }
     return bOk;

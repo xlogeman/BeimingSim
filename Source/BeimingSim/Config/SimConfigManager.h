@@ -50,6 +50,12 @@ public:
     /** 当前实际生效的 settings.json 路径（找不到返回空串） */
     FString GetSettingsFilePath() const;
 
+    /**
+     * 当前控制的机型在 settings 中的载具名（SimMode 中活动多旋翼 PawnSimApi 的
+     * vehicle_name，热换装/热插拔即作用于它）。找不到 SimMode 时返回空串。
+     */
+    FString GetActiveVehicleName();
+
     // ---- settings.json 对象编辑（通道 B：写回 settings.json → 原地重建 SimMode 生效）----
 
     /**
@@ -91,6 +97,13 @@ public:
      * （Enabled + CaptureSettings）落盘，随后 ApplySavedSettingsHot 热生效。同名相机已存在时返回 false。
      */
     bool AddVehicleCamera(const FString& VehicleName, const FString& CameraName, int32 ImageType);
+
+    /**
+     * 删除一个设备条目（Entry 为面板当前选中的载具级传感器/相机条目）：
+     * EntryProvider 落盘后 ApplySavedSettingsHot 热生效。
+     * 必备传感器（气压计/IMU/GPS/磁力计）与内置默认（bSynthetic）条目拒绝删除。
+     */
+    bool RemoveVehicleDevice(const FSimSettingsEntry& Entry);
 
     /**
      * 重建开始提示：显示居中的"正在重建仿真"转圈提示框（重建期间游戏线程会卡顿）。
