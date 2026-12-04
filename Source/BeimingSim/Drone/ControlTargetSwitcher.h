@@ -22,8 +22,10 @@ class UBlendSpace;
  * 由 BeimingSimGameMode 在 BeginPlay 自动生成，无需在关卡里摆放。
  *
  * 本类负责状态编排（UPROPERTY 保活、定时器、菜单绑定、Possession）；
- * 纯逻辑已拆到同目录服务：FSwitchTargetDiscovery（扫描）、FDroneAppearanceApplier
- * （换装）、FPawnThumbnailService（拍照）、FDroneSettingsSwitcher（配置切换）、
+ * 纯逻辑已拆到同目录服务：FSwitchTargetDiscovery（扫描、机型类推断）、
+ * FDroneAppearanceApplier（换装）、FPawnThumbnailService（拍照）、
+ * FThumbnailLifecycle（缩略图临时实例生命周期）、FCharacterSpawnService
+ * （人物 Pawn 生成/出生点）、FDroneSettingsSwitcher（配置切换）、
  * FCharacterAssetPrewarmer（人物资产预热）。
  *
  * 类别切换（BEIMING）：菜单顶部有类别页签（无人机 / 人物 / 车辆占位）。
@@ -119,8 +121,6 @@ private:
     void CreateWidgetInternal();
     void BindTabKey();
     void ToggleMenu();
-    /** 获取下标对应的人物 Pawn；不存在则生成（跨类别切换保留，不销毁） */
-    APawn* EnsureCharacterPawn(int32 Index);
     /** 切到人物操控：Possession 换对象，无人机不销毁、地面站控制不受影响 */
     void SwitchToCharacter(int32 Index);
     /** 切回无人机操控：恢复切入前的 CameraDirector 视图模式与载具输入态 */
@@ -136,9 +136,6 @@ private:
     AFlyingPawn* FindDronePawn() const;
     /** 获取当前机型对应的菜单下标（显式跟踪 CurrentModelIndex；未同步时返回 -1） */
     int32 GetCurrentModelIndex() const;
-    /** 从无人机 Pawn 的类推断机型下标（仅初始同步用）：先精确匹配类，再退回
-     *  IsChildOf 取最派生的一项。外观切换不换 Pawn 类，运行期不能靠它区分机型 */
-    int32 InferModelIndexFromClass() const;
 
     UFUNCTION()
     void ApplyModel(int32 Index);

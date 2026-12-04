@@ -221,3 +221,34 @@ void FSwitchTargetDiscovery::DiscoverCharacters(const FString& ScanPath,
         }
     }
 }
+
+int32 FSwitchTargetDiscovery::InferModelIndex(const AFlyingPawn* Pawn,
+    const TArray<TSoftClassPtr<AFlyingPawn>>& DiscoveredClasses)
+{
+    if (!Pawn)
+    {
+        return -1;
+    }
+    // 机型类仍是未加载的软引用，必须同步加载后才能比较
+    // 1) 精确匹配：Pawn 类就是某机型的蓝图生成类（settings.json 指定的机型）
+    for (int32 i = 0; i < DiscoveredClasses.Num(); ++i)
+    {
+        UClass* ModelClass = DiscoveredClasses[i].LoadSynchronous();
+        if (ModelClass && Pawn->GetClass() == ModelClass)
+        {
+            return i;
+        }
+    }
+    // 2) 派生匹配：机型蓝图互为派生链时 IsChildOf 会同时命中多项，取最派生的一项
+    int32 Best = -1;
+    for (int32 i = 0; i < DiscoveredClasses.Num(); ++i)
+    {
+        UClass* ModelClass = DiscoveredClasses[i].LoadSynchronous();
+        if (ModelClass && Pawn->GetClass()->IsChildOf(ModelClass) &&
+            (Best == -1 || ModelClass->IsChildOf(DiscoveredClasses[Best].LoadSynchronous())))
+        {
+            Best = i;
+        }
+    }
+    return Best;
+}
