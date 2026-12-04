@@ -1139,12 +1139,23 @@ UDetectionComponent* APIPCamera::getDetectionComponent(const ImageType type, boo
 
 USceneCaptureComponent2D* APIPCamera::getCaptureComponent(const APIPCamera::ImageType type, bool if_active, std::string annotation_name)
 {
+    // BEIMING patch: 热换装销毁相机后，RPC 线程排队的 getCameraInfo 等任务可能在
+    // EndPlay（captures_ 已 Empty）之后才在游戏线程执行——直接取下标会越界断言。
+    // 相机已销毁（pending kill）或数组未初始化时安全返回 nullptr
+    if (IsPendingKillPending()) {
+        return nullptr;
+    }
     if (type == ImageType::Annotation) {
-        if (!if_active || camera_type_enabled_[annotator_name_to_index_map_[FString(annotation_name.c_str())]])
-            return captures_[annotator_name_to_index_map_[FString(annotation_name.c_str())]];
+        const int32* AnnotatorIndex = annotator_name_to_index_map_.Find(FString(annotation_name.c_str()));
+        if (!AnnotatorIndex || *AnnotatorIndex >= captures_.Num())
+            return nullptr;
+        if (!if_active || camera_type_enabled_[*AnnotatorIndex])
+            return captures_[*AnnotatorIndex];
     }
     else {
         unsigned int image_type = Utils::toNumeric(type);
+        if (image_type >= static_cast<unsigned int>(captures_.Num()))
+            return nullptr;
         if (!if_active || camera_type_enabled_[image_type])
             return captures_[image_type];
     }

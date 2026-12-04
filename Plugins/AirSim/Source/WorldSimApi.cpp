@@ -954,7 +954,11 @@ msr::airlib::CameraInfo WorldSimApi::getCameraInfo(const CameraDetails& camera_d
     msr::airlib::CameraInfo info;
     const APIPCamera* camera = getCameraChecked(camera_details);
     UAirBlueprintLib::RunCommandOnGameThread([camera, &info]() {
-        info = camera->getCameraInfo();
+        // BEIMING patch: 相机可能已被热换装销毁（disable 后 refreshCamerasAndLights
+        // 走 Destroy），RPC 线程取到的裸指针到游戏线程执行时可能 pending kill
+        if (IsValid(camera)) {
+            info = camera->getCameraInfo();
+        }
     },
                                              true);
 
@@ -965,7 +969,7 @@ void WorldSimApi::setCameraPose(const msr::airlib::Pose& pose, const CameraDetai
 {
     APIPCamera* camera = getCameraChecked(camera_details);
     UAirBlueprintLib::RunCommandOnGameThread([camera, &pose]() {
-        camera->setCameraPose(pose);
+        if (IsValid(camera)) camera->setCameraPose(pose);
     },
                                              true);
 }
@@ -974,7 +978,7 @@ void WorldSimApi::setCameraFoV(float fov_degrees, const CameraDetails& camera_de
 {
     APIPCamera* camera = getCameraChecked(camera_details);
     UAirBlueprintLib::RunCommandOnGameThread([camera, &fov_degrees]() {
-        camera->setCameraFoV(fov_degrees);
+        if (IsValid(camera)) camera->setCameraFoV(fov_degrees);
     },
                                              true);
 }
@@ -983,7 +987,7 @@ void WorldSimApi::setDistortionParam(const std::string& param_name, float value,
 {
     APIPCamera* camera = getCameraChecked(camera_details);
     UAirBlueprintLib::RunCommandOnGameThread([camera, &param_name, &value]() {
-        camera->setDistortionParam(param_name, value);
+        if (IsValid(camera)) camera->setDistortionParam(param_name, value);
     },
                                              true);
 }
@@ -993,7 +997,7 @@ std::vector<float> WorldSimApi::getDistortionParams(const CameraDetails& camera_
     std::vector<float> param_values;
     const APIPCamera* camera = getCameraChecked(camera_details);
     UAirBlueprintLib::RunCommandOnGameThread([camera, &param_values]() {
-        param_values = camera->getDistortionParams();
+        if (IsValid(camera)) param_values = camera->getDistortionParams();
     },
                                              true);
 
@@ -1115,7 +1119,9 @@ void WorldSimApi::addDetectionFilterMeshName(ImageCaptureBase::ImageType image_t
     const APIPCamera* camera = getCameraChecked(camera_details);
 
     UAirBlueprintLib::RunCommandOnGameThread([camera, image_type, &mesh_name, annotation_name]() {
-        camera->getDetectionComponent(image_type, false, annotation_name)->addMeshName(mesh_name);
+        UDetectionComponent* Detection = IsValid(camera)
+            ? camera->getDetectionComponent(image_type, false, annotation_name) : nullptr;
+        if (Detection) Detection->addMeshName(mesh_name);
     },
                                              true);
 }
@@ -1125,7 +1131,9 @@ void WorldSimApi::setDetectionFilterRadius(ImageCaptureBase::ImageType image_typ
     const APIPCamera* camera = getCameraChecked(camera_details);
 
     UAirBlueprintLib::RunCommandOnGameThread([camera, image_type, radius_cm, annotation_name]() {
-        camera->getDetectionComponent(image_type, false, annotation_name)->setFilterRadius(radius_cm);
+        UDetectionComponent* Detection = IsValid(camera)
+            ? camera->getDetectionComponent(image_type, false, annotation_name) : nullptr;
+        if (Detection) Detection->setFilterRadius(radius_cm);
     },
                                              true);
 }
@@ -1135,7 +1143,9 @@ void WorldSimApi::clearDetectionMeshNames(ImageCaptureBase::ImageType image_type
     const APIPCamera* camera = getCameraChecked(camera_details);
 
     UAirBlueprintLib::RunCommandOnGameThread([camera, image_type, annotation_name]() {
-        camera->getDetectionComponent(image_type, false, annotation_name)->clearMeshNames();
+        UDetectionComponent* Detection = IsValid(camera)
+            ? camera->getDetectionComponent(image_type, false, annotation_name) : nullptr;
+        if (Detection) Detection->clearMeshNames();
     },
                                              true);
 }
@@ -1148,7 +1158,10 @@ std::vector<msr::airlib::DetectionInfo> WorldSimApi::getDetections(ImageCaptureB
     const NedTransform& ned_transform = simmode_->getVehicleSimApi(camera_details.vehicle_name)->getNedTransform();
     TMap<UMeshComponent*, FString> component_to_name_map = simmode_->GetInstanceSegmentationComponentToNameMap();
     UAirBlueprintLib::RunCommandOnGameThread([camera, image_type, component_to_name_map , &result, &ned_transform, annotation_name]() {
-        const TArray<FDetectionInfo>& detections = camera->getDetectionComponent(image_type, false, annotation_name)->getDetections(component_to_name_map);
+        UDetectionComponent* Detection = IsValid(camera)
+            ? camera->getDetectionComponent(image_type, false, annotation_name) : nullptr;
+        if (!Detection) return;
+        const TArray<FDetectionInfo>& detections = Detection->getDetections(component_to_name_map);
         result.resize(detections.Num());
 
         for (int i = 0; i < detections.Num(); i++) {

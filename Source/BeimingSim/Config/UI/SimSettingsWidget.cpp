@@ -129,8 +129,8 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
     FixedArea->AddChildToVerticalBox(StatusBox)->SetPadding(FMargin(4, 4, 0, 2));
 
     UHorizontalBox* BtnRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("BtnRow"));
-    UButton* SaveRebuildBtn = MakeButton(TEXT("保存并重建"), true);
-    SaveRebuildBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnSaveRebuild);
+    UButton* SaveRebuildBtn = MakeButton(TEXT("保存"), true);
+    SaveRebuildBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnSave);
     UHorizontalBoxSlot* RebuildSlot = BtnRow->AddChildToHorizontalBox(SaveRebuildBtn);
     RebuildSlot->SetPadding(FMargin(2, 0));
     RebuildSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -201,7 +201,7 @@ void USimSettingsWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTi
 
 void USimSettingsWidget::AddAddDeviceSection(UVerticalBox* FixedArea)
 {
-    // 添加设备行：固定在滚动区外常驻可见（与"保存并重建"同级）。
+    // 添加设备行：固定在滚动区外常驻可见（与"保存"同级）。
     // 设备参数由类型固定模板生成，面板不支持手工新增任意参数；
     // 仅当选中的是载具条目（Vehicles/<机型名>）时"添加设备"按钮可用
     AddDeviceRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("AddDeviceRow"));
@@ -361,7 +361,7 @@ void USimSettingsWidget::RebuildParamRows()
 
 void USimSettingsWidget::OnEntrySelected(FString SelectedItem, ESelectInfo::Type /*SelectionType*/)
 {
-    // 切走前把当前条目的未保存修改暂存（多条目修改待"保存并重建"一次写回）
+    // 切走前把当前条目的未保存修改暂存（多条目修改待"保存"一次写回）
     StashCurrentEntryEdits();
 
     const int32 Index = FindEntryIndexByName(SelectedItem);
@@ -462,7 +462,7 @@ void USimSettingsWidget::StashCurrentEntryEdits()
     }
 }
 
-void USimSettingsWidget::OnSaveRebuild()
+void USimSettingsWidget::OnSave()
 {
     if (!Manager.IsValid())
     {
@@ -477,32 +477,26 @@ void USimSettingsWidget::OnSaveRebuild()
         return;
     }
 
-    // 批量写回：前 N-1 个条目只落盘不重建，最后一个条目落盘后统一重建一次 SimMode。
-    // 写回顺序对结果无影响（各条目互不覆盖）；任何一条失败则中止，保留暂存供重试
-    bool bAllOk = true;
-    int32 AppliedCount = 0;
+    // 批量写回：全部条目只落盘不重建（写回顺序对结果无影响）；
+    // 任何一条失败则中止，保留暂存供重试
     for (auto It = PendingEdits.CreateConstIterator(); It; ++It)
     {
         const FSimPendingEntryEdit& Pending = It.Value();
-        const bool bLast = AppliedCount == PendingEdits.Num() - 1;
-        if (!Manager->ApplyEntryParams(Pending.Entry, Pending.Params, -1.f, bLast))
+        if (!Manager->ApplyEntryParams(Pending.Entry, Pending.Params))
         {
-            bAllOk = false;
-            break;
+            SetStatusText(TEXT("保存失败，详见日志"));
+            return;
         }
-        ++AppliedCount;
     }
 
-    if (!bAllOk)
-    {
-        SetStatusText(TEXT("保存失败，详见日志"));
-        return;
-    }
-
-    // 全部写回成功：清空暂存，重建提示/收起面板与原单条目保存流程一致
+    // 全部落盘成功：清空暂存，统一热生效（设备热插拔/参数更新，无卡顿；
+    // 失败自动回退重建 SimMode 并亮转圈提示），随后收起面板
     PendingEdits.Reset();
     SetStatusText(TEXT(""));
-    Manager->BeginRebuildNotify();
+    if (!Manager->ApplySavedSettingsHot())
+    {
+        SetStatusText(TEXT("保存成功，但热生效失败，详见日志"));
+    }
     TogglePanel();
     for (TActorIterator<AControlTargetSwitcher> It(GetWorld()); It; ++It)
     {

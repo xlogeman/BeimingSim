@@ -3,6 +3,7 @@
 #include "Config/UI/SimSettingsWidget.h"
 #include "UI/Common/SimRebuildOverlay.h"
 #include "Drone/ControlTargetSwitcher.h"
+#include "Drone/Services/DroneAirframeHotSwap.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 
@@ -239,12 +240,11 @@ void ASimConfigManager::GetEntryParams(const FSimSettingsEntry& Entry, TArray<FS
     }
 }
 
-bool ASimConfigManager::ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSettingParam>& Params,
-    float ClockSpeed, bool bRecreateSimMode)
+bool ASimConfigManager::ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSettingParam>& Params)
 {
-    // 写回+重建成功后，联动把外观切到面板关联机型（内部各服务负责落盘与 RecreateSimMode）
+    // 写回成功后，联动把外观切到面板关联机型（EntryProvider 只负责落盘，生效由 ApplySavedSettingsHot 统一热换装）
     const bool bOk = EntryProvider.IsValid() &&
-        EntryProvider->ApplyEntryParams(Entry, Params, ClockSpeed, bRecreateSimMode);
+        EntryProvider->ApplyEntryParams(Entry, Params);
     if (bOk)
     {
         ApplyPendingModelAppearance();
@@ -252,12 +252,30 @@ bool ASimConfigManager::ApplyEntryParams(const FSimSettingsEntry& Entry, const T
     return bOk;
 }
 
+bool ASimConfigManager::ApplySavedSettingsHot()
+{
+    // 保存后的统一生效路线：重新解析当前生效 settings 文件并原地热换装
+    //（设备热插拔/参数更新/相机灯光刷新，PX4 断开重连+位姿回起飞点，无卡顿）。
+    // 全局段（ViewMode/ClockType/OriginGeopoint 等）不在热换装覆盖范围内，
+    // 热生效失败时回退重建 SimMode（转圈提示 → RecreateSimMode）
+    if (FDroneAirframeHotSwap::HotApplyActiveSettingsFile(GetWorld()))
+    {
+        ApplyPendingModelAppearance();
+        return true;
+    }
+    UE_LOG(LogTemp, Warning, TEXT("SimConfig: settings 热生效失败，回退重建 SimMode"));
+    BeginRebuildNotify();
+    return SettingsRepository.IsValid() && SettingsRepository->RecreateSimMode();
+}
+
 bool ASimConfigManager::AddVehicleSensor(const FString& VehicleName, const FString& SensorName, int32 SensorType)
 {
+    // EntryProvider 只负责落盘（不再内部重建）；成功后统一走热生效路线
     const bool bOk = EntryProvider.IsValid() && EntryProvider->AddVehicleSensor(VehicleName, SensorName, SensorType);
     if (bOk)
     {
         ApplyPendingModelAppearance();
+        ApplySavedSettingsHot();
     }
     return bOk;
 }
@@ -268,6 +286,7 @@ bool ASimConfigManager::AddVehicleCamera(const FString& VehicleName, const FStri
     if (bOk)
     {
         ApplyPendingModelAppearance();
+        ApplySavedSettingsHot();
     }
     return bOk;
 }

@@ -20,14 +20,15 @@ class USimRebuildOverlay;
  * 本类只做面板生命周期、按键绑定与调用转发；具体实现分在三个服务里：
  * - FSimEnvironmentController：天气/风/暂停/时间预设的运行时 setter（通道 A，即时生效）；
  * - FSimSettingsRepository：settings.json 路径、JSON 解析/写回、.bak 备份、SimMode 重建；
- * - FSimSettingsEntryService：条目枚举、参数读写策略（必备传感器、相机 FOV、ClockSpeed）。
+ * - FSimSettingsEntryService：条目枚举、参数读写策略（必备传感器 Enabled 强约束、相机 FOV）。
  *
  * 两个面板与两条生效通道：
  * - USimEnvironmentWidget（O 键呼出）：环境调整——天气/风/暂停/时间模拟
  *   即时生效（UWeatherLib 与 ASimModeBase 的运行时 setter）；
  * - USimSettingsWidget（机型菜单各条目"设置"按钮呼出，屏幕居中）：settings.json 对象级编辑
- *   ——写回文件（自动备份 .bak）→ 调用 ASimHUD::RecreateSimMode() 原地销毁重建 SimMode
- *   （API server 一并重启）。各载具相机条目支持 FOV 编辑（相机参数归属相机条目）。
+ *   ——写回文件（自动备份 .bak）→ FDroneAirframeHotSwap::HotApplyActiveSettingsFile 原地热换装
+ *   生效（设备热插拔，无卡顿）；热生效失败回退 ASimHUD::RecreateSimMode() 重建路线。
+ *   各载具相机条目支持 FOV 编辑（相机参数归属相机条目）。
  */
 UCLASS()
 class BEIMINGSIM_API ASimConfigManager : public AActor
@@ -65,31 +66,36 @@ public:
     void GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSettingParam>& OutParams) const;
 
     /**
-     * 写回某个条目的参数（Type==3 的只读项自动跳过），自动备份 .bak。
-     * bRecreateSimMode=true（默认）时原地重建 SimMode 生效；false 时只落盘
-     * （供 settings 面板批量写回多个条目后统一重建一次）。
+     * 写回某个条目的参数（只落盘不生效，自动备份 .bak），成功后联动把外观切到面板关联机型；
+     * 生效由调用方调 ApplySavedSettingsHot 统一热换装。
      * 必备传感器的 Enabled 强制为 true（历史配置为 false 时一并纠正，且不接受写回）。
-     * ClockSpeed >= 0 时同时把时钟速度写入根设置（单次落盘、单次重建）。
      */
-    bool ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSettingParam>& Params,
-        float ClockSpeed = -1.f, bool bRecreateSimMode = true);
+    bool ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSettingParam>& Params);
 
     /**
-     * 给载具添加新设备（传感器）：按类型写入固定参数模板，自动备份 .bak 并重建 SimMode。
+     * 保存后的统一生效入口：调 FDroneAirframeHotSwap::HotApplyActiveSettingsFile 重新解析
+     * 当前生效 settings 文件并原地热换装（设备热插拔/参数更新/相机刷新，无卡顿）。
+     * 热生效失败（如未找到多旋翼 SimApi）时回退重建 SimMode 路线（转圈提示 → RecreateSimMode）。
+     * 成功后联动把外观切到面板关联机型。
+     */
+    bool ApplySavedSettingsHot();
+
+    /**
+     * 给载具添加新设备（传感器）：按类型写入固定参数模板落盘，随后 ApplySavedSettingsHot 热生效。
      * 同名设备已存在时返回 false。
      */
     bool AddVehicleSensor(const FString& VehicleName, const FString& SensorName, int32 SensorType);
 
     /**
      * 给载具添加新相机设备（RGB/深度等，ImageType 指定成像类型）：写入默认相机对象
-     * （Enabled + CaptureSettings），自动备份 .bak 并重建 SimMode。同名相机已存在时返回 false。
+     * （Enabled + CaptureSettings）落盘，随后 ApplySavedSettingsHot 热生效。同名相机已存在时返回 false。
      */
     bool AddVehicleCamera(const FString& VehicleName, const FString& CameraName, int32 ImageType);
 
     /**
      * 重建开始提示：显示居中的"正在重建仿真"转圈提示框（重建期间游戏线程会卡顿）。
      * SimHUD 重建完成（成功或失败）后提示框自动淡出（事件绑定见 CreateWidgetInternal）。
-     * 机型切换（Tab 点击卡片）与配置面板"保存并重建"两条重建路径均调用此入口
+     * 机型切换重建路线与配置面板保存热生效失败的回退重建均调用此入口
      */
     UFUNCTION()
     void BeginRebuildNotify();
