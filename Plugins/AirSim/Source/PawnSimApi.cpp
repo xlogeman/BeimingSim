@@ -225,6 +225,16 @@ void PawnSimApi::createCamerasFromSettings()
         const FString CameraName = VehiclePrefix + camera_setting_pair.first.c_str();
         APIPCamera* camera = Reusable.FindRef(CameraName);
         if (camera) {
+            // BEIMING patch: 复用相机先按本机型配置重置 FOV。复用路径只
+            // 重摆位姿, 而 setupCameraFromSettings 对未指定 FOV_Degrees
+            // (NaN) 的配置会跳过 FOV —— 上一机型被 RPC/地面站拖动改过的
+            // FOVAngle 残留, 热换装后画面视场不随新配置刷新 (表现为地面
+            // 端视场滑条读到旧值)。未指定时按 90° 默认重置, 与 spawn
+            // 路径 (新相机默认 FOV 90, NaN 同样不改) 语义对齐。
+            const auto& scene_capture = setting.capture_settings.at(
+                Utils::toNumeric(msr::airlib::ImageCaptureBase::ImageType::Scene));
+            camera->setCameraFoV(std::isnan(scene_capture.fov_degrees)
+                ? 90.0f : scene_capture.fov_degrees);
             // 复用：摆回 settings 指定位姿。camera_transform 里的位置是
             // "相对 NED 原点的纯偏移量"（原版新建路径靠 spawn 到该偏移量再
             // KeepRelative 挂接，等效于 Pawn 的相对变换）。相机已挂在
