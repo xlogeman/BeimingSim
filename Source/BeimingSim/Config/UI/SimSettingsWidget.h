@@ -63,10 +63,13 @@ protected:
     // ---- settings 对象编辑区（写回 settings.json → ApplySavedSettingsHot 热换装生效）----
     UFUNCTION() void OnEntrySelected(FString SelectedItem, ESelectInfo::Type SelectionType);
     UFUNCTION() void OnAddDeviceClicked();
+    /** 弹确认框（校验可删后），真正删除在确认按钮回调 OnConfirmRemoveClicked */
     UFUNCTION() void OnRemoveDeviceClicked();
+    UFUNCTION() void OnConfirmRemoveClicked();
+    UFUNCTION() void OnCancelRemoveClicked();
 
 private:
-    UButton* MakeButton(const FString& Text, bool bPrimary = false);
+    UButton* MakeButton(const FString& Text, bool bPrimary = false, bool bDanger = false);
     UTextBlock* MakeLabel(const FString& Text, int32 FontSize, FLinearColor Color, bool bBold = false) const;
     void AddSectionHeader(UVerticalBox* Parent, const FString& Title);
     /** 构建"settings 对象"区（滚动区内）：条目下拉框 + 参数键值行 */
@@ -136,6 +139,22 @@ private:
 
     UPROPERTY()
     TObjectPtr<UComboBoxString> NewDeviceTypeCombo = nullptr;
+
+    /** 删除确认弹窗（面板内遮罩层 + 居中小框），默认 Collapsed，弹窗时可见 */
+    UPROPERTY()
+    TObjectPtr<UBorder> ConfirmOverlay = nullptr;
+
+    UPROPERTY()
+    TObjectPtr<UBorder> ConfirmBox = nullptr;
+
+    UPROPERTY()
+    TObjectPtr<UTextBlock> ConfirmLabel = nullptr;
+
+    /** 确认框整体显隐：遮罩层与小框是两个独立 Canvas 子项，需同步切换 */
+    void SetConfirmVisible(bool bVisible);
+
+    /** 确认框待删除的设备条目（点击"删除设备"时记录，确认后清空） */
+    FSimSettingsEntry PendingRemoveEntry;
 
     /** 当前条目的参数列表（与 ParamRows 一一对应） */
     TArray<FSimSettingParam> EntryParams;

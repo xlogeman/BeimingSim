@@ -35,6 +35,10 @@ namespace SimPanelStyle
     inline const FLinearColor BtnBg(0.13f, 0.16f, 0.24f, 1.f);
     inline const FLinearColor BtnHoverBg(0.19f, 0.24f, 0.35f, 1.f);
     inline const FLinearColor BtnPressBg(0.10f, 0.12f, 0.19f, 1.f);
+    // 危险操作（删除等）：红色系三态
+    inline const FLinearColor DangerBg(0.72f, 0.18f, 0.16f, 1.f);
+    inline const FLinearColor DangerHoverBg(0.86f, 0.26f, 0.23f, 1.f);
+    inline const FLinearColor DangerPressBg(0.55f, 0.13f, 0.12f, 1.f);
 
     inline constexpr float PanelRadius = 12.f;
 
@@ -62,11 +66,12 @@ namespace SimPanelStyle
         return Brush;
     }
 
-    inline FButtonStyle MakeButtonStyle(bool bPrimary)
+    inline FButtonStyle MakeButtonStyle(bool bPrimary, bool bDanger = false)
     {
-        const FLinearColor Normal = bPrimary ? Accent : BtnBg;
-        const FLinearColor Hover = bPrimary ? AccentHover : BtnHoverBg;
-        const FLinearColor Pressed = bPrimary ? AccentPress : BtnPressBg;
+        // 危险按钮优先：无论 bPrimary 与否都取红色系
+        const FLinearColor Normal = bDanger ? DangerBg : (bPrimary ? Accent : BtnBg);
+        const FLinearColor Hover = bDanger ? DangerHoverBg : (bPrimary ? AccentHover : BtnHoverBg);
+        const FLinearColor Pressed = bDanger ? DangerPressBg : (bPrimary ? AccentPress : BtnPressBg);
         FButtonStyle Style;
         Style.SetNormal(MakeRoundBrush(Normal, 6.f));
         Style.SetHovered(MakeRoundBrush(Hover, 6.f));
@@ -111,10 +116,10 @@ namespace SimPanelStyle
         return Label;
     }
 
-    inline UButton* MakeButton(UWidgetTree* Tree, const FString& Text, bool bPrimary = false)
+    inline UButton* MakeButton(UWidgetTree* Tree, const FString& Text, bool bPrimary = false, bool bDanger = false)
     {
         UButton* Btn = Tree->ConstructWidget<UButton>(UButton::StaticClass());
-        Btn->SetStyle(MakeButtonStyle(bPrimary));
+        Btn->SetStyle(MakeButtonStyle(bPrimary, bDanger));
         UTextBlock* Label = MakeLabel(Tree, Text, 14, FLinearColor::White, true);
         Btn->AddChild(Label);
         if (UButtonSlot* ContentSlot = Cast<UButtonSlot>(Btn->GetContent()->Slot))
