@@ -418,6 +418,25 @@ bool FSimSettingsEntryService::AddVehicleCamera(const FString& VehicleName,
     return true;
 }
 
+bool FSimSettingsEntryService::CanRemoveVehicleDevice(const FSimSettingsEntry& Entry) const
+{
+    // 仅校验不落盘：与 RemoveVehicleDevice 同一拒绝规则（供 UI 弹确认框前预检）
+    if (Entry.Path.Num() != 4 || Entry.Path[0] != TEXT("Vehicles") ||
+        (Entry.Path[2] != TEXT("Sensors") && Entry.Path[2] != TEXT("Cameras")))
+    {
+        return false;
+    }
+    if (Entry.bSynthetic)
+    {
+        return false;
+    }
+    if (!Entry.bCamera && Entry.SensorType >= 1 && Entry.SensorType <= 4)
+    {
+        return false;
+    }
+    return true;
+}
+
 bool FSimSettingsEntryService::RemoveVehicleDevice(const FSimSettingsEntry& Entry)
 {
     // 仅支持载具级设备条目：Vehicles/<载具>/Sensors|Cameras/<设备名>

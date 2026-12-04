@@ -105,6 +105,9 @@ public:
      */
     bool RemoveVehicleDevice(const FSimSettingsEntry& Entry);
 
+    /** 只校验不落盘：Entry 是否满足可删条件（UI 弹确认框前预检用） */
+    bool CanRemoveVehicleDevice(const FSimSettingsEntry& Entry) const;
+
     /**
      * 重建开始提示：显示居中的"正在重建仿真"转圈提示框（重建期间游戏线程会卡顿）。
      * SimHUD 重建完成（成功或失败）后提示框自动淡出（事件绑定见 CreateWidgetInternal）。

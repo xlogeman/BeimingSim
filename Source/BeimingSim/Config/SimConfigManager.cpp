@@ -318,6 +318,11 @@ bool ASimConfigManager::AddVehicleCamera(const FString& VehicleName, const FStri
     return bOk;
 }
 
+bool ASimConfigManager::CanRemoveVehicleDevice(const FSimSettingsEntry& Entry) const
+{
+    return EntryProvider.IsValid() && EntryProvider->CanRemoveVehicleDevice(Entry);
+}
+
 bool ASimConfigManager::RemoveVehicleDevice(const FSimSettingsEntry& Entry)
 {
     const bool bOk = EntryProvider.IsValid() && EntryProvider->RemoveVehicleDevice(Entry);

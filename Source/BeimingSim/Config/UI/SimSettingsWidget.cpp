@@ -139,7 +139,63 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
     Box->AddChildToVerticalBox(MakeLabel(TEXT("机型菜单内条目右侧“设置”按钮 呼出"), 13, FLinearColor::Gray))
         ->SetPadding(FMargin(4, 8, 0, 0));
 
+    // ---- 删除设备确认弹窗（遮罩 + 居中小框，默认 Collapsed，确认后才真正删除）----
+    ConfirmOverlay = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ConfirmOverlay"));
+    ConfirmOverlay->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.55f), 0.f));
+    ConfirmOverlay->SetVisibility(ESlateVisibility::Collapsed);
+    UCanvasPanelSlot* ConfirmSlot = RootCanvas->AddChildToCanvas(ConfirmOverlay);
+    ConfirmSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+    ConfirmSlot->SetZOrder(100); // 盖在主面板（ZOrder 60）之上
+
+    UBorder* ConfirmBoxLocal = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ConfirmBox"));
+    ConfirmBox = ConfirmBoxLocal;
+    ConfirmBox->SetBrush(FSlateRoundedBoxBrush(PanelBg, PanelRadius, DangerBg, 1.f));
+    ConfirmBox->SetPadding(FMargin(20.f, 14.f));
+    // 小框直接挂 RootCanvas（CanvasSlot 无 SetContent），ZOrder 盖过遮罩
+    UCanvasPanelSlot* ConfirmBoxSlot = RootCanvas->AddChildToCanvas(ConfirmBox);
+    ConfirmBoxSlot->SetZOrder(101);
+    ConfirmBoxSlot->SetAnchors(FAnchors(0.5f, 0.5f));
+    ConfirmBoxSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+    ConfirmBoxSlot->SetAutoSize(true);
+
+    UVerticalBox* ConfirmContent = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ConfirmContent"));
+    ConfirmBox->SetContent(ConfirmContent);    ConfirmLabel = MakeLabel(TEXT(""), 14, FLinearColor::White, true);
+    ConfirmLabel->SetAutoWrapText(true);
+    USizeBox* ConfirmTextBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("ConfirmTextBox"));
+    ConfirmTextBox->SetWidthOverride(340.f);
+    ConfirmTextBox->SetContent(ConfirmLabel);
+    ConfirmContent->AddChildToVerticalBox(ConfirmTextBox)->SetPadding(FMargin(0, 0, 0, 10));
+
+    UHorizontalBox* ConfirmBtnRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("ConfirmBtnRow"));
+    UButton* ConfirmYesBtn = MakeButton(TEXT("确认删除"), false, true);
+    ConfirmYesBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnConfirmRemoveClicked);
+    UHorizontalBoxSlot* YesSlot = ConfirmBtnRow->AddChildToHorizontalBox(ConfirmYesBtn);
+    YesSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+    YesSlot->SetPadding(FMargin(0, 0, 6, 0));
+    UButton* ConfirmNoBtn = MakeButton(TEXT("取消"));
+    ConfirmNoBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnCancelRemoveClicked);
+    UHorizontalBoxSlot* NoSlot = ConfirmBtnRow->AddChildToHorizontalBox(ConfirmNoBtn);
+    NoSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+    NoSlot->SetPadding(FMargin(6, 0, 0, 0));
+    ConfirmContent->AddChildToVerticalBox(ConfirmBtnRow);
+
+    // 两个确认框子项初始隐藏（各自独立，必须显隐同步）
+    SetConfirmVisible(false);
+
     RefreshFromSettings();
+}
+
+void USimSettingsWidget::SetConfirmVisible(bool bVisible)
+{
+    const ESlateVisibility Vis = bVisible ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed;
+    if (ConfirmOverlay)
+    {
+        ConfirmOverlay->SetVisibility(Vis);
+    }
+    if (ConfirmBox)
+    {
+        ConfirmBox->SetVisibility(Vis);
+    }
 }
 
 void USimSettingsWidget::RefreshFromSettings()
@@ -176,6 +232,12 @@ void USimSettingsWidget::TogglePanel()
     if (bOpen)
     {
         RefreshFromSettings();
+    }
+    else if (ConfirmOverlay)
+    {
+        // 面板收起时一并取消未确认的删除弹窗
+        SetConfirmVisible(false);
+        PendingRemoveEntry = FSimSettingsEntry();
     }
 }
 
@@ -238,8 +300,9 @@ void USimSettingsWidget::AddAddDeviceSection(UVerticalBox* FixedArea)
     AddDeviceBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnAddDeviceClicked);
     AddDeviceRow->AddChildToHorizontalBox(AddDeviceBtn)->SetVerticalAlignment(VAlign_Center);
 
-    // 删除设备：删除的对象是条目下拉框当前选中的传感器/相机条目（非载具条目时提示）
-    UButton* RemoveDeviceBtn = MakeButton(TEXT("删除设备"), false);
+    // 删除设备：红色危险按钮；删除的对象是条目下拉框当前选中的传感器/相机条目
+    // （非载具条目时提示），点击后弹确认框，确认才真正删除
+    UButton* RemoveDeviceBtn = MakeButton(TEXT("删除设备"), false, true);
     RemoveDeviceBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnRemoveDeviceClicked);
     AddDeviceRow->AddChildToHorizontalBox(RemoveDeviceBtn)->SetVerticalAlignment(VAlign_Center);
 
@@ -440,23 +503,53 @@ void USimSettingsWidget::OnRemoveDeviceClicked()
         SetStatusText(TEXT("请先在下拉框选中要删除的传感器/相机条目"));
         return;
     }
+    // 先预检一次（必备传感器/内置默认不可删），避免弹确认框后确认才失败
+    if (!Manager->CanRemoveVehicleDevice(Entry))
+    {
+        SetStatusText(TEXT("该设备不可删除（必备传感器/内置默认），详见日志"));
+        return;
+    }
+    PendingRemoveEntry = Entry;
+    if (ConfirmLabel)
+    {
+        ConfirmLabel->SetText(FText::FromString(FString::Printf(
+            TEXT("确认删除载具 %s 的设备 %s？\n删除后立即落盘并热生效"),
+            *Entry.Path[1], *Entry.Path[3])));
+    }
+    SetConfirmVisible(true);
+}
+
+void USimSettingsWidget::OnConfirmRemoveClicked()
+{
+    SetConfirmVisible(false);
+    if (!Manager.IsValid() || PendingRemoveEntry.DisplayName.IsEmpty())
+    {
+        return;
+    }
 
     // 该条目若有暂存修改先移除，避免删除后残留在"保存"写回列表里
-    PendingEdits.Remove(Entry.DisplayName);
+    PendingEdits.Remove(PendingRemoveEntry.DisplayName);
 
-    if (!Manager->RemoveVehicleDevice(Entry))
+    if (!Manager->RemoveVehicleDevice(PendingRemoveEntry))
     {
         SetStatusText(TEXT("删除失败（必备传感器/内置默认不可删），详见日志"));
         return;
     }
 
     // 删除成功：重拉条目列表并回落选中所属载具条目
-    const FString VehicleName = Entry.Path[1];
+    const FString VehicleName = PendingRemoveEntry.Path[1];
+    PendingRemoveEntry = FSimSettingsEntry();
     ReloadEntryList();
     if (!SelectEntryByName(VehicleName))
     {
         SetStatusText(TEXT("设备已删除并生效"));
     }
+}
+
+void USimSettingsWidget::OnCancelRemoveClicked()
+{
+    SetConfirmVisible(false);
+    PendingRemoveEntry = FSimSettingsEntry();
 }
 
 void USimSettingsWidget::OnCloseClicked()
@@ -558,9 +651,9 @@ UTextBlock* USimSettingsWidget::MakeLabel(const FString& Text, int32 FontSize, F
     return SimPanelStyle::MakeLabel(WidgetTree, Text, FontSize, Color, bBold);
 }
 
-UButton* USimSettingsWidget::MakeButton(const FString& Text, bool bPrimary)
+UButton* USimSettingsWidget::MakeButton(const FString& Text, bool bPrimary, bool bDanger)
 {
-    return SimPanelStyle::MakeButton(WidgetTree, Text, bPrimary);
+    return SimPanelStyle::MakeButton(WidgetTree, Text, bPrimary, bDanger);
 }
 
 void USimSettingsWidget::AddSectionHeader(UVerticalBox* Parent, const FString& Title)

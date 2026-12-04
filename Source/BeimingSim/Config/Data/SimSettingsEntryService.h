@@ -45,6 +45,9 @@ public:
      */
     bool RemoveVehicleDevice(const FSimSettingsEntry& Entry);
 
+    /** 只校验不落盘：Entry 是否满足 RemoveVehicleDevice 的可删条件（UI 弹确认框前预检用） */
+    bool CanRemoveVehicleDevice(const FSimSettingsEntry& Entry) const;
+
     /** 传感器类型固定参数模板（Enabled/SensorType + 各类型核心字段，与 AirSim 默认值一致） */
     static void GetSensorDefaultParams(int32 SensorType, TArray<FSimSettingParam>& OutParams);
 
