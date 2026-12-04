@@ -205,7 +205,16 @@ void PawnSimApi::createCamerasFromSettings()
         if (Expected.Contains(CameraName))
             Reusable.Add(CameraName, *It);
         else
+        {
             It->Destroy();
+            // BEIMING patch: Destroy 是延迟销毁，Actor 要到 GC 才真正释放，期间其
+            // FName（BEIMING_Cam_... 稳定名）一直被占用，而上方复用扫描（TActorIterator）
+            // 会跳过 pending kill 的 Actor。若在 GC 前再次热换装且新 settings 又需要
+            // 同名相机，显式同名 SpawnActor 会触发 "Cannot generate unique name" fatal
+            //（复现：X100→AirSim 后很快切回 X100）。Rename 到临时包立即释放稳定名
+            It->Rename(nullptr, GetTransientPackage(),
+                REN_DontCreateRedirectors | REN_ForceNoResetLoaders);
+        }
     }
 
     //for each camera in settings
@@ -284,10 +293,16 @@ void PawnSimApi::createAndInitializeFromSettings()
 
     // BEIMING patch: 先销毁上一轮由本函数生成的灯光再重新生成，否则重建 SimMode
     // 时旧灯光会一直附着在 Pawn 上无限堆积（泄漏光照组件与阴影开销）。
-    // Pawn 蓝图自带灯光不在 spawned_lights_ 里，不受影响
+    // Pawn 蓝图自带灯光不在 spawned_lights_ 里，不受影响。
+    // Rename 化名立即释放稳定名（理由同 createCamerasFromSettings：Destroy 延迟
+    // 到 GC，下方 SpawnActor 按显式名重建会撞 "Cannot generate unique name" fatal）
     for (ALight* OldLight : spawned_lights_) {
         if (IsValid(OldLight))
+        {
             OldLight->Destroy();
+            OldLight->Rename(nullptr, GetTransientPackage(),
+                REN_DontCreateRedirectors | REN_ForceNoResetLoaders);
+        }
     }
     spawned_lights_.Reset();
 

@@ -358,9 +358,9 @@ bool FSimSettingsEntryService::AddVehicleSensor(const FString& VehicleName,
     {
         return false;
     }
-    UE_LOG(LogTemp, Log, TEXT("SimConfig: 载具 %s 新增设备 %s（类型 %d）并重建 SimMode"),
+    UE_LOG(LogTemp, Log, TEXT("SimConfig: 载具 %s 新增设备 %s（类型 %d），落盘完成，由调用方热生效"),
         *VehicleName, *SensorName, SensorType);
-    return Repository.RecreateSimMode();
+    return true;
 }
 
 bool FSimSettingsEntryService::AddVehicleCamera(const FString& VehicleName,
@@ -413,9 +413,9 @@ bool FSimSettingsEntryService::AddVehicleCamera(const FString& VehicleName,
     {
         return false;
     }
-    UE_LOG(LogTemp, Log, TEXT("SimConfig: 载具 %s 新增相机 %s（ImageType %d）并重建 SimMode"),
+    UE_LOG(LogTemp, Log, TEXT("SimConfig: 载具 %s 新增相机 %s（ImageType %d），落盘完成，由调用方热生效"),
         *VehicleName, *CameraName, ImageType);
-    return Repository.RecreateSimMode();
+    return true;
 }
 
 void FSimSettingsEntryService::GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSettingParam>& OutParams) const
@@ -579,7 +579,7 @@ void FSimSettingsEntryService::GetEntryParams(const FSimSettingsEntry& Entry, TA
 }
 
 bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
-    const TArray<FSimSettingParam>& Params, float ClockSpeed, bool bRecreateSimMode)
+    const TArray<FSimSettingParam>& Params)
 {
     const TSharedPtr<FJsonObject> Root = Repository.LoadSettingsRoot();
     if (!Root)
@@ -696,17 +696,7 @@ bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
         }
     }
 
-    // 时钟速度（可选，与条目一次落盘、一次重建）
-    if (ClockSpeed >= 0.f)
-    {
-        Root->SetNumberField(TEXT("ClockSpeed"), ClockSpeed);
-        // 固化 SimMode 类型，避免重载时弹出"选择载具"对话框
-        std::string SimModeName = msr::airlib::AirSimSettings::singleton().simmode_name;
-        Root->SetStringField(TEXT("SimMode"),
-            SimModeName.empty() ? TEXT("Multirotor") : UTF8_TO_TCHAR(SimModeName.c_str()));
-    }
-
-    // 序列化（美化缩进）→ 备份 → 落盘 → 重建 SimMode
+    // 序列化（美化缩进）→ 备份 → 落盘（生效由调用方统一热换装）
     FString OutText;
     FSimSettingsRepository::SerializeSettings(Root, OutText);
 
@@ -714,11 +704,6 @@ bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
     {
         return false;
     }
-    // 批量写回模式（bRecreateSimMode=false）：只落盘，由调用方在全部条目写完后统一重建
-    if (!bRecreateSimMode)
-    {
-        UE_LOG(LogTemp, Log, TEXT("SimConfig: 条目 %s 已写回（批量模式，暂不重建）"), *Entry.DisplayName);
-        return true;
-    }
-    return Repository.RecreateSimMode();
+    UE_LOG(LogTemp, Log, TEXT("SimConfig: 条目 %s 已写回（只落盘，由调用方统一热生效）"), *Entry.DisplayName);
+    return true;
 }

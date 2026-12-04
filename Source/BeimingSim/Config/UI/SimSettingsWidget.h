@@ -22,7 +22,8 @@ class UVerticalBox;
  * settings.json 配置面板（纯 C++ 构建 UMG，无需 WBP 资产，样式与 ControlTargetSwitchWidget 一致）。
  * 由机型选择菜单内各机型条目的"设置"按钮呼出，屏幕居中显示（淡入淡出）。
  * 仅编辑 settings.json：下拉框选择可编辑对象条目（根设置/载具/相机/传感器…），
- * 修改参数后"保存并重建"一次写入文件（自动备份 .bak）并原地重建 SimMode 生效。
+ * 修改参数后"保存"一次写入文件（自动备份 .bak），再经 ApplySavedSettingsHot
+ * 原地热换装生效（设备热插拔/参数更新，无卡顿；失败回退重建 SimMode）。
  * 从某机型条目呼出且 settings 中存在同名载具条目时，自动选中该载具。
  * 环境调节（天气/风/FOV/时间等）在独立的 SimEnvironmentWidget（O 键呼出）。
  *
@@ -56,10 +57,10 @@ public:
 protected:
     virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
-    UFUNCTION() void OnSaveRebuild();
+    UFUNCTION() void OnSave();
     UFUNCTION() void OnCloseClicked();
 
-    // ---- settings 对象编辑区（写回 settings.json → 重建 SimMode 生效）----
+    // ---- settings 对象编辑区（写回 settings.json → ApplySavedSettingsHot 热换装生效）----
     UFUNCTION() void OnEntrySelected(FString SelectedItem, ESelectInfo::Type SelectionType);
     UFUNCTION() void OnAddDeviceClicked();
 
