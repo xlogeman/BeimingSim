@@ -38,6 +38,13 @@ public:
      */
     bool AddVehicleCamera(const FString& VehicleName, const FString& CameraName, int32 ImageType);
 
+    /**
+     * 删除一个设备条目：从 settings.json 中移除该对象（载具级 Sensors/Cameras 下的设备）。
+     * 多旋翼必备传感器（气压计/IMU/GPS/磁力计，SensorType 1-4）与 bSynthetic 条目
+     * （settings 中无定义、面板展示内置默认）拒绝删除。单次落盘，生效由调用方统一热换装。
+     */
+    bool RemoveVehicleDevice(const FSimSettingsEntry& Entry);
+
     /** 传感器类型固定参数模板（Enabled/SensorType + 各类型核心字段，与 AirSim 默认值一致） */
     static void GetSensorDefaultParams(int32 SensorType, TArray<FSimSettingParam>& OutParams);
 

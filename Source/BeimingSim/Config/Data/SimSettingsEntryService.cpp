@@ -418,6 +418,69 @@ bool FSimSettingsEntryService::AddVehicleCamera(const FString& VehicleName,
     return true;
 }
 
+bool FSimSettingsEntryService::RemoveVehicleDevice(const FSimSettingsEntry& Entry)
+{
+    // 仅支持载具级设备条目：Vehicles/<载具>/Sensors|Cameras/<设备名>
+    if (Entry.Path.Num() != 4 || Entry.Path[0] != TEXT("Vehicles") ||
+        (Entry.Path[2] != TEXT("Sensors") && Entry.Path[2] != TEXT("Cameras")))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 删除设备仅支持载具级传感器/相机条目（当前选中 %s）"),
+            *Entry.DisplayName);
+        return false;
+    }
+    // bSynthetic 条目是"settings 中无定义、面板展示内置默认"，无对象可删
+    if (Entry.bSynthetic)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 设备 %s 在 settings 中无定义（内置默认展示），不可删除"),
+            *Entry.DisplayName);
+        return false;
+    }
+    // 多旋翼必备传感器（气压计/IMU/GPS/磁力计）不可删，与 Enabled 强约束同一策略
+    if (!Entry.bCamera && Entry.SensorType >= 1 && Entry.SensorType <= 4)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 设备 %s 为多旋翼必备传感器（气压计/IMU/GPS/磁力计），不可删除"),
+            *Entry.DisplayName);
+        return false;
+    }
+
+    const TSharedPtr<FJsonObject> Root = Repository.LoadSettingsRoot();
+    if (!Root)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 删除设备失败，无法读取 %s"), *Repository.GetSettingsFilePath());
+        return false;
+    }
+
+    const TSharedPtr<FJsonObject>* VehiclesPtr = nullptr;
+    const TSharedPtr<FJsonObject>* VehiclePtr = nullptr;
+    const TSharedPtr<FJsonObject>* GroupPtr = nullptr;
+    if (!Root->TryGetObjectField(Entry.Path[0], VehiclesPtr) ||
+        !(*VehiclesPtr)->TryGetObjectField(Entry.Path[1], VehiclePtr) ||
+        !(*VehiclePtr)->TryGetObjectField(Entry.Path[2], GroupPtr))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 删除设备失败，settings 中不存在路径 %s"),
+            *FString::Join(Entry.Path, TEXT(" › ")));
+        return false;
+    }
+    if (!(*GroupPtr)->HasField(Entry.Path[3]))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 设备 %s 不存在于载具 %s 的 %s 段"),
+            *Entry.Path[3], *Entry.Path[1], *Entry.Path[2]);
+        return false;
+    }
+
+    (*GroupPtr)->RemoveField(Entry.Path[3]);
+
+    FString OutText;
+    FSimSettingsRepository::SerializeSettings(Root, OutText);
+    if (!Repository.PersistSettingsText(OutText))
+    {
+        return false;
+    }
+    UE_LOG(LogTemp, Log, TEXT("SimConfig: 已删除载具 %s 的设备 %s（%s），由调用方热生效"),
+        *Entry.Path[1], *Entry.Path[3], *Entry.Path[2]);
+    return true;
+}
+
 void FSimSettingsEntryService::GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSettingParam>& OutParams) const
 {
     OutParams.Reset();
