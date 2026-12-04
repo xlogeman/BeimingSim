@@ -157,10 +157,11 @@ private:
     UPROPERTY()
     TArray<TObjectPtr<USimSettingsParamRowWidget>> ParamRows;
 
-    // ---- 添加设备（选项卡 1；设备名/类型行 + 类型默认参数行，参数值可改后点"添加设备"落盘）----
+    // ---- 固定操作区"保存/删除设备"按钮行（仅参数配置选项卡可见，见 SetActiveTab）----
     UPROPERTY()
     TObjectPtr<UHorizontalBox> SaveButtonRow = nullptr;
 
+    // ---- 添加设备（选项卡 1）----
     UPROPERTY()
     TObjectPtr<UEditableTextBox> NewDeviceNameBox = nullptr;
 
