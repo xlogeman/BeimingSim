@@ -1,6 +1,7 @@
 #include "Config/Data/SimSettingsEntryService.h"
 
 #include "Config/Data/SimSettingsRepository.h"
+#include "Config/Data/SimSettingsDeviceTemplates.h"
 #include "Dom/JsonObject.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -22,16 +23,6 @@ namespace
     TSharedPtr<FJsonObject> NavigateOrCreateObject(const TSharedPtr<FJsonObject>& Root, const TArray<FString>& Path)
     {
         return FSimSettingsRepository::NavigateOrCreateObject(Root, Path);
-    }
-
-    /**
-     * 多旋翼飞行必不可少的传感器类型（AirLib SensorBase.hpp）：
-     * 1 气压计 / 2 IMU / 3 GPS / 4 磁力计。
-     * 缺一不可，不向用户开放 Enabled 开关（面板不显示，写回时强制为 true）。
-     */
-    bool IsEssentialSensorType(int32 SensorType)
-    {
-        return SensorType >= 1 && SensorType <= 4;
     }
 }
 
@@ -179,418 +170,6 @@ void FSimSettingsEntryService::GetEntryList(TArray<FSimSettingsEntry>& OutEntrie
     }
 }
 
-void FSimSettingsEntryService::GetDeviceDefaultParams(int32 DeviceCode, TArray<FSimSettingParam>& OutParams)
-{
-    OutParams.Reset();
-    if (DeviceCode >= 100)
-    {
-        // 相机（DeviceCode = 100+ImageType）：ImageType 固定只读，位姿/分辨率/FOV 可改
-        OutParams.Add({ TEXT("Enabled"), TEXT("true"), 0 });
-        OutParams.Add({ TEXT("ImageType"), FString::FromInt(DeviceCode - 100), 3 });
-        OutParams.Add({ TEXT("X"), TEXT("0"), 1 });
-        OutParams.Add({ TEXT("Y"), TEXT("0"), 1 });
-        OutParams.Add({ TEXT("Z"), TEXT("0"), 1 });
-        OutParams.Add({ TEXT("Pitch"), TEXT("0"), 1 });
-        OutParams.Add({ TEXT("Roll"), TEXT("0"), 1 });
-        OutParams.Add({ TEXT("Yaw"), TEXT("0"), 1 });
-        OutParams.Add({ TEXT("Width"), TEXT("256"), 1 });
-        OutParams.Add({ TEXT("Height"), TEXT("144"), 1 });
-        OutParams.Add({ TEXT("FOV_Degrees"), TEXT("90"), 1 });
-        return;
-    }
-    GetSensorDefaultParams(DeviceCode, OutParams);
-}
-
-void FSimSettingsEntryService::GetSensorDefaultParams(int32 SensorType, TArray<FSimSettingParam>& OutParams)
-{
-    OutParams.Reset();
-    // 必备传感器（1-4）不提供 Enabled 开关，模板不带 Enabled（ApplyEntryParams 会强制写 true）
-    const bool bEssential = IsEssentialSensorType(SensorType);
-    if (!bEssential)
-    {
-        OutParams.Add({ TEXT("Enabled"), TEXT("true"), 0 });
-    }
-    OutParams.Add({ TEXT("SensorType"), FString::FromInt(SensorType), 1 });
-    auto Num = [&OutParams](const TCHAR* Key, double Value)
-    {
-        OutParams.Add({ Key, FString::SanitizeFloat(Value), 1 });
-    };
-    switch (SensorType)
-    {
-    case 1: // 气压计
-        Num(TEXT("PressureFactorSigma"), 0.000095);
-        Num(TEXT("PressureFactorBias"), 0.0035);
-        Num(TEXT("AltitudeFactorSigma"), 0.004);
-        Num(TEXT("AltitudeFactorBias"), 0.1);
-        break;
-    case 2: // IMU
-        Num(TEXT("AngularRandomWalk"), 0.0012);
-        Num(TEXT("GyroBiasStabilityTau"), 600);
-        Num(TEXT("GyroBiasStability"), 4.8e-5);
-        Num(TEXT("VelocityRandomWalk"), 0.0028);
-        Num(TEXT("AccelBiasStabilityTau"), 800);
-        Num(TEXT("AccelBiasStability"), 4.2e-4);
-        break;
-    case 3: // GPS
-        Num(TEXT("EphMean"), 0);
-        Num(TEXT("EphStdev"), 3);
-        Num(TEXT("EphemMean"), 0.001);
-        Num(TEXT("EphemStdev"), 0.01);
-        Num(TEXT("PositionFactorXY"), 0.1);
-        Num(TEXT("PositionFactorZ"), 0.18);
-        Num(TEXT("VelocityFactorXY"), 0.1);
-        Num(TEXT("VelocityFactorZ"), 0.25);
-        Num(TEXT("PositionMinAge"), 0.02);
-        Num(TEXT("UpdateRate"), 250);
-        break;
-    case 4: // 磁力计
-        Num(TEXT("NoiseSigma"), 0.0057);
-        Num(TEXT("NoiseBias"), 0.0066);
-        Num(TEXT("UpdateRate"), 260);
-        break;
-    case 5: // 距离传感器
-        Num(TEXT("MinDistance"), 20);
-        Num(TEXT("MaxDistance"), 1500);
-        Num(TEXT("DrawDebugPoints"), 0);
-        Num(TEXT("ExternalController"), 0);
-        break;
-    case 6: // Lidar
-        Num(TEXT("NumberOfChannels"), 16);
-        Num(TEXT("PointsPerSecond"), 100000);
-        Num(TEXT("Range"), 10000);
-        Num(TEXT("HorizontalFOV"), 360);
-        Num(TEXT("VerticalFOVUpper"), 10);
-        Num(TEXT("VerticalFOVLower"), -10);
-        Num(TEXT("UpdateRate"), 26);
-        break;
-    case 7: // Echo（声呐/回波，射线式参数集）
-        Num(TEXT("NumberOfTraces"), 10);
-        Num(TEXT("ReflectionOpeningAngle"), 60);
-        Num(TEXT("SensorLowerAzimuthLimit"), -45);
-        Num(TEXT("SensorUpperAzimuthLimit"), 45);
-        Num(TEXT("SensorLowerElevationLimit"), -45);
-        Num(TEXT("SensorUpperElevationLimit"), 45);
-        Num(TEXT("DistanceLimit"), 5);
-        Num(TEXT("ReflectionLimit"), 5);
-        Num(TEXT("MeasurementFrequency"), 2);
-        Num(TEXT("PauseAfterMeasurement"), 0);
-        break;
-    case 8: // GPULidar
-        Num(TEXT("PointsPerSecond"), 100000);
-        Num(TEXT("CaptureWidth"), 256);
-        Num(TEXT("CaptureHeight"), 256);
-        Num(TEXT("Range"), 5000);
-        Num(TEXT("HorizontalFOV"), 90);
-        Num(TEXT("VerticalFOVUpper"), 10);
-        Num(TEXT("VerticalFOVLower"), -10);
-        Num(TEXT("UpdateRate"), 60);
-        break;
-    case 12: // 自研碰撞射线雷达（RaycastLidar，UE SceneQuery 射线，参数名对齐 initializeFromSettings）
-        Num(TEXT("NumberOfChannels"), 64);
-        Num(TEXT("Range"), 50);
-        Num(TEXT("MeasurementsPerCycle"), 2048);
-        Num(TEXT("RotationsPerSecond"), 10);
-        Num(TEXT("HorizontalFOVStart"), 0);
-        Num(TEXT("HorizontalFOVEnd"), 360);
-        Num(TEXT("VerticalFOVUpper"), -15);
-        Num(TEXT("VerticalFOVLower"), -45);
-        Num(TEXT("GenerateNoise"), 0);
-        Num(TEXT("GenerateIntensity"), 0);
-        Num(TEXT("UpdateFrequency"), 10);
-        Num(TEXT("StartupDelay"), 1);
-        break;
-    case 9: // 模板传感器（SensorTemplate，开发新传感器的骨架）
-        Num(TEXT("MeasurementFrequency"), 2);
-        Num(TEXT("PauseAfterMeasurement"), 0);
-        Num(TEXT("UpdateFrequency"), 10);
-        break;
-    case 10: // UWB 定位（MarLocUwb）
-        Num(TEXT("MeasurementFrequency"), 2);
-        Num(TEXT("NumberOfTraces"), 10);
-        Num(TEXT("SensorOpeningAngle"), 60);
-        Num(TEXT("PauseAfterMeasurement"), 0);
-        Num(TEXT("UpdateFrequency"), 10);
-        break;
-    case 11: // WiFi 测距（Wifi）
-        Num(TEXT("MeasurementFrequency"), 2);
-        Num(TEXT("NumberOfTraces"), 10);
-        Num(TEXT("SensorOpeningAngle"), 60);
-        Num(TEXT("PauseAfterMeasurement"), 0);
-        Num(TEXT("UpdateFrequency"), 10);
-        break;
-    default:
-        break;
-    }
-
-    // 位姿字段：机体固连传感器（气压计/GPS/磁力计）不解析位姿，其余类型均从
-    // settings 读取 X/Y/Z/Pitch/Roll/Yaw（各 Params::initializeFromSettings，
-    // 未写时按 nan→0 处理）。默认值 0 = 挂在机体原点、朝前
-    const bool bSupportsPose = SensorType == 2 || (SensorType >= 5 && SensorType <= 12);
-    if (bSupportsPose)
-    {
-        Num(TEXT("X"), 0);
-        Num(TEXT("Y"), 0);
-        Num(TEXT("Z"), 0);
-        Num(TEXT("Pitch"), 0);
-        Num(TEXT("Roll"), 0);
-        Num(TEXT("Yaw"), 0);
-    }
-}
-
-bool FSimSettingsEntryService::AddVehicleSensor(const FString& VehicleName,
-    const FString& SensorName, int32 SensorType, const TArray<FSimSettingParam>& Params)
-{
-    if (VehicleName.IsEmpty() || SensorName.IsEmpty() || SensorType <= 0)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 添加设备参数无效（载具/设备名/类型）"));
-        return false;
-    }
-
-    const TSharedPtr<FJsonObject> Root = Repository.LoadSettingsRoot();
-    if (!Root)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 添加设备失败，无法读取 %s"), *Repository.GetSettingsFilePath());
-        return false;
-    }
-
-    const TSharedPtr<FJsonObject> Sensors = NavigateOrCreateObject(Root,
-        { TEXT("Vehicles"), VehicleName, TEXT("Sensors") });
-    if (!Sensors.IsValid())
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 无法定位载具 %s 的 Sensors 段"), *VehicleName);
-        return false;
-    }
-    if (Sensors->HasField(SensorName))
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 设备 %s 已存在于载具 %s"), *SensorName, *VehicleName);
-        return false;
-    }
-
-    // 按调用方给的参数列表写入（UI 从类型默认模板生成全部参数行，用户可改值后传入；
-    // 参数为空时回落类型默认模板，兼容旧调用）
-    TArray<FSimSettingParam> Template = Params;
-    if (Template.Num() == 0)
-    {
-        GetSensorDefaultParams(SensorType, Template);
-    }
-    const TSharedPtr<FJsonObject> SensorObj = MakeShared<FJsonObject>();
-    for (const FSimSettingParam& Param : Template)
-    {
-        switch (Param.Type)
-        {
-        case 0:
-            SensorObj->SetBoolField(Param.Key, Param.RawValue == TEXT("true"));
-            break;
-        case 1:
-            SensorObj->SetNumberField(Param.Key, FCString::Atod(*Param.RawValue));
-            break;
-        default:
-            SensorObj->SetStringField(Param.Key, Param.RawValue);
-            break;
-        }
-    }
-    Sensors->SetField(SensorName, MakeShared<FJsonValueObject>(SensorObj));
-
-    FString OutText;
-    FSimSettingsRepository::SerializeSettings(Root, OutText);
-
-    if (!Repository.PersistSettingsText(OutText))
-    {
-        return false;
-    }
-    UE_LOG(LogTemp, Log, TEXT("SimConfig: 载具 %s 新增设备 %s（类型 %d，%d 个参数），落盘完成，由调用方热生效"),
-        *VehicleName, *SensorName, SensorType, Template.Num());
-    return true;
-}
-
-bool FSimSettingsEntryService::AddVehicleCamera(const FString& VehicleName,
-    const FString& CameraName, int32 ImageType, const TArray<FSimSettingParam>& Params)
-{
-    if (VehicleName.IsEmpty() || CameraName.IsEmpty())
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 添加相机参数无效（载具/相机名）"));
-        return false;
-    }
-
-    const TSharedPtr<FJsonObject> Root = Repository.LoadSettingsRoot();
-    if (!Root)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 添加相机失败，无法读取 %s"), *Repository.GetSettingsFilePath());
-        return false;
-    }
-
-    const TSharedPtr<FJsonObject> Cameras = NavigateOrCreateObject(Root,
-        { TEXT("Vehicles"), VehicleName, TEXT("Cameras") });
-    if (!Cameras.IsValid())
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 无法定位载具 %s 的 Cameras 段"), *VehicleName);
-        return false;
-    }
-    if (Cameras->HasField(CameraName))
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 相机 %s 已存在于载具 %s"), *CameraName, *VehicleName);
-        return false;
-    }
-
-    // 相机对象：Enabled + 单个 CaptureSettings 场景项（ImageType 决定 RGB/深度/分割等成像类型）。
-    // 位姿/分辨率/FOV 均由 UI 参数行传入（默认 0/256/144/90），找不到对应键时用默认
-    auto FindValue = [&Params](const TCHAR* Key, double Default) -> double
-    {
-        for (const FSimSettingParam& Param : Params)
-        {
-            if (Param.Key == Key)
-            {
-                return FCString::Atod(*Param.RawValue);
-            }
-        }
-        return Default;
-    };
-    const TSharedPtr<FJsonObject> Capture = MakeShared<FJsonObject>();
-    Capture->SetNumberField(TEXT("ImageType"), ImageType);
-    Capture->SetNumberField(TEXT("Width"), FindValue(TEXT("Width"), 256));
-    Capture->SetNumberField(TEXT("Height"), FindValue(TEXT("Height"), 144));
-    Capture->SetNumberField(TEXT("FOV_Degrees"), FindValue(TEXT("FOV_Degrees"), 90));
-
-    const TSharedPtr<FJsonObject> CameraObj = MakeShared<FJsonObject>();
-    // Enabled 行存 "true"/"false" 文本（不能 Atod，"true" 会解析成 0），缺省 true
-    bool bEnabled = true;
-    for (const FSimSettingParam& Param : Params)
-    {
-        if (Param.Key == TEXT("Enabled"))
-        {
-            bEnabled = Param.RawValue.ToLower() != TEXT("false");
-            break;
-        }
-    }
-    CameraObj->SetBoolField(TEXT("Enabled"), bEnabled);
-    // 位姿字段（AirSim createCameraSetting 从相机对象顶层读 X/Y/Z/Pitch/Roll/Yaw）
-    CameraObj->SetNumberField(TEXT("X"), FindValue(TEXT("X"), 0));
-    CameraObj->SetNumberField(TEXT("Y"), FindValue(TEXT("Y"), 0));
-    CameraObj->SetNumberField(TEXT("Z"), FindValue(TEXT("Z"), 0));
-    CameraObj->SetNumberField(TEXT("Pitch"), FindValue(TEXT("Pitch"), 0));
-    CameraObj->SetNumberField(TEXT("Roll"), FindValue(TEXT("Roll"), 0));
-    CameraObj->SetNumberField(TEXT("Yaw"), FindValue(TEXT("Yaw"), 0));
-    CameraObj->SetArrayField(TEXT("CaptureSettings"),
-        { MakeShared<FJsonValueObject>(Capture) });
-    Cameras->SetField(CameraName, MakeShared<FJsonValueObject>(CameraObj));
-
-    FString OutText;
-    FSimSettingsRepository::SerializeSettings(Root, OutText);
-
-    if (!Repository.PersistSettingsText(OutText))
-    {
-        return false;
-    }
-    UE_LOG(LogTemp, Log, TEXT("SimConfig: 载具 %s 新增相机 %s（ImageType %d），落盘完成，由调用方热生效"),
-        *VehicleName, *CameraName, ImageType);
-    return true;
-}
-
-bool FSimSettingsEntryService::HasVehicleDevice(const FString& VehicleName, const FString& DeviceName) const
-{
-    // 重名预检：设备名是否已存在于载具的 Sensors 或 Cameras 段（读盘查询，不修改）
-    const TSharedPtr<FJsonObject> Root = Repository.LoadSettingsRoot();
-    if (!Root)
-    {
-        return false;
-    }
-    const TSharedPtr<FJsonObject>* VehiclesPtr = nullptr;
-    const TSharedPtr<FJsonObject>* VehiclePtr = nullptr;
-    const TSharedPtr<FJsonObject>* GroupPtr = nullptr;
-    if (!Root->TryGetObjectField(TEXT("Vehicles"), VehiclesPtr) ||
-        !(*VehiclesPtr)->TryGetObjectField(VehicleName, VehiclePtr))
-    {
-        return false;
-    }
-    if ((*VehiclePtr)->TryGetObjectField(TEXT("Sensors"), GroupPtr) && (*GroupPtr)->HasField(DeviceName))
-    {
-        return true;
-    }
-    return (*VehiclePtr)->TryGetObjectField(TEXT("Cameras"), GroupPtr) && (*GroupPtr)->HasField(DeviceName);
-}
-
-bool FSimSettingsEntryService::CanRemoveVehicleDevice(const FSimSettingsEntry& Entry) const
-{
-    // 仅校验不落盘：与 RemoveVehicleDevice 同一拒绝规则（供 UI 弹确认框前预检）
-    if (Entry.Path.Num() != 4 || Entry.Path[0] != TEXT("Vehicles") ||
-        (Entry.Path[2] != TEXT("Sensors") && Entry.Path[2] != TEXT("Cameras")))
-    {
-        return false;
-    }
-    if (Entry.bSynthetic)
-    {
-        return false;
-    }
-    if (!Entry.bCamera && Entry.SensorType >= 1 && Entry.SensorType <= 4)
-    {
-        return false;
-    }
-    return true;
-}
-
-bool FSimSettingsEntryService::RemoveVehicleDevice(const FSimSettingsEntry& Entry)
-{
-    // 仅支持载具级设备条目：Vehicles/<载具>/Sensors|Cameras/<设备名>
-    if (Entry.Path.Num() != 4 || Entry.Path[0] != TEXT("Vehicles") ||
-        (Entry.Path[2] != TEXT("Sensors") && Entry.Path[2] != TEXT("Cameras")))
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 删除设备仅支持载具级传感器/相机条目（当前选中 %s）"),
-            *Entry.DisplayName);
-        return false;
-    }
-    // bSynthetic 条目是"settings 中无定义、面板展示内置默认"，无对象可删
-    if (Entry.bSynthetic)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 设备 %s 在 settings 中无定义（内置默认展示），不可删除"),
-            *Entry.DisplayName);
-        return false;
-    }
-    // 多旋翼必备传感器（气压计/IMU/GPS/磁力计）不可删，与 Enabled 强约束同一策略
-    if (!Entry.bCamera && Entry.SensorType >= 1 && Entry.SensorType <= 4)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 设备 %s 为多旋翼必备传感器（气压计/IMU/GPS/磁力计），不可删除"),
-            *Entry.DisplayName);
-        return false;
-    }
-
-    const TSharedPtr<FJsonObject> Root = Repository.LoadSettingsRoot();
-    if (!Root)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 删除设备失败，无法读取 %s"), *Repository.GetSettingsFilePath());
-        return false;
-    }
-
-    const TSharedPtr<FJsonObject>* VehiclesPtr = nullptr;
-    const TSharedPtr<FJsonObject>* VehiclePtr = nullptr;
-    const TSharedPtr<FJsonObject>* GroupPtr = nullptr;
-    if (!Root->TryGetObjectField(Entry.Path[0], VehiclesPtr) ||
-        !(*VehiclesPtr)->TryGetObjectField(Entry.Path[1], VehiclePtr) ||
-        !(*VehiclePtr)->TryGetObjectField(Entry.Path[2], GroupPtr))
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 删除设备失败，settings 中不存在路径 %s"),
-            *FString::Join(Entry.Path, TEXT(" › ")));
-        return false;
-    }
-    if (!(*GroupPtr)->HasField(Entry.Path[3]))
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 设备 %s 不存在于载具 %s 的 %s 段"),
-            *Entry.Path[3], *Entry.Path[1], *Entry.Path[2]);
-        return false;
-    }
-
-    (*GroupPtr)->RemoveField(Entry.Path[3]);
-
-    FString OutText;
-    FSimSettingsRepository::SerializeSettings(Root, OutText);
-    if (!Repository.PersistSettingsText(OutText))
-    {
-        return false;
-    }
-    UE_LOG(LogTemp, Log, TEXT("SimConfig: 已删除载具 %s 的设备 %s（%s），由调用方热生效"),
-        *Entry.Path[1], *Entry.Path[3], *Entry.Path[2]);
-    return true;
-}
-
 void FSimSettingsEntryService::GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSettingParam>& OutParams) const
 {
     OutParams.Reset();
@@ -599,7 +178,7 @@ void FSimSettingsEntryService::GetEntryParams(const FSimSettingsEntry& Entry, TA
     if (Entry.bSynthetic)
     {
         // 必备传感器不提供 Enabled 开关（策略见 IsEssentialSensorType 注释）
-        if (!IsEssentialSensorType(Entry.SensorType))
+        if (!FSimSettingsDeviceTemplates::IsEssentialSensorType(Entry.SensorType))
         {
             OutParams.Add({ TEXT("Enabled"), TEXT("true"), 0 });
         }
@@ -646,7 +225,7 @@ void FSimSettingsEntryService::GetEntryParams(const FSimSettingsEntry& Entry, TA
     }
 
     // 必备传感器：Enabled 策略见 IsEssentialSensorType 注释
-    if (IsEssentialSensorType(Entry.SensorType))
+    if (FSimSettingsDeviceTemplates::IsEssentialSensorType(Entry.SensorType))
     {
         for (int32 i = 0; i < OutParams.Num(); ++i)
         {
@@ -791,7 +370,7 @@ bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
     }
 
     // 必备传感器：Enabled 策略见 IsEssentialSensorType 注释
-    if (IsEssentialSensorType(Entry.SensorType))
+    if (FSimSettingsDeviceTemplates::IsEssentialSensorType(Entry.SensorType))
     {
         Target->SetBoolField(TEXT("Enabled"), true);
     }
@@ -850,7 +429,7 @@ bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
             continue;
         }
         // 必备传感器的 Enabled 不接受写回（含"新增参数"手工添加 Enabled 的场合）
-        if (IsEssentialSensorType(Entry.SensorType) && Param.Key == TEXT("Enabled"))
+        if (FSimSettingsDeviceTemplates::IsEssentialSensorType(Entry.SensorType) && Param.Key == TEXT("Enabled"))
         {
             continue;
         }

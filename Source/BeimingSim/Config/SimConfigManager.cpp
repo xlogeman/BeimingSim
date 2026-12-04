@@ -25,11 +25,12 @@ void ASimConfigManager::BeginPlay()
 {
     Super::BeginPlay();
 
-    // 服务在 BeginPlay 创建：此时 GetWorld() 已有效；三个服务只依赖同一个 World/settings 文件。
+    // 服务在 BeginPlay 创建：此时 GetWorld() 已有效；各服务只依赖同一个 World/settings 文件。
     UWorld* World = GetWorld();
     EnvironmentController = MakeUnique<FSimEnvironmentController>(World);
     SettingsRepository = MakeUnique<FSimSettingsRepository>(World);
     EntryProvider = MakeUnique<FSimSettingsEntryService>(*SettingsRepository);
+    DeviceProvider = MakeUnique<FSimSettingsDeviceService>(*SettingsRepository);
 
     // GameMode 的 BeginPlay 早于 SimHUD → SimMode 的 BeginPlay（SIMMODE 静态指针在构造函数
     // 里就已赋值，但 physics_world_ 要到 SimModeWorldBase::BeginPlay 才创建）。
@@ -298,9 +299,9 @@ bool ASimConfigManager::ApplySavedSettingsHot()
 bool ASimConfigManager::AddVehicleSensor(const FString& VehicleName, const FString& SensorName,
     int32 SensorType, const TArray<FSimSettingParam>& Params, bool bHotApply)
 {
-    // EntryProvider 只负责落盘（不再内部重建）；bHotApply 时走热生效路线
+    // DeviceProvider 只负责落盘（不再内部重建）；bHotApply 时走热生效路线
     //（批量写入场景传 false，由调用方统一做一次热生效，避免背靠背 PX4 重连卡死）
-    const bool bOk = EntryProvider.IsValid() && EntryProvider->AddVehicleSensor(VehicleName, SensorName, SensorType, Params);
+    const bool bOk = DeviceProvider.IsValid() && DeviceProvider->AddVehicleSensor(VehicleName, SensorName, SensorType, Params);
     if (bOk && bHotApply)
     {
         ApplyPendingModelAppearance();
@@ -312,7 +313,7 @@ bool ASimConfigManager::AddVehicleSensor(const FString& VehicleName, const FStri
 bool ASimConfigManager::AddVehicleCamera(const FString& VehicleName, const FString& CameraName,
     int32 ImageType, const TArray<FSimSettingParam>& Params, bool bHotApply)
 {
-    const bool bOk = EntryProvider.IsValid() && EntryProvider->AddVehicleCamera(VehicleName, CameraName, ImageType, Params);
+    const bool bOk = DeviceProvider.IsValid() && DeviceProvider->AddVehicleCamera(VehicleName, CameraName, ImageType, Params);
     if (bOk && bHotApply)
     {
         ApplyPendingModelAppearance();
@@ -323,17 +324,17 @@ bool ASimConfigManager::AddVehicleCamera(const FString& VehicleName, const FStri
 
 bool ASimConfigManager::CanRemoveVehicleDevice(const FSimSettingsEntry& Entry) const
 {
-    return EntryProvider.IsValid() && EntryProvider->CanRemoveVehicleDevice(Entry);
+    return DeviceProvider.IsValid() && DeviceProvider->CanRemoveVehicleDevice(Entry);
 }
 
 bool ASimConfigManager::HasVehicleDevice(const FString& VehicleName, const FString& DeviceName) const
 {
-    return EntryProvider.IsValid() && EntryProvider->HasVehicleDevice(VehicleName, DeviceName);
+    return DeviceProvider.IsValid() && DeviceProvider->HasVehicleDevice(VehicleName, DeviceName);
 }
 
 bool ASimConfigManager::RemoveVehicleDevice(const FSimSettingsEntry& Entry)
 {
-    const bool bOk = EntryProvider.IsValid() && EntryProvider->RemoveVehicleDevice(Entry);
+    const bool bOk = DeviceProvider.IsValid() && DeviceProvider->RemoveVehicleDevice(Entry);
     if (bOk)
     {
         ApplySavedSettingsHot();
