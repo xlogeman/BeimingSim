@@ -7,6 +7,7 @@
 #include "Config/Runtime/SimEnvironmentController.h"
 #include "Config/Data/SimSettingsRepository.h"
 #include "Config/Data/SimSettingsEntryService.h"
+#include "Config/Data/SimSettingsDeviceService.h"
 #include "SimConfigManager.generated.h"
 
 class USimEnvironmentWidget;
@@ -20,7 +21,8 @@ class USimRebuildOverlay;
  * 本类只做面板生命周期、按键绑定与调用转发；具体实现分在三个服务里：
  * - FSimEnvironmentController：天气/风/暂停/时间预设的运行时 setter（通道 A，即时生效）；
  * - FSimSettingsRepository：settings.json 路径、JSON 解析/写回、.bak 备份、SimMode 重建；
- * - FSimSettingsEntryService：条目枚举、参数读写策略（必备传感器 Enabled 强约束、相机 FOV）。
+ * - FSimSettingsEntryService：条目枚举、参数读写策略（必备传感器 Enabled 强约束、相机 FOV）；
+ * - FSimSettingsDeviceService：载具设备增删（传感器/相机的落盘写入与删除保护规则）。
  *
  * 两个面板与两条生效通道：
  * - USimEnvironmentWidget（O 键呼出）：环境调整——天气/风/暂停/时间模拟
@@ -154,10 +156,11 @@ private:
     /** ESC：收起本管理器中所有处于展开状态的面板（settings.json 面板 + 环境面板） */
     void OnEscapePressed();
 
-    // 三个服务只依赖同一个 World / settings 文件，随 Actor 一起销毁
+    // 四个服务只依赖同一个 World / settings 文件，随 Actor 一起销毁
     TUniquePtr<FSimEnvironmentController> EnvironmentController;
     TUniquePtr<FSimSettingsRepository> SettingsRepository;
     TUniquePtr<FSimSettingsEntryService> EntryProvider;
+    TUniquePtr<FSimSettingsDeviceService> DeviceProvider;
 
     UPROPERTY()
     TObjectPtr<USimEnvironmentWidget> PanelWidget = nullptr;

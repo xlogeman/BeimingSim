@@ -1,6 +1,6 @@
 #include "Config/UI/SimSettingsWidget.h"
 #include "Config/SimConfigManager.h"
-#include "Config/Data/SimSettingsEntryService.h"
+#include "Config/Data/SimSettingsDeviceTemplates.h"
 #include "Drone/ControlTargetSwitcher.h"
 #include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -391,7 +391,7 @@ void USimSettingsWidget::RebuildNewDeviceParamRows()
 
     // 选项文本以编号开头，按设备编号取类型全部默认参数（100+ 为相机）
     const int32 DeviceCode = FCString::Atoi(*NewDeviceTypeCombo->GetSelectedOption());
-    FSimSettingsEntryService::GetDeviceDefaultParams(DeviceCode, NewDeviceParams);
+    FSimSettingsDeviceTemplates::GetDeviceDefaultParams(DeviceCode, NewDeviceParams);
     for (const FSimSettingParam& Param : NewDeviceParams)
     {
         USimSettingsParamRowWidget* Row = CreateWidget<USimSettingsParamRowWidget>(
