@@ -102,6 +102,11 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
     AccentBar->SetContent(BarFill);
     Box->AddChildToVerticalBox(AccentBar)->SetPadding(FMargin(4, 0, 0, 10));
 
+    // ---- 选项卡切换按钮行（滚动区上方，常驻可见）：参数配置 / 添加设备 ----
+    UVerticalBox* TabArea = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("TabArea"));
+    Box->AddChildToVerticalBox(TabArea)->SetPadding(FMargin(0, 0, 0, 2));
+    AddTabButtons(TabArea);
+
     // 固定高度滚动区（配置项较多时内部滚动，面板整体尺寸不变）
     USizeBox* ScrollArea = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("ScrollArea"));
     ScrollArea->SetHeightOverride(SettingsScrollHeight);
@@ -115,10 +120,9 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
     // ---- settings.json 对象编辑 ----
     AddEntrySection(Content);
 
-    // ---- 固定操作区（滚动区外，常驻可见）：选项卡切换按钮 + 状态提示 + 保存行 ----
+    // ---- 固定操作区（滚动区外，常驻可见）：状态提示 + 保存行 ----
     UVerticalBox* FixedArea = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("FixedArea"));
     Box->AddChildToVerticalBox(FixedArea)->SetPadding(FMargin(0, 2));
-    AddTabButtons(FixedArea);
 
     StatusLabel = MakeLabel(TEXT(""), 13, FLinearColor::Yellow);
     // 状态文字定宽自动换行：面板宽度不随提示长短变化（否则长提示会把整个面板撑宽，
@@ -144,9 +148,6 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
     RemoveSlot->SetPadding(FMargin(2, 0));
     RemoveSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
     Box->AddChildToVerticalBox(BtnRow)->SetPadding(FMargin(0, 6, 0, 0));
-
-    Box->AddChildToVerticalBox(MakeLabel(TEXT("机型菜单内条目右侧“设置”按钮 呼出"), 13, FLinearColor::Gray))
-        ->SetPadding(FMargin(4, 8, 0, 0));
 
     // ---- 删除设备确认弹窗（遮罩 + 居中小框，默认 Collapsed，确认后才真正删除）----
     ConfirmOverlay = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ConfirmOverlay"));
@@ -329,7 +330,7 @@ void USimSettingsWidget::AddDeviceTabContent(UVerticalBox* Content)
     UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("NewDeviceRow"));
     NewDeviceNameBox = WidgetTree->ConstructWidget<UEditableTextBox>();
     NewDeviceNameBox->SetWidgetStyle(SimSettingsRowStyle::MakeTextBoxStyle());
-    NewDeviceNameBox->SetHintText(FText::FromString(TEXT("新设备名（如 front_lidar）")));
+    NewDeviceNameBox->SetHintText(FText::FromString(TEXT("新设备名")));
     USizeBox* NameBox = WidgetTree->ConstructWidget<USizeBox>();
     NameBox->SetWidthOverride(200.f);
     NameBox->SetContent(NewDeviceNameBox);
@@ -824,8 +825,8 @@ void USimSettingsWidget::OnSave()
             Params = Edited->Params;
         }
         const bool bAdded = Pending.DeviceCode >= 100
-            ? Manager->AddVehicleCamera(Pending.VehicleName, Pending.DeviceName, Pending.DeviceCode - 100, Params)
-            : Manager->AddVehicleSensor(Pending.VehicleName, Pending.DeviceName, Pending.DeviceCode, Params);
+            ? Manager->AddVehicleCamera(Pending.VehicleName, Pending.DeviceName, Pending.DeviceCode - 100, Params, false)
+            : Manager->AddVehicleSensor(Pending.VehicleName, Pending.DeviceName, Pending.DeviceCode, Params, false);
         if (!bAdded)
         {
             SetStatusText(FString::Printf(TEXT("写入设备 %s 失败，详见日志"), *Pending.DeviceName));
