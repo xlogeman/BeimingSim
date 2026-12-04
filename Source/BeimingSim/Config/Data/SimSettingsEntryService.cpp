@@ -451,17 +451,17 @@ bool FSimSettingsEntryService::AddVehicleCamera(const FString& VehicleName,
     Capture->SetNumberField(TEXT("Height"), FindValue(TEXT("Height"), 144));
     Capture->SetNumberField(TEXT("FOV_Degrees"), FindValue(TEXT("FOV_Degrees"), 90));
 
-    // Enabled 同样从参数行取值（默认 true）
+    const TSharedPtr<FJsonObject> CameraObj = MakeShared<FJsonObject>();
+    // Enabled 行存 "true"/"false" 文本（不能 Atod，"true" 会解析成 0），缺省 true
     bool bEnabled = true;
     for (const FSimSettingParam& Param : Params)
     {
         if (Param.Key == TEXT("Enabled"))
         {
-            bEnabled = Param.RawValue != TEXT("false");
+            bEnabled = Param.RawValue.ToLower() != TEXT("false");
             break;
         }
     }
-    const TSharedPtr<FJsonObject> CameraObj = MakeShared<FJsonObject>();
     CameraObj->SetBoolField(TEXT("Enabled"), bEnabled);
     // 位姿字段（AirSim createCameraSetting 从相机对象顶层读 X/Y/Z/Pitch/Roll/Yaw）
     CameraObj->SetNumberField(TEXT("X"), FindValue(TEXT("X"), 0));

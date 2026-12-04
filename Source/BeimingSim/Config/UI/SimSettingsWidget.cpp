@@ -157,8 +157,7 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
     ConfirmSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
     ConfirmSlot->SetZOrder(100); // 盖在主面板（ZOrder 60）之上
 
-    UBorder* ConfirmBoxLocal = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ConfirmBox"));
-    ConfirmBox = ConfirmBoxLocal;
+    ConfirmBox = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ConfirmBox"));
     ConfirmBox->SetBrush(FSlateRoundedBoxBrush(PanelBg, PanelRadius, DangerBg, 1.f));
     ConfirmBox->SetPadding(FMargin(20.f, 14.f));
     // 小框直接挂 RootCanvas（CanvasSlot 无 SetContent），ZOrder 盖过遮罩
@@ -169,7 +168,8 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
     ConfirmBoxSlot->SetAutoSize(true);
 
     UVerticalBox* ConfirmContent = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ConfirmContent"));
-    ConfirmBox->SetContent(ConfirmContent);    ConfirmLabel = MakeLabel(TEXT(""), 14, FLinearColor::White, true);
+    ConfirmBox->SetContent(ConfirmContent);
+    ConfirmLabel = MakeLabel(TEXT(""), 14, FLinearColor::White, true);
     ConfirmLabel->SetAutoWrapText(true);
     USizeBox* ConfirmTextBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("ConfirmTextBox"));
     ConfirmTextBox->SetWidthOverride(340.f);
@@ -304,7 +304,6 @@ void USimSettingsWidget::SetActiveTab(int32 Index)
     {
         AddDeviceTabBox->SetVisibility(ActiveTab == 1 ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
     }
-    // 激活态用强调色按钮区分
     if (TabConfigBtn)
     {
         TabConfigBtn->SetStyle(MakeButtonStyle(ActiveTab == 0));

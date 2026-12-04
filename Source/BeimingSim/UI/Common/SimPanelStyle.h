@@ -68,7 +68,6 @@ namespace SimPanelStyle
 
     inline FButtonStyle MakeButtonStyle(bool bPrimary, bool bDanger = false)
     {
-        // 危险按钮优先：无论 bPrimary 与否都取红色系
         const FLinearColor Normal = bDanger ? DangerBg : (bPrimary ? Accent : BtnBg);
         const FLinearColor Hover = bDanger ? DangerHoverBg : (bPrimary ? AccentHover : BtnHoverBg);
         const FLinearColor Pressed = bDanger ? DangerPressBg : (bPrimary ? AccentPress : BtnPressBg);
