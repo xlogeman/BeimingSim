@@ -3,7 +3,8 @@
 #include "Character/UI/CharacterInventoryWidget.h"
 #include "Drone/Services/SwitchTargetDiscovery.h"
 #include "Drone/Services/DroneAppearanceApplier.h"
-#include "Drone/Services/PawnThumbnailService.h"
+#include "Drone/Services/PawnThumbnailLifecycle.h"
+#include "Drone/Services/CharacterSpawnService.h"
 // BEIMING hotswap: 机身热换装路线（beiming.HotSwapEnabled=1 时使用）
 #include "Drone/Services/DroneAirframeHotSwap.h"
 #include "Drone/Services/DroneSettingsSwitcher.h"
@@ -12,9 +13,7 @@
 #include "Engine/World.h"
 #include "Components/InputComponent.h"
 #include "GameFramework/PlayerController.h"
-#include "GameFramework/PlayerStart.h"
 #include "Blueprint/UserWidget.h"
-#include "Engine/TextureRenderTarget2D.h"
 #include "TimerManager.h"
 
 // AirSim 多旋翼 Pawn（跨类别切换时判定是否切回无人机）
@@ -82,39 +81,11 @@ void AControlTargetSwitcher::GenerateThumbnails()
     }
     ModelThumbnails.Reset();
 
-    // 阶段 1：先生成全部临时实例（远离场景的高空），等一拍再拍，
-    // 避免同帧生成+拍照时网格渲染代理尚未就绪拍到黑图
-    TempInstances.Reset();
-    const FVector SpawnLoc(0.0, 0.0, 5000.0);
-    for (int32 i = 0; i < DiscoveredClasses.Num(); ++i)
-    {
-        AActor* Source = nullptr;
-        UClass* ModelClass = DiscoveredClasses[i].LoadSynchronous();
-        if (ModelClass)
-        {
-            FActorSpawnParameters Params;
-            Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-            Params.ObjectFlags |= RF_Transient;
-            Source = GetWorld()->SpawnActor<AActor>(ModelClass, FTransform(SpawnLoc), Params);
-        }
-        TempInstances.Add(Source);
-    }
-
+    // 阶段 1：先生成全部临时实例（远离场景的高空），等一拍再拍
+    //（实例生成与拍照销毁的纯操作在 FThumbnailLifecycle，时间片编排留在本类）
+    FThumbnailLifecycle::SpawnTempInstances(GetWorld(), DiscoveredClasses, TempInstances);
     // 人物条目缩略图：同一套拍照流程
-    CharTempInstances.Reset();
-    for (int32 i = 0; i < CharacterClasses.Num(); ++i)
-    {
-        AActor* Source = nullptr;
-        UClass* CharClass = CharacterClasses[i].LoadSynchronous();
-        if (CharClass)
-        {
-            FActorSpawnParameters Params;
-            Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-            Params.ObjectFlags |= RF_Transient;
-            Source = GetWorld()->SpawnActor<AActor>(CharClass, FTransform(SpawnLoc), Params);
-        }
-        CharTempInstances.Add(Source);
-    }
+    FThumbnailLifecycle::SpawnTempInstances(GetWorld(), CharacterClasses, CharTempInstances);
 
     GetWorldTimerManager().SetTimer(ThumbnailTimer, this,
         &AControlTargetSwitcher::CapturePendingThumbnails, 0.2f, false);
@@ -122,41 +93,24 @@ void AControlTargetSwitcher::GenerateThumbnails()
 
 void AControlTargetSwitcher::CapturePendingThumbnails()
 {
-    // 阶段 2：逐个拍照、销毁临时实例并更新菜单
-    for (int32 i = 0; i < TempInstances.Num(); ++i)
+    // 阶段 2：逐个拍照、销毁临时实例，再把结果刷进菜单
+    FThumbnailLifecycle::CaptureAndDestroyAll(TempInstances, ModelThumbnails);
+    for (int32 i = 0; i < ModelThumbnails.Num(); ++i)
     {
-        UTextureRenderTarget2D* Thumb = nullptr;
-        if (TempInstances[i])
-        {
-            Thumb = FPawnThumbnailService::CaptureThumbnail(TempInstances[i]);
-            TempInstances[i]->Destroy();
-        }
-        ModelThumbnails.Add(Thumb);
         if (MenuWidget)
         {
-            MenuWidget->SetEntryThumbnail(i, Thumb);
+            MenuWidget->SetEntryThumbnail(i, ModelThumbnails[i]);
         }
     }
     TempInstances.Reset();
 
-    // 人物条目缩略图
-    for (int32 i = 0; i < CharTempInstances.Num(); ++i)
+    // 人物条目缩略图（面板预览复用同一份 RT，菜单条目缩略图与之同源）
+    FThumbnailLifecycle::CaptureAndDestroyAll(CharTempInstances, CharacterThumbnails);
+    for (int32 i = 0; i < CharacterThumbnails.Num(); ++i)
     {
-        UTextureRenderTarget2D* CharThumb = nullptr;
-        if (CharTempInstances[i])
-        {
-            CharThumb = FPawnThumbnailService::CaptureThumbnail(CharTempInstances[i]);
-            CharTempInstances[i]->Destroy();
-        }
-        // 面板预览复用同一份 RT（菜单条目缩略图与之同源）
-        if (!CharacterThumbnails.IsValidIndex(i))
-        {
-            CharacterThumbnails.SetNum(i + 1);
-        }
-        CharacterThumbnails[i] = CharThumb;
         if (MenuWidget)
         {
-            MenuWidget->SetCharacterThumbnail(i, CharThumb);
+            MenuWidget->SetCharacterThumbnail(i, CharacterThumbnails[i]);
         }
     }
     CharTempInstances.Reset();
@@ -251,7 +205,7 @@ void AControlTargetSwitcher::SyncInitialSelection()
     {
         // 根据场景中实际飞行的机型同步初始选中态（选中项不可点击）。
         // 仅此处从 Pawn 类推断一次，之后以 ApplyModel 的显式跟踪为准
-        CurrentModelIndex = InferModelIndexFromClass();
+        CurrentModelIndex = FSwitchTargetDiscovery::InferModelIndex(FindDronePawn(), DiscoveredClasses);
         if (MenuWidget)
         {
             MenuWidget->HighlightSelected(GetCurrentModelIndex());
@@ -291,37 +245,6 @@ int32 AControlTargetSwitcher::GetCurrentModelIndex() const
     // 蓝图时 IsChildOf 会把一切 Pawn 都判成第 0 项（默认机型）→"重复选择当前
     // 机型"早退，永远切不回默认。故运行期一律以此处显式跟踪值为准
     return CurrentModelIndex;
-}
-
-int32 AControlTargetSwitcher::InferModelIndexFromClass() const
-{
-    const AFlyingPawn* Pawn = FindDronePawn();
-    if (!Pawn)
-    {
-        return -1;
-    }
-    // 机型类仍是未加载的软引用，必须同步加载后才能比较
-    // 1) 精确匹配：Pawn 类就是某机型的蓝图生成类（settings.json 指定的机型）
-    for (int32 i = 0; i < DiscoveredClasses.Num(); ++i)
-    {
-        UClass* ModelClass = DiscoveredClasses[i].LoadSynchronous();
-        if (ModelClass && Pawn->GetClass() == ModelClass)
-        {
-            return i;
-        }
-    }
-    // 2) 派生匹配：机型蓝图互为派生链时 IsChildOf 会同时命中多项，取最派生的一项
-    int32 Best = -1;
-    for (int32 i = 0; i < DiscoveredClasses.Num(); ++i)
-    {
-        UClass* ModelClass = DiscoveredClasses[i].LoadSynchronous();
-        if (ModelClass && Pawn->GetClass()->IsChildOf(ModelClass) &&
-            (Best == -1 || ModelClass->IsChildOf(DiscoveredClasses[Best].LoadSynchronous())))
-        {
-            Best = i;
-        }
-    }
-    return Best;
 }
 
 bool AControlTargetSwitcher::ApplyModelAppearance(const FString& ModelName)
@@ -528,61 +451,6 @@ void AControlTargetSwitcher::ApplyModel(int32 Index)
     UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 外观已切换为 %s"), *Name);
 }
 
-APawn* AControlTargetSwitcher::EnsureCharacterPawn(int32 Index)
-{
-    if (!CharacterClasses.IsValidIndex(Index))
-    {
-        return nullptr;
-    }
-    if (IsValid(SpawnedCharacters[Index]))
-    {
-        return SpawnedCharacters[Index];
-    }
-    UClass* CharClass = CharacterClasses[Index].LoadSynchronous();
-    if (!CharClass)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 人物 %s 类加载失败"),
-            *CharacterNames[Index]);
-        return nullptr;
-    }
-
-    // 出生点：无人机正下方地面偏前方（切回时目视可确认无人机位置）；
-    // 找不到无人机则用 PlayerStart。人物 Pawn 只生成一次，跨类别切换保留
-    FVector BaseLoc = FVector::ZeroVector;
-    FRotator BaseRot = FRotator::ZeroRotator;
-    FCollisionQueryParams TraceParams(TEXT("DroneSwitcherCharacterSpawn"), false);
-    if (AFlyingPawn* Drone = FindDronePawn())
-    {
-        BaseLoc = Drone->GetActorLocation();
-        BaseRot = Drone->GetActorRotation();
-        TraceParams.AddIgnoredActor(Drone);
-    }
-    else
-    {
-        for (TActorIterator<APlayerStart> It(GetWorld()); It; ++It)
-        {
-            BaseLoc = It->GetActorLocation();
-            BaseRot = It->GetActorRotation();
-            break;
-        }
-    }
-    FHitResult Hit;
-    if (GetWorld()->LineTraceSingleByChannel(Hit, BaseLoc + FVector(0, 0, 3000),
-        BaseLoc - FVector(0, 0, 30000), ECC_Visibility, TraceParams))
-    {
-        BaseLoc = Hit.ImpactPoint + FVector(0, 0, 110.f);
-    }
-    // 无人机前方偏移 2.5m，避免压在桨叶下方；多个人物沿侧向依次排开
-    BaseLoc += BaseRot.RotateVector(FVector(250.f, 0.f, 0.f));
-    BaseLoc += FVector(0.f, Index * 220.f, 0.f);
-
-    FActorSpawnParameters Params;
-    Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-    APawn* Spawned = GetWorld()->SpawnActor<APawn>(CharClass, FTransform(BaseRot, BaseLoc), Params);
-    SpawnedCharacters[Index] = Spawned;
-    return Spawned;
-}
-
 void AControlTargetSwitcher::OnCharacterInventoryRequested(int32 Index)
 {
     if (!CharacterNames.IsValidIndex(Index))
@@ -624,7 +492,10 @@ void AControlTargetSwitcher::OnCharacterPicked(int32 Index)
 void AControlTargetSwitcher::SwitchToCharacter(int32 Index)
 {
     APlayerController* PC = GetWorld()->GetFirstPlayerController();
-    APawn* Target = EnsureCharacterPawn(Index);
+    // 人物 Pawn 的生成/复用（含出生点计算）在 FCharacterSpawnService；
+    // 已生成的常驻 Pawn 由本类 UPROPERTY 数组保活
+    APawn* Target = FCharacterSpawnService::EnsureCharacterPawn(GetWorld(), Index,
+        CharacterClasses, CharacterNames, SpawnedCharacters, FindDronePawn());
     if (!PC || !Target)
     {
         return;
