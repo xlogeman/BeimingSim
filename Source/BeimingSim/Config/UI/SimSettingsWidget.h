@@ -8,6 +8,8 @@
 #include "SimSettingsWidget.generated.h"
 
 class ASimConfigManager;
+class USimAddDeviceTabWidget;
+class USimConfirmDialogWidget;
 class UBorder;
 class UButton;
 class UComboBoxString;
@@ -63,8 +65,6 @@ protected:
     // ---- settings 对象编辑区（写回 settings.json → ApplySavedSettingsHot 热换装生效）----
     UFUNCTION() void OnEntrySelected(FString SelectedItem, ESelectInfo::Type SelectionType);
     UFUNCTION() void OnAddDeviceClicked();
-    /** 添加设备选项卡：切换设备类型时按类型重建全部默认参数行 */
-    UFUNCTION() void OnNewDeviceTypeChanged(FString SelectedItem, ESelectInfo::Type SelectionType);
     /** 弹确认框（校验可删后），真正删除在确认按钮回调 OnConfirmRemoveClicked */
     UFUNCTION() void OnRemoveDeviceClicked();
     UFUNCTION() void OnConfirmRemoveClicked();
@@ -82,10 +82,6 @@ private:
     void AddTabButtons(UVerticalBox* FixedArea);
     /** 切换选项卡（0 参数配置 / 1 添加设备），同步内容区与"保存"行显隐 */
     void SetActiveTab(int32 Index);
-    /** 构建"添加设备"选项卡：设备名 + 类型下拉 + 类型默认参数行 + 添加按钮 */
-    void AddDeviceTabContent(UVerticalBox* Content);
-    /** 按当前选中的设备类型重建默认参数行（类型模板全部参数，用户可改值） */
-    void RebuildNewDeviceParamRows();
     /** 按当前选中条目重建参数键值行（有暂存修改时以暂存值覆盖显示，见 PendingEdits） */
     void RebuildParamRows();
     /** 重新拉取当前生效 settings 文件的条目列表并重建下拉框选项（文件可能已被切换/外部编辑） */
@@ -140,10 +136,6 @@ private:
     UPROPERTY()
     TObjectPtr<UVerticalBox> ConfigTabBox = nullptr;
 
-    /** 选项卡 1：添加设备内容（设备名/类型 + 类型默认参数行 + 添加按钮） */
-    UPROPERTY()
-    TObjectPtr<UVerticalBox> AddDeviceTabBox = nullptr;
-
     int32 ActiveTab = 0;
 
     // ---- settings 对象编辑区 ----
@@ -161,35 +153,13 @@ private:
     UPROPERTY()
     TObjectPtr<UHorizontalBox> SaveButtonRow = nullptr;
 
-    // ---- 添加设备（选项卡 1）----
+    /** 添加设备选项卡子 Widget（表单/参数行自持，宿主经 Getter 与 ResetForm 访问） */
     UPROPERTY()
-    TObjectPtr<UEditableTextBox> NewDeviceNameBox = nullptr;
+    TObjectPtr<USimAddDeviceTabWidget> AddDeviceTab = nullptr;
 
+    /** 删除确认弹窗子 Widget（遮罩 + 居中小框，Open/Close 显隐，确认/取消经委托回调） */
     UPROPERTY()
-    TObjectPtr<UComboBoxString> NewDeviceTypeCombo = nullptr;
-
-    UPROPERTY()
-    TObjectPtr<UVerticalBox> NewDeviceParamRowsBox = nullptr;
-
-    /** 添加设备参数行（与 NewDeviceParams 一一对应，值由各行自己持有） */
-    UPROPERTY()
-    TArray<TObjectPtr<USimSettingsParamRowWidget>> NewDeviceParamRows;
-
-    /** 当前设备类型的全部默认参数（与 NewDeviceParamRows 一一对应） */
-    TArray<FSimSettingParam> NewDeviceParams;
-
-    /** 删除确认弹窗（面板内遮罩层 + 居中小框），默认 Collapsed，弹窗时可见 */
-    UPROPERTY()
-    TObjectPtr<UBorder> ConfirmOverlay = nullptr;
-
-    UPROPERTY()
-    TObjectPtr<UBorder> ConfirmBox = nullptr;
-
-    UPROPERTY()
-    TObjectPtr<UTextBlock> ConfirmLabel = nullptr;
-
-    /** 确认框整体显隐：遮罩层与小框是两个独立 Canvas 子项，需同步切换 */
-    void SetConfirmVisible(bool bVisible);
+    TObjectPtr<USimConfirmDialogWidget> ConfirmDialog = nullptr;
 
     /** 确认框待删除的设备条目（点击"删除设备"时记录，确认后清空） */
     FSimSettingsEntry PendingRemoveEntry;

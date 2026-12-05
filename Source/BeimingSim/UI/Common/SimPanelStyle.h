@@ -6,6 +6,7 @@
 #include "Components/ButtonSlot.h"
 #include "Components/Border.h"
 #include "Components/CheckBox.h"
+#include "Components/ComboBoxString.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/SizeBox.h"
@@ -16,6 +17,7 @@
 #include "Styling/CoreStyle.h"
 #include "Styling/SlateTypes.h"
 #include "Blueprint/WidgetTree.h"
+#include "UObject/UnrealType.h"
 
 /**
  * 三个纯 C++ 面板（ControlTargetSwitchWidget / SimEnvironmentWidget / SimSettingsWidget）
@@ -150,5 +152,34 @@ namespace SimPanelStyle
         LabelSlot->SetVerticalAlignment(VAlign_Center);
 
         Parent->AddChildToVerticalBox(Row)->SetPadding(FMargin(0, 10, 0, 6));
+    }
+
+    /** 下拉框样式：按钮态与面板按钮一致，菜单背景用面板底色圆角刷 */
+    inline FComboBoxStyle MakeComboStyle()
+    {
+        FComboBoxStyle Style = FCoreStyle::Get().GetWidgetStyle<FComboBoxStyle>("ComboBox");
+        Style.ComboButtonStyle.ButtonStyle = MakeButtonStyle(false);
+        Style.ComboButtonStyle.MenuBorderBrush = MakeRoundBrush(PanelBg, 6.f, FLinearColor::White, 1.f);
+        // 高度对齐参数行输入框：去掉按钮默认内边距，内容边距取输入框同级 (6,3)
+        Style.ComboButtonStyle.ButtonStyle.NormalPadding = FMargin(0, 0);
+        Style.ComboButtonStyle.ButtonStyle.PressedPadding = FMargin(0, 0);
+        Style.ComboButtonStyle.ContentPadding = FMargin(6.f, 3.f);
+        return Style;
+    }
+
+    /** 参数行输入框的字体（UComboBoxString 的字号不走样式，需单独设置 Font 属性），与输入框加粗字号一致 */
+    inline FSlateFontInfo MakeRowFont()
+    {
+        return FCoreStyle::GetDefaultFontStyle("Bold", 14);
+    }
+
+    /** UComboBoxString::Font 是 protected UPROPERTY，反射写入；须在加入视口（Slate 构建）前调用 */
+    inline void SetComboFont(UComboBoxString* Combo, const FSlateFontInfo& Font)
+    {
+        if (FStructProperty* Prop = Combo ? CastField<FStructProperty>(
+            UComboBoxString::StaticClass()->FindPropertyByName("Font")) : nullptr)
+        {
+            *Prop->ContainerPtrToValuePtr<FSlateFontInfo>(Combo) = Font;
+        }
     }
 }

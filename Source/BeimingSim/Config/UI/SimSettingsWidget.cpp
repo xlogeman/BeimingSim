@@ -1,6 +1,7 @@
 #include "Config/UI/SimSettingsWidget.h"
 #include "Config/SimConfigManager.h"
-#include "Config/Data/SimSettingsDeviceTemplates.h"
+#include "Config/UI/SimAddDeviceTabWidget.h"
+#include "Config/UI/SimConfirmDialogWidget.h"
 #include "Drone/ControlTargetSwitcher.h"
 #include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -27,34 +28,6 @@ using namespace SimPanelStyle;
 namespace
 {
     constexpr float SettingsScrollHeight = 600.f;
-
-    FComboBoxStyle MakeComboStyle()
-    {
-        FComboBoxStyle Style = FCoreStyle::Get().GetWidgetStyle<FComboBoxStyle>("ComboBox");
-        Style.ComboButtonStyle.ButtonStyle = MakeButtonStyle(false);
-        Style.ComboButtonStyle.MenuBorderBrush = MakeRoundBrush(PanelBg, 6.f, FLinearColor::White, 1.f);
-        // 高度对齐参数行输入框：去掉按钮默认内边距，内容边距取输入框同级 (6,3)
-        Style.ComboButtonStyle.ButtonStyle.NormalPadding = FMargin(0, 0);
-        Style.ComboButtonStyle.ButtonStyle.PressedPadding = FMargin(0, 0);
-        Style.ComboButtonStyle.ContentPadding = FMargin(6.f, 3.f);
-        return Style;
-    }
-
-    /** 参数行输入框的字体（UComboBoxString 的字号不走样式，需单独设置 Font 属性），与输入框加粗字号一致 */
-    FSlateFontInfo MakeRowFont()
-    {
-        return FCoreStyle::GetDefaultFontStyle("Bold", 14);
-    }
-
-    /** UComboBoxString::Font 是 protected UPROPERTY，反射写入；须在加入视口（Slate 构建）前调用 */
-    void SetComboFont(UComboBoxString* Combo, const FSlateFontInfo& Font)
-    {
-        if (FStructProperty* Prop = Combo ? CastField<FStructProperty>(
-            UComboBoxString::StaticClass()->FindPropertyByName("Font")) : nullptr)
-        {
-            *Prop->ContainerPtrToValuePtr<FSlateFontInfo>(Combo) = Font;
-        }
-    }
 }
 
 void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
@@ -149,65 +122,19 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
     RemoveSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
     Box->AddChildToVerticalBox(BtnRow)->SetPadding(FMargin(0, 6, 0, 0));
 
-    // ---- 删除设备确认弹窗（遮罩 + 居中小框，默认 Collapsed，确认后才真正删除）----
-    ConfirmOverlay = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ConfirmOverlay"));
-    ConfirmOverlay->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.55f), 0.f));
-    ConfirmOverlay->SetVisibility(ESlateVisibility::Collapsed);
-    UCanvasPanelSlot* ConfirmSlot = RootCanvas->AddChildToCanvas(ConfirmOverlay);
-    ConfirmSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
-    ConfirmSlot->SetZOrder(100); // 盖在主面板（ZOrder 60）之上
-
-    ConfirmBox = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ConfirmBox"));
-    ConfirmBox->SetBrush(FSlateRoundedBoxBrush(PanelBg, PanelRadius, DangerBg, 1.f));
-    ConfirmBox->SetPadding(FMargin(20.f, 14.f));
-    // 小框直接挂 RootCanvas（CanvasSlot 无 SetContent），ZOrder 盖过遮罩
-    UCanvasPanelSlot* ConfirmBoxSlot = RootCanvas->AddChildToCanvas(ConfirmBox);
-    ConfirmBoxSlot->SetZOrder(101);
-    ConfirmBoxSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-    ConfirmBoxSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-    ConfirmBoxSlot->SetAutoSize(true);
-
-    UVerticalBox* ConfirmContent = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ConfirmContent"));
-    ConfirmBox->SetContent(ConfirmContent);
-    ConfirmLabel = MakeLabel(TEXT(""), 14, FLinearColor::White, true);
-    ConfirmLabel->SetAutoWrapText(true);
-    USizeBox* ConfirmTextBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("ConfirmTextBox"));
-    ConfirmTextBox->SetWidthOverride(340.f);
-    ConfirmTextBox->SetContent(ConfirmLabel);
-    ConfirmContent->AddChildToVerticalBox(ConfirmTextBox)->SetPadding(FMargin(0, 0, 0, 10));
-
-    UHorizontalBox* ConfirmBtnRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("ConfirmBtnRow"));
-    UButton* ConfirmYesBtn = MakeButton(TEXT("确认删除"), false, true);
-    ConfirmYesBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnConfirmRemoveClicked);
-    UHorizontalBoxSlot* YesSlot = ConfirmBtnRow->AddChildToHorizontalBox(ConfirmYesBtn);
-    YesSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-    YesSlot->SetPadding(FMargin(0, 0, 6, 0));
-    UButton* ConfirmNoBtn = MakeButton(TEXT("取消"));
-    ConfirmNoBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnCancelRemoveClicked);
-    UHorizontalBoxSlot* NoSlot = ConfirmBtnRow->AddChildToHorizontalBox(ConfirmNoBtn);
-    NoSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-    NoSlot->SetPadding(FMargin(6, 0, 0, 0));
-    ConfirmContent->AddChildToVerticalBox(ConfirmBtnRow);
-
-    // 两个确认框子项初始隐藏（各自独立，必须显隐同步）
-    SetConfirmVisible(false);
+    // ---- 删除设备确认弹窗（子 Widget：遮罩铺满 + 居中小框，默认 Collapsed，确认后才真正删除）----
+    ConfirmDialog = CreateWidget<USimConfirmDialogWidget>(this, USimConfirmDialogWidget::StaticClass());
+    if (ConfirmDialog)
+    {
+        // ZOrder 100：盖在主面板（ZOrder 60）之上
+        ConfirmDialog->BuildInto(RootCanvas, 100);
+        ConfirmDialog->OnConfirmed.AddDynamic(this, &USimSettingsWidget::OnConfirmRemoveClicked);
+        ConfirmDialog->OnCancelled.AddDynamic(this, &USimSettingsWidget::OnCancelRemoveClicked);
+    }
     // 初始停在选项卡 0（参数配置），把"添加设备"内容折叠
     SetActiveTab(0);
 
     RefreshFromSettings();
-}
-
-void USimSettingsWidget::SetConfirmVisible(bool bVisible)
-{
-    const ESlateVisibility Vis = bVisible ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed;
-    if (ConfirmOverlay)
-    {
-        ConfirmOverlay->SetVisibility(Vis);
-    }
-    if (ConfirmBox)
-    {
-        ConfirmBox->SetVisibility(Vis);
-    }
 }
 
 void USimSettingsWidget::RefreshFromSettings()
@@ -245,10 +172,10 @@ void USimSettingsWidget::TogglePanel()
     {
         RefreshFromSettings();
     }
-    else if (ConfirmOverlay)
+    else if (ConfirmDialog)
     {
         // 面板收起时一并取消未确认的删除弹窗
-        SetConfirmVisible(false);
+        ConfirmDialog->Close();
         PendingRemoveEntry = FSimSettingsEntry();
     }
 }
@@ -300,9 +227,9 @@ void USimSettingsWidget::SetActiveTab(int32 Index)
     {
         ConfigTabBox->SetVisibility(ActiveTab == 0 ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
     }
-    if (AddDeviceTabBox)
+    if (AddDeviceTab)
     {
-        AddDeviceTabBox->SetVisibility(ActiveTab == 1 ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+        AddDeviceTab->SetVisibility(ActiveTab == 1 ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
     }
     if (TabConfigBtn)
     {
@@ -318,93 +245,6 @@ void USimSettingsWidget::SetActiveTab(int32 Index)
         SaveButtonRow->SetVisibility(ActiveTab == 0 ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
     }
     SetStatusText(TEXT(""));
-}
-
-void USimSettingsWidget::AddDeviceTabContent(UVerticalBox* Content)
-{
-    AddDeviceTabBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("AddDeviceTabBox"));
-    AddSectionHeader(AddDeviceTabBox, TEXT("添加设备（选类型 → 改参数 → 点添加）"));
-
-    // 设备名 + 类型下拉行
-    UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("NewDeviceRow"));
-    NewDeviceNameBox = WidgetTree->ConstructWidget<UEditableTextBox>();
-    NewDeviceNameBox->SetWidgetStyle(SimSettingsRowStyle::MakeTextBoxStyle());
-    NewDeviceNameBox->SetHintText(FText::FromString(TEXT("新设备名")));
-    USizeBox* NameBox = WidgetTree->ConstructWidget<USizeBox>();
-    NameBox->SetWidthOverride(200.f);
-    NameBox->SetContent(NewDeviceNameBox);
-    Row->AddChildToHorizontalBox(NameBox)->SetVerticalAlignment(VAlign_Center);
-
-    NewDeviceTypeCombo = WidgetTree->ConstructWidget<UComboBoxString>(UComboBoxString::StaticClass(), TEXT("NewDeviceTypeCombo"));
-    NewDeviceTypeCombo->SetWidgetStyle(MakeComboStyle());
-    SetComboFont(NewDeviceTypeCombo, MakeRowFont());
-    // 选项以编号开头：传感器 SensorType 取自 AirLib SensorBase.hpp（12 为自研 RaycastLidar，
-    // 9-11 为模板/UWB/WiFi）；100+ImageType 为相机（AirSim ImageType 0-6）
-    for (const TCHAR* Option : { TEXT("1 气压计"), TEXT("2 IMU"), TEXT("3 GPS"), TEXT("4 磁力计"),
-        TEXT("5 距离传感器"), TEXT("6 Lidar"), TEXT("7 Echo"), TEXT("8 GPULidar"), TEXT("12 射线雷达（自研）"),
-        TEXT("9 模板传感器"), TEXT("10 UWB 定位"), TEXT("11 WiFi 测距"),
-        TEXT("100 RGB 相机"), TEXT("101 深度相机（平面）"), TEXT("102 深度相机（透视）"),
-        TEXT("103 深度可视化相机"), TEXT("104 分割相机"), TEXT("105 红外相机"), TEXT("106 法线相机") })
-    {
-        NewDeviceTypeCombo->AddOption(Option);
-    }
-    if (NewDeviceTypeCombo->GetOptionCount() > 0)
-    {
-        NewDeviceTypeCombo->SetSelectedIndex(1); // 默认 IMU
-    }
-    NewDeviceTypeCombo->OnSelectionChanged.AddDynamic(this, &USimSettingsWidget::OnNewDeviceTypeChanged);
-    Row->AddChildToHorizontalBox(NewDeviceTypeCombo)->SetVerticalAlignment(VAlign_Center);
-    AddDeviceTabBox->AddChildToVerticalBox(Row)->SetPadding(FMargin(0, 2));
-
-    // 类型默认参数行（切换类型时重建，全部参数可改）
-    UTextBlock* ParamHint = MakeLabel(TEXT("该类型全部参数（改好后点添加按钮）："), 13, ParamLabelColor);
-    AddDeviceTabBox->AddChildToVerticalBox(ParamHint)->SetPadding(FMargin(2, 6, 0, 0));
-
-    NewDeviceParamRowsBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("NewDeviceParamRowsBox"));
-    AddDeviceTabBox->AddChildToVerticalBox(NewDeviceParamRowsBox)->SetPadding(FMargin(0, 2));
-
-    // 添加按钮（带全部参数落盘 + 热生效）
-    UButton* AddDeviceBtn = MakeButton(TEXT("添加设备"), true);
-    AddDeviceBtn->OnClicked.AddDynamic(this, &USimSettingsWidget::OnAddDeviceClicked);
-    UHorizontalBox* AddBtnRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("AddBtnRow"));
-    UHorizontalBoxSlot* AddBtnSlot = AddBtnRow->AddChildToHorizontalBox(AddDeviceBtn);
-    AddBtnSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-    AddDeviceTabBox->AddChildToVerticalBox(AddBtnRow)->SetPadding(FMargin(0, 6, 0, 0));
-
-    Content->AddChildToVerticalBox(AddDeviceTabBox);
-
-    // 初始按默认类型（IMU）填充参数行
-    RebuildNewDeviceParamRows();
-}
-
-void USimSettingsWidget::RebuildNewDeviceParamRows()
-{
-    for (UWidget* Row : NewDeviceParamRows)
-    {
-        WidgetTree->RemoveWidget(Row);
-    }
-    NewDeviceParamRows.Reset();
-    if (!NewDeviceParamRowsBox || !NewDeviceTypeCombo)
-    {
-        return;
-    }
-
-    // 选项文本以编号开头，按设备编号取类型全部默认参数（100+ 为相机）
-    const int32 DeviceCode = FCString::Atoi(*NewDeviceTypeCombo->GetSelectedOption());
-    FSimSettingsDeviceTemplates::GetDeviceDefaultParams(DeviceCode, NewDeviceParams);
-    for (const FSimSettingParam& Param : NewDeviceParams)
-    {
-        USimSettingsParamRowWidget* Row = CreateWidget<USimSettingsParamRowWidget>(
-            this, USimSettingsParamRowWidget::StaticClass());
-        Row->SetupParamRow(Param);
-        NewDeviceParamRowsBox->AddChildToVerticalBox(Row)->SetPadding(FMargin(0, 2));
-        NewDeviceParamRows.Add(Row);
-    }
-}
-
-void USimSettingsWidget::OnNewDeviceTypeChanged(FString /*SelectedItem*/, ESelectInfo::Type /*SelectionType*/)
-{
-    RebuildNewDeviceParamRows();
 }
 
 void USimSettingsWidget::OnTabConfigClicked()
@@ -435,7 +275,15 @@ void USimSettingsWidget::AddEntrySection(UVerticalBox* Content)
     ConfigTabBox->AddChildToVerticalBox(ParamRowsBox)->SetPadding(FMargin(0, 2));
 
     Content->AddChildToVerticalBox(ConfigTabBox);
-    AddDeviceTabContent(Content);
+
+    // 选项卡 1：添加设备（独立子 Widget，表单与参数行自持，见 SimAddDeviceTabWidget）
+    AddDeviceTab = CreateWidget<USimAddDeviceTabWidget>(this, USimAddDeviceTabWidget::StaticClass());
+    if (AddDeviceTab)
+    {
+        AddDeviceTab->BuildContent(Content);
+        AddDeviceTab->OnAddRequested.AddDynamic(this, &USimSettingsWidget::OnAddDeviceClicked);
+        AddDeviceTab->SetVisibility(ESlateVisibility::Collapsed); // 由 SetActiveTab 控制显隐
+    }
 
     // 候选条目列表与下拉框选项在 ReloadEntryList 中填充（打开面板/文件切换后都会重拉）
     ReloadEntryList();
@@ -600,7 +448,7 @@ void USimSettingsWidget::OnEntrySelected(FString SelectedItem, ESelectInfo::Type
 
 void USimSettingsWidget::OnAddDeviceClicked()
 {
-    if (!Manager.IsValid() || !NewDeviceNameBox || !NewDeviceTypeCombo)
+    if (!Manager.IsValid() || !AddDeviceTab)
     {
         return;
     }
@@ -608,7 +456,7 @@ void USimSettingsWidget::OnAddDeviceClicked()
     // settings 文件里可能同时存在多个载具段（如 PX4/AirSim），设备挂在其它
     // 载具名下不参与热换装，等于没加
     const FString VehicleName = Manager->GetActiveVehicleName();
-    const FString SensorName = NewDeviceNameBox->GetText().ToString().TrimStartAndEnd();
+    const FString SensorName = AddDeviceTab->GetDeviceName();
     if (SensorName.IsEmpty())
     {
         SetStatusText(TEXT("请先填写新设备名"));
@@ -620,7 +468,7 @@ void USimSettingsWidget::OnAddDeviceClicked()
         return;
     }
     // 选项文本以编号开头：100+ImageType 为相机（100-106），1-8 为传感器
-    const int32 DeviceCode = FCString::Atoi(*NewDeviceTypeCombo->GetSelectedOption());
+    const int32 DeviceCode = AddDeviceTab->GetDeviceCode();
 
     // 重名保护：暂存列表与 settings.json 已有设备（Sensors/Cameras）都查重
     if (FindPendingDeviceIndex(VehicleName, SensorName) != INDEX_NONE)
@@ -635,11 +483,8 @@ void USimSettingsWidget::OnAddDeviceClicked()
     }
 
     // 收集参数行用户改后的值（与类型默认模板一一对应；只读行原样返回）
-    TArray<FSimSettingParam> Params = NewDeviceParams;
-    for (int32 i = 0; i < Params.Num() && i < NewDeviceParamRows.Num(); ++i)
-    {
-        Params[i].RawValue = NewDeviceParamRows[i]->GetValue();
-    }
+    TArray<FSimSettingParam> Params;
+    AddDeviceTab->GetEditedParams(Params);
 
     // 仅暂存不落盘：点"保存"才写入 settings.json 并热生效（可随时取消不生效）
     FPendingNewDevice Pending;
@@ -651,8 +496,7 @@ void USimSettingsWidget::OnAddDeviceClicked()
     PendingNewDevices.Add(Pending);
 
     // 暂存成功：清空右侧表单（设备名 + 参数行恢复类型默认），切回参数配置并选中暂存条目
-    NewDeviceNameBox->SetText(FText::GetEmpty());
-    RebuildNewDeviceParamRows();
+    AddDeviceTab->ResetForm();
     ReloadEntryList();
     SetActiveTab(0);
     if (!SelectEntryByName(Pending.DisplayName))
@@ -693,18 +537,17 @@ void USimSettingsWidget::OnRemoveDeviceClicked()
         return;
     }
     PendingRemoveEntry = Entry;
-    if (ConfirmLabel)
+    if (ConfirmDialog)
     {
-        ConfirmLabel->SetText(FText::FromString(FString::Printf(
+        ConfirmDialog->Open(FText::FromString(FString::Printf(
             TEXT("确认删除载具 %s 的设备 %s？\n删除后立即落盘并热生效"),
             *Entry.Path[1], *Entry.Path[3])));
     }
-    SetConfirmVisible(true);
 }
 
 void USimSettingsWidget::OnConfirmRemoveClicked()
 {
-    SetConfirmVisible(false);
+    // 弹窗子 Widget 已在回调前自行收起；此处只执行删除
     if (!Manager.IsValid() || PendingRemoveEntry.DisplayName.IsEmpty())
     {
         return;
@@ -731,7 +574,6 @@ void USimSettingsWidget::OnConfirmRemoveClicked()
 
 void USimSettingsWidget::OnCancelRemoveClicked()
 {
-    SetConfirmVisible(false);
     PendingRemoveEntry = FSimSettingsEntry();
 }
 
