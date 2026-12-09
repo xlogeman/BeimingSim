@@ -189,11 +189,3 @@ MC_ROLLRATE_P(新) ≈ 0.012 × (T_max / 22.96) × (0.013 / I)     # 22.96/0.013
   `CA_SV_CS0/1_TRQ`（∝ sin(MaxTiltAngle) 同比放大），增益无需重调（开环增益 = P×T_max/I，与倾角无关）；
   终端速度用二次阻力核算：`v = sqrt(m·g·tanθ / k)`，`k = 迎风面积 × DragCoefficient/2 × 1.225`
 - `ControlIp` 变了先跑 `scripts/sync-airsim-ip.sh`，settings 改动要复制到 Windows `Documents\AirSim\` 后重启 UE
-
-## 提交规范
-
-提交信息请使用前缀，例如：
-
-- `feat(camera): 新增 F9 自由飞行观察视角`
-- `fix(camera): 修复自由视角卡死问题`
-- `chore: 构建与工程配置调整`

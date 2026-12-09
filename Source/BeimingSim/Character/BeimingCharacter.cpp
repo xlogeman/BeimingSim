@@ -104,10 +104,6 @@ void ABeimingCharacter::BeginPlay()
 
 void ABeimingCharacter::OnAttackPressed()
 {
-    UE_LOG(LogTemp, Log, TEXT("[AtkTrace] 左键按下事件已到达角色 OnAttackPressed（蒙太奇数=%d，动画实例=%s）"),
-        AttackMontages.Num(),
-        GetMesh() && GetMesh()->GetAnimInstance() ? *GetMesh()->GetAnimInstance()->GetClass()->GetName() : TEXT("无"));
-
     // 随机播一段出拳；无蒙太奇（动画缺失/无动画蓝图）则静默忽略。
     // 播放期间移动/转向照常（走打结合），再次点击会重头播当前段
     if (AttackMontages.IsEmpty())
@@ -116,41 +112,12 @@ void ABeimingCharacter::OnAttackPressed()
         return;
     }
     const float PlayedLen = PlayAnimMontage(AttackMontages[FMath::RandRange(0, AttackMontages.Num() - 1)]);
-    UE_LOG(LogTemp, Log, TEXT("[AtkTrace] PlayAnimMontage 返回时长 %.2f 秒（<=0 表示动画蓝图无对应 Slot 或播放失败）"), PlayedLen);
+    (void)PlayedLen;
 }
 
 void ABeimingCharacter::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
-
-    // 诊断：攻击蒙太奇播放期间，每 0.2 秒打印一次各蒙太奇的位置/播放状态
-    if (UAnimInstance* AnimInst = GetMesh()->GetAnimInstance())
-    {
-        bool bAnyActive = false;
-        for (UAnimMontage* Mont : AttackMontages)
-        {
-            if (!AnimInst->Montage_IsPlaying(Mont))
-            {
-                continue;
-            }
-            bAnyActive = true;
-            MontDebugAccum += DeltaTime;
-            if (MontDebugAccum >= 0.2f)
-            {
-                MontDebugAccum = 0.f;
-                const FAnimMontageInstance* MontInst = AnimInst->GetActiveMontageInstance();
-                UE_LOG(LogTemp, Log, TEXT("[AtkTrace] 蒙太奇播放中: %s 位置 %.2f SlotActive(%s)=%d 实例权重 %.2f"),
-                    *Mont->GetName(), AnimInst->Montage_GetPosition(Mont),
-                    *AttackSlotName.ToString(),
-                    AnimInst->IsSlotActive(AttackSlotName) ? 1 : 0,
-                    MontInst ? MontInst->GetWeight() : -1.f);
-            }
-        }
-        if (!bAnyActive)
-        {
-            MontDebugAccum = 0.1f; // 保证攻击结束瞬间能重新开始计时
-        }
-    }
 
     APlayerController* PC = Cast<APlayerController>(GetController());
     if (!PC)

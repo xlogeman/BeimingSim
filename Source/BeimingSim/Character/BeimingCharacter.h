@@ -88,10 +88,6 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BeimingCharacter")
     TArray<TSoftObjectPtr<UAnimMontage>> AttackMontageAssets;
 
-    /** 攻击动画相对人物朝向播放的蒙太奇槽位名（须与动画蓝图内的 Slot 节点同名） */
-    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BeimingCharacter")
-    FName AttackSlotName = TEXT("DefaultSlot");
-
 private:
     void OnAttackPressed();
 
@@ -99,8 +95,6 @@ private:
     UPROPERTY(Transient)
     TArray<TObjectPtr<UAnimMontage>> AttackMontages;
 
-    /** 诊断用：蒙太奇 Tick 日志节流累计器 */
-    float MontDebugAccum = 0.f;
     void OnMoveForwardPressed()  { bMoveForward = true; }
     void OnMoveForwardReleased() { bMoveForward = false; }
     void OnMoveBackPressed()     { bMoveBack = true; }
