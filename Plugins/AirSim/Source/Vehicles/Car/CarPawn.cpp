@@ -269,6 +269,34 @@ void ACarPawn::BeginPlay()
     engine_sound_audio_->Play();
 }
 
+// BEIMING patch: 混合载具 —— 空格脚刹轴映射随操控状态挂载/摘除（见 setupInputBindings 说明）
+void ACarPawn::PossessedBy(AController* NewController)
+{
+    Super::PossessedBy(NewController);
+
+    if (APlayerController* PC = Cast<APlayerController>(NewController))
+    {
+        if (PC->PlayerInput)
+        {
+            PC->PlayerInput->AddAxisMapping(footbrake_axis_mapping_);
+        }
+    }
+}
+
+void ACarPawn::UnPossessed()
+{
+    Super::UnPossessed();
+
+    // Super::UnPossessed 已清掉自身 Controller，从世界取 PlayerController
+    if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+    {
+        if (PC->PlayerInput)
+        {
+            PC->PlayerInput->RemoveAxisMapping(footbrake_axis_mapping_);
+        }
+    }
+}
+
 void ACarPawn::updateHUDStrings()
 {
 
@@ -342,7 +370,22 @@ void ACarPawn::setupInputBindings()
     UAirBlueprintLib::BindActionToKey("Handbrake", EKeys::End, this, &ACarPawn::onHandbrakePressed, true);
     UAirBlueprintLib::BindActionToKey("Handbrake", EKeys::End, this, &ACarPawn::onHandbrakeReleased, false);
 
-    UAirBlueprintLib::BindAxisToKey(FInputAxisKeyMapping("Footbrake", EKeys::SpaceBar, 1), this, this, &ACarPawn::onFootBrake);
+    // BEIMING patch: 混合载具 —— 该轴映射挂在 PlayerController 常驻 PlayerInput 上
+    // （AirBlueprintLib::BindAxisToKey 走 controller 级），且轴绑定默认
+    // bConsumeInput=true 会吞掉 SpaceBar 事件，导致切回人物后 BindKey(SpaceBar→Jump)
+    // 收不到按下事件、跳跃失效。这里先记录映射并立即摘除，由 PossessedBy/UnPossessed
+    // 按操控状态挂载/摘除，保证空格只在驾驶车辆时归车辆
+    footbrake_axis_mapping_ = FInputAxisKeyMapping("Footbrake", EKeys::SpaceBar, 1);
+    FInputAxisBinding& FootbrakeBinding =
+        UAirBlueprintLib::BindAxisToKey(footbrake_axis_mapping_, this, this, &ACarPawn::onFootBrake);
+    FootbrakeBinding.bConsumeInput = false;
+    if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+    {
+        if (PC->PlayerInput)
+        {
+            PC->PlayerInput->RemoveAxisMapping(footbrake_axis_mapping_);
+        }
+    }
 
     UAirBlueprintLib::BindAxisToKey(FInputAxisKeyMapping("MoveRight", EKeys::Gamepad_LeftX, 1), this, this, &ACarPawn::onMoveRight);
 
@@ -385,6 +428,13 @@ void ACarPawn::onHandbrakeReleased()
 
 void ACarPawn::onFootBrake(float Val)
 {
+    // BEIMING patch: 混合载具 —— 轴绑定挂在 PlayerController 常驻 InputComponent 上，
+    // 切走（Possess 其他 Pawn）后按空格仍会触发本回调。只在车正被操控时生效，
+    // 避免人物模式下跳跃把车辆控制值写成刹车
+    if (GetController() == nullptr)
+    {
+        return;
+    }
     keyboard_controls_.brake = Val;
 }
 

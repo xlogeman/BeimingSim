@@ -4,6 +4,7 @@
 #include "ChaosWheeledVehicleMovementComponent.h"
 #include "WheeledVehiclePawn.h"
 #include "Components/SkeletalMeshComponent.h"
+#include "Components/InputComponent.h"
 #include "PhysicalMaterials/PhysicalMaterial.h"
 #include "UObject/ConstructorHelpers.h"
 
@@ -37,6 +38,9 @@ public:
     virtual void BeginPlay() override;
     virtual void Tick(float Delta) override;
     virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
+    // BEIMING patch: 混合载具 —— 空格脚刹轴映射挂载/摘除（见 setupInputBindings 说明）
+    virtual void PossessedBy(AController* NewController) override;
+    virtual void UnPossessed() override;
     virtual void NotifyHit(class UPrimitiveComponent* MyComp, class AActor* Other, class UPrimitiveComponent* OtherComp, bool bSelfMoved, FVector HitLocation,
                            FVector HitNormal, FVector NormalImpulse, const FHitResult& Hit) override;
 
@@ -106,6 +110,9 @@ private:
     UAudioComponent* engine_sound_audio_;
 
     msr::airlib::CarApiBase::CarControls keyboard_controls_;
+
+    // BEIMING patch: 混合载具 —— 空格脚刹轴映射（PossessedBy 挂回 / UnPossessed 摘除）
+    FInputAxisKeyMapping footbrake_axis_mapping_;
 
     FText last_speed_;
     FText last_gear_;
