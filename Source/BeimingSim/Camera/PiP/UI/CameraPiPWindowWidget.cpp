@@ -16,6 +16,7 @@
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/GameViewportClient.h"
 #include "Styling/CoreStyle.h"
 
 using namespace SimPanelStyle;
@@ -88,14 +89,72 @@ void UCameraPiPWindowWidget::SetupWindow(const FPiPCameraEntry& InEntry,
 
     WindowBorder->SetContent(Layout);
 
-    UCanvasPanelSlot* WindowSlot = RootCanvas->AddChildToCanvas(WindowBorder);
-    WindowSlot->SetAnchors(FAnchors(0.f, 0.f));
-    WindowSlot->SetPosition(FVector2D(Position));
-    WindowSlot->SetAutoSize(true);
-    WindowSlot->SetZOrder(95);
+    UCanvasPanelSlot* NewSlot = RootCanvas->AddChildToCanvas(WindowBorder);
+    NewSlot->SetAnchors(FAnchors(0.f, 0.f));
+    NewSlot->SetPosition(FVector2D(Position));
+    NewSlot->SetAutoSize(true);
+    NewSlot->SetZOrder(95);
+
+    WindowSlot = NewSlot;
+    WindowShell = WindowBorder;
+    WindowPosition = FVector2D(Position);
 }
 
 void UCameraPiPWindowWidget::HandleCloseClicked()
 {
     OnWindowClosed.Broadcast(this);
+}
+
+FReply UCameraPiPWindowWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry,
+    const FPointerEvent& InMouseEvent)
+{
+    if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton &&
+        WindowShell && WindowSlot)
+    {
+        const FVector2D ScreenPos = InMouseEvent.GetScreenSpacePosition();
+        const FGeometry& ShellGeo = WindowShell->GetCachedGeometry();
+        if (ShellGeo.IsUnderLocation(ScreenPos))
+        {
+            const float LocalY = ShellGeo.AbsoluteToLocal(ScreenPos).Y;
+            if (LocalY <= TitleHitHeight)
+            {
+                bDragging = true;
+                DragOffset = ScreenPos - WindowPosition;
+                return FReply::Handled().CaptureMouse(TakeWidget());
+            }
+        }
+    }
+    return Super::NativeOnMouseButtonDown(InGeometry, InMouseEvent);
+}
+
+FReply UCameraPiPWindowWidget::NativeOnMouseMove(const FGeometry& InGeometry,
+    const FPointerEvent& InMouseEvent)
+{
+    if (bDragging && WindowSlot)
+    {
+        FVector2D ViewSize(0.f, 0.f);
+        if (UGameViewportClient* VP = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)
+        {
+            ViewSize = VP->Viewport->GetSizeXY();
+        }
+        // 拖动中至少保留 60px 宽的窗口边缘在屏幕内，避免整个窗口甩出视口找不回来
+        FVector2D NewPos = InMouseEvent.GetScreenSpacePosition() - DragOffset;
+        NewPos.X = FMath::Clamp(NewPos.X, -(FrameWidth - 60.f), ViewSize.X - 60.f);
+        NewPos.Y = FMath::Clamp(NewPos.Y, 0.f, ViewSize.Y - TitleHitHeight);
+        WindowPosition = NewPos;
+        WindowSlot->SetPosition(NewPos);
+        return FReply::Handled();
+    }
+    return Super::NativeOnMouseMove(InGeometry, InMouseEvent);
+}
+
+FReply UCameraPiPWindowWidget::NativeOnMouseButtonUp(const FGeometry& InGeometry,
+    const FPointerEvent& InMouseEvent)
+{
+    if (bDragging && InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
+    {
+        bDragging = false;
+        return FReply::Handled().ReleaseMouseCapture();
+    }
+    return Super::NativeOnMouseButtonUp(InGeometry, InMouseEvent);
 }

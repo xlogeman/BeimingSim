@@ -14,6 +14,16 @@
 #include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
 
+namespace
+{
+    // 画中画画面刷新频率（Hz）：每窗口每帧一次 CaptureScene，调高更流畅、开销更大；
+    // 运行中改 CVar 即时生效（RefreshWindows 每次触发时按当前值重排定时器）
+    TAutoConsoleVariable<float> CVarPiPRefreshRate(
+        TEXT("beiming.PiPRefreshRate"), 30.f,
+        TEXT("画中画镜头窗口的刷新频率（Hz，1~60）。"),
+        ECVF_Default);
+}
+
 ACameraPiPManager::ACameraPiPManager()
 {
     PrimaryActorTick.bCanEverTick = false;
@@ -161,6 +171,7 @@ void ACameraPiPManager::OpenWindow(const FPiPCameraEntry& Entry)
     USceneCaptureComponent2D* Capture = NewObject<USceneCaptureComponent2D>(CameraOwner,
         *FString::Printf(TEXT("BEIMING_PiP_%s"), *Entry.DisplayName));
     Capture->AttachToComponent(FollowComp, FAttachmentTransformRules::KeepRelativeTransform);
+    Capture->TextureTarget = RT;
     Capture->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
     Capture->FOVAngle = 90.f;
     Capture->bCaptureEveryFrame = false;
@@ -191,11 +202,12 @@ void ACameraPiPManager::OpenWindow(const FPiPCameraEntry& Entry)
     Slot.RT = RT;
     Slot.FollowComponent = FollowComp;
 
-    // 首个窗口打开时启动统一刷新（10Hz），全部关闭后自动停表
+    // 首个窗口打开时启动统一刷新，全部关闭后自动停表
     if (OpenWindows.Num() == 1)
     {
+        const float Period = 1.f / FMath::Clamp(CVarPiPRefreshRate.GetValueOnGameThread(), 1.f, 60.f);
         GetWorldTimerManager().SetTimer(RefreshTimer, this,
-            &ACameraPiPManager::RefreshWindows, 0.1f, true);
+            &ACameraPiPManager::RefreshWindows, Period, true);
     }
 }
 
@@ -247,5 +259,13 @@ void ACameraPiPManager::RefreshWindows()
             continue;
         }
         Win.Capture->CaptureScene();
+    }
+
+    // 运行中调 beiming.PiPRefreshRate 即时生效：按当前值重排刷新定时器
+    const float Period = 1.f / FMath::Clamp(CVarPiPRefreshRate.GetValueOnGameThread(), 1.f, 60.f);
+    if (!FMath::IsNearlyEqual(GetWorldTimerManager().GetTimerRate(RefreshTimer), Period))
+    {
+        GetWorldTimerManager().SetTimer(RefreshTimer, this,
+            &ACameraPiPManager::RefreshWindows, Period, true);
     }
 }

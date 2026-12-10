@@ -18,7 +18,8 @@ class UCameraPiPWindowWidget;
  *
  * 每个窗口对应一个 SceneCaptureComponent2D（挂接到镜头组件上，identity 相对
  * 变换继承位姿，随机身/云台/人物自动跟随）渲染到独立 RT；为控制开销，
- * 不用 bCaptureEveryFrame，而由统一定时器以 10Hz 手动驱动 CaptureScene。
+ * 不用 bCaptureEveryFrame，而由统一定时器手动驱动 CaptureScene，频率由
+ * CVar beiming.PiPRefreshRate 控制（默认 30Hz，运行时可调）。
  * 菜单每次展开重新扫描，机型热换装后的相机增减、新增人物/车辆自动纳入；
  * 镜头所属 Actor 被销毁时对应窗口自动关闭。
  */
