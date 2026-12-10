@@ -70,6 +70,9 @@ private:
     /** 边缘命中区对应的鼠标光标形状 */
     static EMouseCursor::Type GetResizeCursor(uint8 Edge);
 
+    /** 屏幕坐标转视口逻辑坐标（UMG Canvas slot 的 Position 与拖拽钳制均在逻辑坐标系） */
+    FVector2D ScreenToViewportLocal(const FVector2D& ScreenPos) const;
+
     UPROPERTY()
     TObjectPtr<UCanvasPanel> RootCanvas = nullptr;
 

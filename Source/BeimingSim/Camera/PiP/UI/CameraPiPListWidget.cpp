@@ -116,13 +116,7 @@ void UCameraPiPListWidget::BuildPanel()
 
     UTextBlock* TitleLabel = MakeLabel(WidgetTree, TEXT("镜头监视"), 18, FLinearColor::White, true);
     UVerticalBoxSlot* TitleSlot = Layout->AddChildToVerticalBox(TitleLabel);
-    TitleSlot->SetPadding(FMargin(2, 0, 0, 4));
-
-    UTextBlock* HintLabel = MakeLabel(WidgetTree,
-        TEXT("点击镜头弹出画中画窗口，可多开；按 V 收起"), 12, NoteColor);
-    HintLabel->SetAutoWrapText(true);
-    UVerticalBoxSlot* HintSlot = Layout->AddChildToVerticalBox(HintLabel);
-    HintSlot->SetPadding(FMargin(2, 0, 0, 8));
+    TitleSlot->SetPadding(FMargin(2, 0, 0, 8));
 
     ListScroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
     UVerticalBoxSlot* ScrollSlot = Layout->AddChildToVerticalBox(ListScroll);

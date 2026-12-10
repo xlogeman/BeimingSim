@@ -17,6 +17,7 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/GameViewportClient.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Styling/CoreStyle.h"
 
 using namespace SimPanelStyle;
@@ -32,6 +33,30 @@ namespace
     constexpr float MinFrameWidth = 240.f;
     constexpr float MaxFrameWidth = 1600.f;
     constexpr float EdgeHitSize = 8.f;
+
+    // 视口逻辑尺寸（UMG 坐标系，与 Canvas slot 的 Position 同一空间）：
+    // Viewport::GetSizeXY 是物理像素，必须按 DPI 缩放换算，否则拖拽钳制/级联排布错位
+    FVector2D GetViewportLogicalSize(const UCameraPiPWindowWidget* Widget)
+    {
+        FVector2D ViewSize(0.f, 0.f);
+        const UWorld* World = Widget->GetWorld();
+        if (const UGameViewportClient* VP = World ? World->GetGameViewport() : nullptr)
+        {
+            const float Scale = FMath::Max(UWidgetLayoutLibrary::GetViewportScale(VP), 0.01f);
+            ViewSize = FVector2D(VP->Viewport->GetSizeXY()) / Scale;
+        }
+        return ViewSize;
+    }
+}
+
+// 屏幕坐标转视口逻辑坐标（经根 Canvas 几何换算，含 DPI 与偏移）
+FVector2D UCameraPiPWindowWidget::ScreenToViewportLocal(const FVector2D& ScreenPos) const
+{
+    if (RootCanvas)
+    {
+        return RootCanvas->GetCachedGeometry().AbsoluteToLocal(ScreenPos);
+    }
+    return ScreenPos;
 }
 
 void UCameraPiPWindowWidget::SetupWindow(const FPiPCameraEntry& InEntry,
@@ -167,15 +192,16 @@ FReply UCameraPiPWindowWidget::NativeOnMouseButtonDown(const FGeometry& InGeomet
                 ResizeStartFrameSize = FrameSize;
                 ResizeStartShellSize = ShellGeo.GetLocalSize();
                 ResizeStartPosition = WindowPosition;
-                ResizeStartMousePos = ScreenPos;
+                ResizeStartMousePos = ScreenToViewportLocal(ScreenPos);
                 return FReply::Handled().CaptureMouse(TakeWidget());
             }
 
+            const FVector2D MouseLocal = ScreenToViewportLocal(ScreenPos);
             const float LocalY = ShellLocal.Y;
             if (LocalY <= TitleHitHeight)
             {
                 bDragging = true;
-                DragOffset = ScreenPos - WindowPosition;
+                DragOffset = MouseLocal - WindowPosition;
                 return FReply::Handled().CaptureMouse(TakeWidget());
             }
         }
@@ -188,7 +214,8 @@ FReply UCameraPiPWindowWidget::NativeOnMouseMove(const FGeometry& InGeometry,
 {
     if (bResizing && WindowShell && WindowSlot)
     {
-        const FVector2D Delta = InMouseEvent.GetScreenSpacePosition() - ResizeStartMousePos;
+        const FVector2D MouseLocal = ScreenToViewportLocal(InMouseEvent.GetScreenSpacePosition());
+        const FVector2D Delta = MouseLocal - ResizeStartMousePos;
         const FVector2D StartSize = ResizeStartFrameSize;
 
         // 各方向独立计算候选宽/高，角点时取变化比例更大的方向作驱动值，另一维按 16:9 反算
@@ -248,11 +275,7 @@ FReply UCameraPiPWindowWidget::NativeOnMouseMove(const FGeometry& InGeometry,
             NewPos.Y -= NewH - StartSize.Y;
         }
 
-        FVector2D ViewSize(0.f, 0.f);
-        if (UGameViewportClient* VP = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)
-        {
-            ViewSize = VP->Viewport->GetSizeXY();
-        }
+        FVector2D ViewSize = GetViewportLogicalSize(this);
         const float ShellW = ResizeStartShellSize.X + (NewW - StartSize.X);
         // 缩放中与拖动一致：至少保留 60px 宽的窗口边缘在屏幕内
         NewPos.X = FMath::Clamp(NewPos.X, -(ShellW - 60.f), ViewSize.X - 60.f);
@@ -268,13 +291,10 @@ FReply UCameraPiPWindowWidget::NativeOnMouseMove(const FGeometry& InGeometry,
 
     if (bDragging && WindowSlot)
     {
-        FVector2D ViewSize(0.f, 0.f);
-        if (UGameViewportClient* VP = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)
-        {
-            ViewSize = VP->Viewport->GetSizeXY();
-        }
+        const FVector2D ViewSize = GetViewportLogicalSize(this);
         // 拖动中至少保留 60px 宽的窗口边缘在屏幕内，避免整个窗口甩出视口找不回来
-        FVector2D NewPos = InMouseEvent.GetScreenSpacePosition() - DragOffset;
+        const FVector2D MouseLocal = ScreenToViewportLocal(InMouseEvent.GetScreenSpacePosition());
+        FVector2D NewPos = MouseLocal - DragOffset;
         NewPos.X = FMath::Clamp(NewPos.X, -(FrameSize.X - 60.f), ViewSize.X - 60.f);
         NewPos.Y = FMath::Clamp(NewPos.Y, 0.f, ViewSize.Y - TitleHitHeight);
         WindowPosition = NewPos;

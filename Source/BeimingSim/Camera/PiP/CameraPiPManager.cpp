@@ -5,6 +5,7 @@
 #include "Camera/PiP/UI/CameraPiPWindowWidget.h"
 
 #include "Drone/ControlTargetSwitcher.h"
+#include "Blueprint/WidgetLayoutLibrary.h"
 #include "Components/InputComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/CollisionProfile.h"
@@ -162,9 +163,10 @@ void ACameraPiPManager::OpenWindow(const FPiPCameraEntry& Entry)
         }
     }
 
-    // 独立 RT：LDR 供 UMG 直显，不生成 mip
+    // 独立 RT：LDR 供 UMG 直显，不生成 mip；forceLinearGamma 使捕捉按线性写入且
+    // 采样时不再做 sRGB 解码，否则伽马被二次编码，画面会偏白失真
     UTextureRenderTarget2D* RT = NewObject<UTextureRenderTarget2D>(this);
-    RT->InitCustomFormat(RTWidth, RTHeight, PF_B8G8R8A8, false);
+    RT->InitCustomFormat(RTWidth, RTHeight, PF_B8G8R8A8, true);
     RT->ClearColor = FLinearColor(0.02f, 0.03f, 0.06f, 1.f);
 
     // 捕捉组件挂接到镜头组件（identity 相对变换），位姿自动跟随；
@@ -190,12 +192,14 @@ void ACameraPiPManager::OpenWindow(const FPiPCameraEntry& Entry)
     }
 
     // 级联排布：主画面左下角起，多开时 5 个一组错位平铺；
-    // Y 按当前视口高度反推，不能写死分辨率，否则窗口会超出底边
+    // Y 按视口逻辑高度（UMG 坐标系）反推，不能写死分辨率，否则窗口会超出底边；
+    // GetSizeXY 是物理像素，需按 DPI 缩放换算成 Canvas slot 使用的逻辑坐标
     const int32 Count = OpenWindows.Num();
     FVector2D ViewSize(0.f, 0.f);
     if (UGameViewportClient* VP = GetWorld()->GetGameViewport())
     {
-        ViewSize = VP->Viewport->GetSizeXY();
+        const float Scale = FMath::Max(UWidgetLayoutLibrary::GetViewportScale(VP), 0.01f);
+        ViewSize = FVector2D(VP->Viewport->GetSizeXY()) / Scale;
     }
     const FVector2D Position(32.f + (Count % 5) * 36.f,
         FMath::Max(ViewSize.Y - UCameraPiPWindowWidget::InitialWindowHeight - 24.f, 40.f)
