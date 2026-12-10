@@ -34,6 +34,9 @@ public:
     void SetupWindow(const FPiPCameraEntry& InEntry, UTextureRenderTarget2D* RT,
         const FVector2D& Position);
 
+    /** 初始窗口近似总高（画面 270 + 标题栏/边框/边距余量），Manager 计算级联初始 Y 用 */
+    static constexpr float InitialWindowHeight = 330.f;
+
     UFUNCTION()
     void HandleCloseClicked();
 

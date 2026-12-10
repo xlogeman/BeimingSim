@@ -9,6 +9,7 @@
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/TextureRenderTarget2D.h"
+#include "Engine/GameViewportClient.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
@@ -188,10 +189,17 @@ void ACameraPiPManager::OpenWindow(const FPiPCameraEntry& Entry)
         return;
     }
 
-    // 级联排布：主画面左下角起，多开时 5 个一组错位平铺
+    // 级联排布：主画面左下角起，多开时 5 个一组错位平铺；
+    // Y 按当前视口高度反推，不能写死分辨率，否则窗口会超出底边
     const int32 Count = OpenWindows.Num();
+    FVector2D ViewSize(0.f, 0.f);
+    if (UGameViewportClient* VP = GetWorld()->GetGameViewport())
+    {
+        ViewSize = VP->Viewport->GetSizeXY();
+    }
     const FVector2D Position(32.f + (Count % 5) * 36.f,
-        880.f - (Count % 5) * 36.f);
+        FMath::Max(ViewSize.Y - UCameraPiPWindowWidget::InitialWindowHeight - 24.f, 40.f)
+            - (Count % 5) * 36.f);
     Window->SetupWindow(Entry, RT, Position);
     Window->OnWindowClosed.AddDynamic(this, &ACameraPiPManager::HandleWindowClosed);
     Window->AddToViewport(92);
