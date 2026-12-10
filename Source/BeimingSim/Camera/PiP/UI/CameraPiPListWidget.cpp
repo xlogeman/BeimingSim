@@ -22,7 +22,6 @@ namespace
 {
     constexpr float PanelWidth = 300.f;
     constexpr float PanelHeight = 520.f;
-    constexpr float PanelMargin = 24.f;
 }
 
 void UCameraPiPListWidget::BuildList(const TArray<FPiPCameraEntry>& Entries)
@@ -91,7 +90,8 @@ void UCameraPiPListWidget::HandleEntryClicked(int32 Index)
 void UCameraPiPListWidget::ToggleMenu()
 {
     bOpen = !bOpen;
-    SetVisibility(bOpen ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    // 与 Tab 菜单同节奏：展开贴右缘留 16px 边距，收起滑出屏幕右侧（纯位移，不切可见性）
+    TargetX = bOpen ? -16.f : PanelWidth + 60.f;
 }
 
 // WidgetTree 必须在 AddToViewport（Slate 定型）之前构建，且构造函数阶段
@@ -108,8 +108,8 @@ void UCameraPiPListWidget::BuildPanel()
 
     // 右侧面板：锚定右上
     UBorder* PanelBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass());
-    PanelBorder->SetBrush(MakeRoundBrush(PanelBg, PanelRadius,
-        FLinearColor(0.30f, 0.36f, 0.48f, 0.85f), 1.f));
+    // 与 Tab 菜单同一视觉语言：深色底 + 强调色细描边
+    PanelBorder->SetBrush(MakeRoundBrush(PanelBg, PanelRadius, Accent, 1.f));
     PanelBorder->SetPadding(FMargin(14.f));
 
     UVerticalBox* Layout = WidgetTree->ConstructWidget<UVerticalBox>();
@@ -130,13 +130,28 @@ void UCameraPiPListWidget::BuildPanel()
 
     PanelBorder->SetContent(Layout);
 
-    UCanvasPanelSlot* PanelSlot = RootCanvas->AddChildToCanvas(PanelBorder);
-    PanelSlot->SetAnchors(FAnchors(1.f, 0.f));
+    PanelSlot = RootCanvas->AddChildToCanvas(PanelBorder);
+    // 与 Tab 操控菜单同位置：锚定右上角、以面板右上点为轴，滑出方向为屏幕右侧
+    PanelSlot->SetAnchors(FAnchors(1.f, 0.1f));
     PanelSlot->SetAlignment(FVector2D(1.f, 0.f));
-    PanelSlot->SetPosition(FVector2D(-PanelWidth - PanelMargin, PanelMargin));
+    PanelSlot->SetPosition(FVector2D(CurrentX, 80.f));
     PanelSlot->SetSize(FVector2D(PanelWidth, PanelHeight));
     PanelSlot->SetZOrder(90);
 
-    // 初始收起
-    SetVisibility(ESlateVisibility::Collapsed);
+    // 初始收起：面板常驻可见（同 Tab 菜单机制），靠滑出屏幕右侧隐藏；
+    // 不能用 Collapsed——收起即隐藏会丢失滑出动画
+    CurrentX = PanelWidth + 60.f;
+    TargetX = CurrentX;
+    PanelSlot->SetPosition(FVector2D(CurrentX, 80.f));
+}
+
+void UCameraPiPListWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+    Super::NativeTick(MyGeometry, InDeltaTime);
+
+    if (PanelSlot && !FMath::IsNearlyEqual(CurrentX, TargetX, 0.5f))
+    {
+        CurrentX = FMath::FInterpTo(CurrentX, TargetX, InDeltaTime, 10.f);
+        PanelSlot->SetPosition(FVector2D(CurrentX, 80.f));
+    }
 }

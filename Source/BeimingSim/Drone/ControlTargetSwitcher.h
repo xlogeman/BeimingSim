@@ -6,6 +6,7 @@
 #include "Core/Types/ControlTypes.h"
 #include "ControlTargetSwitcher.generated.h"
 
+class ACameraPiPManager;
 class AFlyingPawn;
 class APawn;
 class UCharacterInventoryWidget;
@@ -56,6 +57,13 @@ public:
 
     /** 收起菜单（已收起时无操作）；settings.json 配置面板随 OnMenuToggled 联动收起 */
     void CloseMenu();
+
+    /**
+     * 镜头监视菜单（CameraPiPManager，V 键）开合联动：两菜单同位置互斥，
+     * 人物操控态下按 Tab 菜单同一规则切换输入模式（展开显示光标，全部
+     * 菜单收起后恢复鼠标捕获转视角）
+     */
+    void NotifyExternalMenuToggled(bool bOpen);
 
     /**
      * 机型切换路线开关（CVar beiming.HotSwapEnabled，默认 1）：
@@ -121,6 +129,10 @@ private:
     void CreateWidgetInternal();
     void BindTabKey();
     void ToggleMenu();
+    /** 惰性查找镜头监视器（同帧由 GameMode 生成，必然存在） */
+    ACameraPiPManager* FindPiPManager();
+    /** 镜头监视菜单是否展开（互斥联动与输入模式恢复判断用） */
+    bool IsPiPMenuOpen() const;
     /** 切到人物操控：Possession 换对象，无人机不销毁、地面站控制不受影响 */
     void SwitchToCharacter(int32 Index);
     /** 切回无人机操控：恢复切入前的 CameraDirector 视图模式与载具输入态 */
@@ -160,6 +172,10 @@ private:
 
     UPROPERTY()
     UControlTargetSwitchWidget* MenuWidget = nullptr;
+
+    /** 镜头监视器（互斥联动用，惰性查找后缓存） */
+    UPROPERTY()
+    TObjectPtr<ACameraPiPManager> PiPManagerRef = nullptr;
 
     /** 人物装备/背包面板（首次点击背包按钮时创建，之后复用） */
     UPROPERTY()

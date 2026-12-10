@@ -5,6 +5,7 @@
 #include "Camera/PiP/PiPCameraTypes.h"
 #include "CameraPiPManager.generated.h"
 
+class AControlTargetSwitcher;
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
 class UCameraPiPListWidget;
@@ -35,12 +36,15 @@ public:
     static constexpr int32 RTWidth = 640;
     static constexpr int32 RTHeight = 360;
 
-private:
-    /** 展开时重新扫描并重建列表；收起时仅隐藏列表（窗口不受影响） */
-    void ToggleCameraMenu();
+    /** 镜头列表是否展开（Tab 菜单侧互斥联动与输入模式恢复判断用） */
+    bool IsCameraMenuOpen() const;
 
-    /** 收起镜头列表（ESC 联动用；已收起时无操作） */
+    /** 收起镜头列表（Tab 菜单展开时的互斥联动入口；已收起时无操作） */
     void CloseCameraMenu();
+
+private:
+    /** 展开/收起镜头列表；收起时仅隐藏列表（已打开的画中画窗口不受影响） */
+    void ToggleCameraMenu();
 
     UFUNCTION()
     void HandleCameraPicked(int32 Index);
@@ -59,6 +63,16 @@ private:
 
     /** V 键绑定（PlayerController 未就绪时定时重试，同 Tab 菜单策略） */
     void BindKeys();
+
+    /** 惰性查找 ControlTargetSwitcher（同帧由 GameMode 生成，必然存在） */
+    AControlTargetSwitcher* FindSwitcher();
+
+    /** 镜头菜单开合联动：人物操控态切换输入模式（光标显示/捕获），委托 Switcher 编排 */
+    void NotifyMenuToggled(bool bOpen);
+
+    /** Tab 操控菜单（互斥联动用，惰性查找后缓存） */
+    UPROPERTY()
+    TObjectPtr<AControlTargetSwitcher> SwitcherRef = nullptr;
 
     UPROPERTY()
     TObjectPtr<UCameraPiPListWidget> ListWidget = nullptr;

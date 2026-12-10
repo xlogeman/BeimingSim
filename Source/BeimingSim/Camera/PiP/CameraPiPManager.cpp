@@ -4,11 +4,13 @@
 #include "Camera/PiP/UI/CameraPiPListWidget.h"
 #include "Camera/PiP/UI/CameraPiPWindowWidget.h"
 
+#include "Drone/ControlTargetSwitcher.h"
 #include "Components/InputComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
+#include "EngineUtils.h"
 #include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
 
@@ -64,29 +66,25 @@ void ACameraPiPManager::BindKeys()
 
 void ACameraPiPManager::ToggleCameraMenu()
 {
-    // 键确实收到时必打印：若按 V 无此行，说明绑定没建立（多半是旧 DLL 或按键被消费）
-    UE_LOG(LogTemp, Log, TEXT("[CameraPiP] 收到 V 键，ListWidget=%s"),
-        ListWidget ? TEXT("有效") : TEXT("为空"));
     if (!ListWidget)
     {
         return;
     }
 
+    // Tab 操控菜单开着：先丝滑收起它（滑动动画），再展开镜头列表（两面板同位置互斥）
     if (!ListWidget->IsOpen())
     {
+        if (AControlTargetSwitcher* Switcher = FindSwitcher())
+        {
+            Switcher->CloseMenu();
+        }
         // 每次展开重新扫描：热换装后的相机增减、新增人物/车辆自动纳入
         CurrentEntries.Reset();
         FPiPCameraDiscovery::DiscoverCameras(GetWorld(), CurrentEntries);
         ListWidget->BuildList(CurrentEntries);
-        UE_LOG(LogTemp, Log, TEXT("[CameraPiP] 扫描到 %d 个镜头"), CurrentEntries.Num());
-        for (const FPiPCameraEntry& Entry : CurrentEntries)
-        {
-            UE_LOG(LogTemp, Log, TEXT("[CameraPiP]   [%s] %s（Owner=%s）"),
-                *Entry.Category, *Entry.DisplayName,
-                Entry.Owner.IsValid() ? *Entry.Owner->GetName() : TEXT("无效"));
-        }
     }
     ListWidget->ToggleMenu();
+    NotifyMenuToggled(ListWidget->IsOpen());
 }
 
 void ACameraPiPManager::CloseCameraMenu()
@@ -94,6 +92,35 @@ void ACameraPiPManager::CloseCameraMenu()
     if (ListWidget && ListWidget->IsOpen())
     {
         ListWidget->ToggleMenu();
+        NotifyMenuToggled(false);
+    }
+}
+
+bool ACameraPiPManager::IsCameraMenuOpen() const
+{
+    return ListWidget && ListWidget->IsOpen();
+}
+
+AControlTargetSwitcher* ACameraPiPManager::FindSwitcher()
+{
+    if (!SwitcherRef)
+    {
+        for (TActorIterator<AControlTargetSwitcher> It(GetWorld()); It; ++It)
+        {
+            SwitcherRef = *It;
+            break;
+        }
+    }
+    return SwitcherRef.Get();
+}
+
+void ACameraPiPManager::NotifyMenuToggled(bool bOpen)
+{
+    // 输入模式联动交由 Switcher 编排（与 Tab 菜单同一套规则：人物操控态
+    // 菜单展开显示光标，全部菜单收起后恢复鼠标捕获转视角）
+    if (AControlTargetSwitcher* Switcher = FindSwitcher())
+    {
+        Switcher->NotifyExternalMenuToggled(bOpen);
     }
 }
 
