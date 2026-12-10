@@ -121,6 +121,7 @@ namespace SimPanelStyle
     {
         UButton* Btn = Tree->ConstructWidget<UButton>(UButton::StaticClass());
         Btn->SetStyle(MakeButtonStyle(bPrimary, bDanger));
+        Btn->SetCursor(EMouseCursor::Hand);
         UTextBlock* Label = MakeLabel(Tree, Text, 14, FLinearColor::White, true);
         Btn->AddChild(Label);
         if (UButtonSlot* ContentSlot = Cast<UButtonSlot>(Btn->GetContent()->Slot))

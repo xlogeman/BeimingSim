@@ -21,12 +21,17 @@
 
 using namespace SimPanelStyle;
 
-// 画中画窗口尺寸：画面 16:9，标题栏叠高计入总高
+// 画中画窗口：画面固定 16:9（初始 480x270），标题栏叠高计入总高；
+// 边缘/四角可拖拽缩放，缩放时以画面宽为基准驱动、高按比例反算
 namespace
 {
-    constexpr float FrameWidth = 480.f;
-    constexpr float FrameHeight = 270.f;
+    constexpr float InitialFrameWidth = 480.f;
+    constexpr float InitialFrameHeight = 270.f;
     constexpr float TitleBarHeight = 30.f;
+    constexpr float FrameAspect = 16.f / 9.f;
+    constexpr float MinFrameWidth = 240.f;
+    constexpr float MaxFrameWidth = 1600.f;
+    constexpr float EdgeHitSize = 8.f;
 }
 
 void UCameraPiPWindowWidget::SetupWindow(const FPiPCameraEntry& InEntry,
@@ -53,6 +58,7 @@ void UCameraPiPWindowWidget::SetupWindow(const FPiPCameraEntry& InEntry,
 
     UButton* CloseBtn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
     CloseBtn->SetStyle(MakeButtonStyle(false, true));
+    CloseBtn->SetCursor(EMouseCursor::Hand);
     UTextBlock* CloseLabel = MakeLabel(WidgetTree, TEXT("✕"), 13, FLinearColor::White, true);
     CloseBtn->AddChild(CloseLabel);
     if (UButtonSlot* CloseContent = Cast<UButtonSlot>(CloseLabel->Slot))
@@ -65,10 +71,10 @@ void UCameraPiPWindowWidget::SetupWindow(const FPiPCameraEntry& InEntry,
     TitleRow->AddChildToHorizontalBox(CloseBtn)->SetVerticalAlignment(VAlign_Center);
     Layout->AddChildToVerticalBox(TitleRow)->SetPadding(FMargin(0, 0, 0, 6));
 
-    // 画面：固定 16:9 尺寸显示 RT
-    USizeBox* FrameBox = WidgetTree->ConstructWidget<USizeBox>();
-    FrameBox->SetWidthOverride(FrameWidth);
-    FrameBox->SetHeightOverride(FrameHeight);
+    // 画面：16:9 尺寸显示 RT（FrameBox 成员引用，供边缘缩放实时改宽高）
+    FrameBox = WidgetTree->ConstructWidget<USizeBox>();
+    FrameBox->SetWidthOverride(FrameSize.X);
+    FrameBox->SetHeightOverride(FrameSize.Y);
 
     UBorder* FrameBorder = WidgetTree->ConstructWidget<UBorder>();
     FrameBorder->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.02f, 0.03f, 0.06f, 1.f), 4.f));
@@ -79,7 +85,7 @@ void UCameraPiPWindowWidget::SetupWindow(const FPiPCameraEntry& InEntry,
     {
         FSlateBrush ImgBrush;
         ImgBrush.DrawAs = ESlateBrushDrawType::Image;
-        ImgBrush.ImageSize = FVector2D(FrameWidth, FrameHeight);
+        ImgBrush.ImageSize = FVector2D(InitialFrameWidth, InitialFrameHeight);
         ImgBrush.SetResourceObject(RT);
         FrameImage->SetBrush(ImgBrush);
     }
@@ -105,6 +111,42 @@ void UCameraPiPWindowWidget::HandleCloseClicked()
     OnWindowClosed.Broadcast(this);
 }
 
+uint8 UCameraPiPWindowWidget::GetResizeEdge(const FVector2D& ShellLocal,
+    const FVector2D& ShellSize)
+{
+    uint8 Edge = EdgeNone;
+    if (ShellLocal.Y <= EdgeHitSize)
+    {
+        Edge |= EdgeTop;
+    }
+    else if (ShellLocal.Y >= ShellSize.Y - EdgeHitSize)
+    {
+        Edge |= EdgeBottom;
+    }
+    if (ShellLocal.X <= EdgeHitSize)
+    {
+        Edge |= EdgeLeft;
+    }
+    else if (ShellLocal.X >= ShellSize.X - EdgeHitSize)
+    {
+        Edge |= EdgeRight;
+    }
+    return Edge;
+}
+
+EMouseCursor::Type UCameraPiPWindowWidget::GetResizeCursor(uint8 Edge)
+{
+    const bool bVert = (Edge & (EdgeTop | EdgeBottom)) != 0;
+    const bool bHorz = (Edge & (EdgeLeft | EdgeRight)) != 0;
+    if (bVert && bHorz)
+    {
+        // 对角方向：TL/BR 与 TR/BL 分别用两条对角线光标
+        const bool bSameSign = ((Edge & EdgeTop) != 0) == ((Edge & EdgeLeft) != 0);
+        return bSameSign ? EMouseCursor::ResizeSouthEast : EMouseCursor::ResizeSouthWest;
+    }
+    return bVert ? EMouseCursor::ResizeUpDown : EMouseCursor::ResizeLeftRight;
+}
+
 FReply UCameraPiPWindowWidget::NativeOnMouseButtonDown(const FGeometry& InGeometry,
     const FPointerEvent& InMouseEvent)
 {
@@ -115,7 +157,21 @@ FReply UCameraPiPWindowWidget::NativeOnMouseButtonDown(const FGeometry& InGeomet
         const FGeometry& ShellGeo = WindowShell->GetCachedGeometry();
         if (ShellGeo.IsUnderLocation(ScreenPos))
         {
-            const float LocalY = ShellGeo.AbsoluteToLocal(ScreenPos).Y;
+            const FVector2D ShellLocal = ShellGeo.AbsoluteToLocal(ScreenPos);
+            // 边缘/四角缩放优先于标题栏拖拽（顶部缩放条带与标题栏重叠）
+            const uint8 Edge = GetResizeEdge(ShellLocal, ShellGeo.GetLocalSize());
+            if (Edge != EdgeNone)
+            {
+                bResizing = true;
+                ResizeEdge = Edge;
+                ResizeStartFrameSize = FrameSize;
+                ResizeStartShellSize = ShellGeo.GetLocalSize();
+                ResizeStartPosition = WindowPosition;
+                ResizeStartMousePos = ScreenPos;
+                return FReply::Handled().CaptureMouse(TakeWidget());
+            }
+
+            const float LocalY = ShellLocal.Y;
             if (LocalY <= TitleHitHeight)
             {
                 bDragging = true;
@@ -130,6 +186,86 @@ FReply UCameraPiPWindowWidget::NativeOnMouseButtonDown(const FGeometry& InGeomet
 FReply UCameraPiPWindowWidget::NativeOnMouseMove(const FGeometry& InGeometry,
     const FPointerEvent& InMouseEvent)
 {
+    if (bResizing && WindowShell && WindowSlot)
+    {
+        const FVector2D Delta = InMouseEvent.GetScreenSpacePosition() - ResizeStartMousePos;
+        const FVector2D StartSize = ResizeStartFrameSize;
+
+        // 各方向独立计算候选宽/高，角点时取变化比例更大的方向作驱动值，另一维按 16:9 反算
+        float NewW = StartSize.X;
+        float NewH = StartSize.Y;
+        if (ResizeEdge & EdgeRight)
+        {
+            NewW = StartSize.X + Delta.X;
+        }
+        else if (ResizeEdge & EdgeLeft)
+        {
+            NewW = StartSize.X - Delta.X;
+        }
+        if (ResizeEdge & EdgeBottom)
+        {
+            NewH = StartSize.Y + Delta.Y;
+        }
+        else if (ResizeEdge & EdgeTop)
+        {
+            NewH = StartSize.Y - Delta.Y;
+        }
+
+        const bool bHorz = (ResizeEdge & (EdgeLeft | EdgeRight)) != 0;
+        const bool bVert = (ResizeEdge & (EdgeTop | EdgeBottom)) != 0;
+        if (bHorz && bVert)
+        {
+            if (FMath::Abs(NewW - StartSize.X) / StartSize.X >=
+                FMath::Abs(NewH - StartSize.Y) / StartSize.Y)
+            {
+                NewH = NewW / FrameAspect;
+            }
+            else
+            {
+                NewW = NewH * FrameAspect;
+            }
+        }
+        else if (bHorz)
+        {
+            NewH = NewW / FrameAspect;
+        }
+        else if (bVert)
+        {
+            NewW = NewH * FrameAspect;
+        }
+
+        NewW = FMath::Clamp(NewW, MinFrameWidth, MaxFrameWidth);
+        NewH = NewW / FrameAspect;
+
+        // 固定对侧边缘：拖 W/N 边时窗口左上角反向移动，保持对侧不动
+        FVector2D NewPos = ResizeStartPosition;
+        if (ResizeEdge & EdgeLeft)
+        {
+            NewPos.X -= NewW - StartSize.X;
+        }
+        if (ResizeEdge & EdgeTop)
+        {
+            NewPos.Y -= NewH - StartSize.Y;
+        }
+
+        FVector2D ViewSize(0.f, 0.f);
+        if (UGameViewportClient* VP = GetWorld() ? GetWorld()->GetGameViewport() : nullptr)
+        {
+            ViewSize = VP->Viewport->GetSizeXY();
+        }
+        const float ShellW = ResizeStartShellSize.X + (NewW - StartSize.X);
+        // 缩放中与拖动一致：至少保留 60px 宽的窗口边缘在屏幕内
+        NewPos.X = FMath::Clamp(NewPos.X, -(ShellW - 60.f), ViewSize.X - 60.f);
+        NewPos.Y = FMath::Clamp(NewPos.Y, 0.f, ViewSize.Y - TitleHitHeight);
+
+        FrameSize = FVector2D(NewW, NewH);
+        FrameBox->SetWidthOverride(NewW);
+        FrameBox->SetHeightOverride(NewH);
+        WindowPosition = NewPos;
+        WindowSlot->SetPosition(NewPos);
+        return FReply::Handled();
+    }
+
     if (bDragging && WindowSlot)
     {
         FVector2D ViewSize(0.f, 0.f);
@@ -139,11 +275,32 @@ FReply UCameraPiPWindowWidget::NativeOnMouseMove(const FGeometry& InGeometry,
         }
         // 拖动中至少保留 60px 宽的窗口边缘在屏幕内，避免整个窗口甩出视口找不回来
         FVector2D NewPos = InMouseEvent.GetScreenSpacePosition() - DragOffset;
-        NewPos.X = FMath::Clamp(NewPos.X, -(FrameWidth - 60.f), ViewSize.X - 60.f);
+        NewPos.X = FMath::Clamp(NewPos.X, -(FrameSize.X - 60.f), ViewSize.X - 60.f);
         NewPos.Y = FMath::Clamp(NewPos.Y, 0.f, ViewSize.Y - TitleHitHeight);
         WindowPosition = NewPos;
         WindowSlot->SetPosition(NewPos);
         return FReply::Handled();
+    }
+
+    // 空闲态悬停：在边缘/四角给出对应方向光标，离开后恢复默认光标
+    if (WindowShell)
+    {
+        const FVector2D ScreenPos = InMouseEvent.GetScreenSpacePosition();
+        const FGeometry& ShellGeo = WindowShell->GetCachedGeometry();
+        if (ShellGeo.IsUnderLocation(ScreenPos))
+        {
+            const uint8 Edge = GetResizeEdge(ShellGeo.AbsoluteToLocal(ScreenPos),
+                ShellGeo.GetLocalSize());
+            if (Edge != EdgeNone)
+            {
+                TakeWidget()->SetCursor(GetResizeCursor(Edge));
+            }
+            else if (bHoverCursorSet)
+            {
+                TakeWidget()->SetCursor(TOptional<EMouseCursor::Type>());
+            }
+            bHoverCursorSet = Edge != EdgeNone;
+        }
     }
     return Super::NativeOnMouseMove(InGeometry, InMouseEvent);
 }
@@ -151,10 +308,19 @@ FReply UCameraPiPWindowWidget::NativeOnMouseMove(const FGeometry& InGeometry,
 FReply UCameraPiPWindowWidget::NativeOnMouseButtonUp(const FGeometry& InGeometry,
     const FPointerEvent& InMouseEvent)
 {
-    if (bDragging && InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
+    if (InMouseEvent.GetEffectingButton() == EKeys::LeftMouseButton)
     {
-        bDragging = false;
-        return FReply::Handled().ReleaseMouseCapture();
+        if (bResizing)
+        {
+            bResizing = false;
+            ResizeEdge = EdgeNone;
+            return FReply::Handled().ReleaseMouseCapture();
+        }
+        if (bDragging)
+        {
+            bDragging = false;
+            return FReply::Handled().ReleaseMouseCapture();
+        }
     }
     return Super::NativeOnMouseButtonUp(InGeometry, InMouseEvent);
 }
