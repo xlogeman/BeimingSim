@@ -17,6 +17,14 @@
 	],
 	"Plugins": [
 		{
+			"Name": "AirSim",
+			"Enabled": true
+		},
+		{
+			"Name": "ChaosVehiclesPlugin",
+			"Enabled": true
+		},
+		{
 			"Name": "EditorScriptingUtilities",
 			"Enabled": true,
 			"TargetAllowList": [

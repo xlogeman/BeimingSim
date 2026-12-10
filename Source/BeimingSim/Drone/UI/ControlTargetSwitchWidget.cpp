@@ -120,8 +120,10 @@ void UControlTargetSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, 
         CharRows.Add(Row);
     }
 
-    // 车辆类别占位提示
-    VehicleHintLabel = MakeLabel(TEXT("车辆（预留，暂未实现）"), 14, FLinearColor::Gray);
+    // 车辆条目容器 + 占位提示（SetVehicleEntries 有条目时占位提示隐藏）
+    VehicleListBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("VehicleListBox"));
+    Box->AddChildToVerticalBox(VehicleListBox);
+    VehicleHintLabel = MakeLabel(TEXT("车辆（未配置，settings.json Vehicles 中添加 physxcar 载具后显示）"), 14, FLinearColor::Gray);
     Box->AddChildToVerticalBox(VehicleHintLabel)->SetPadding(FMargin(4, 8, 0, 4));
 
     // 悬停预览弹窗（默认隐藏，放在画布顶层）
@@ -133,6 +135,27 @@ void UControlTargetSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, 
 
     // 默认显示无人机类别
     SetCategory(0);
+}
+
+void UControlTargetSwitchWidget::SetVehicleEntries(const TArray<FString>& InVehicleNames)
+{
+    VehicleNames = InVehicleNames;
+    if (!VehicleListBox)
+    {
+        return;
+    }
+    VehicleRows.Reset();
+    for (int32 i = 0; i < VehicleNames.Num(); ++i)
+    {
+        UControlTargetEntryWidget* Row = CreateWidget<UControlTargetEntryWidget>(
+            this, UControlTargetEntryWidget::StaticClass());
+        Row->SetupEntry(i, VehicleNames[i], /*bShowSettings*/ false, /*bShowBackpack*/ false);
+        Row->OnEntryClicked.AddDynamic(this, &UControlTargetSwitchWidget::HandleVehicleClicked);
+        UVerticalBoxSlot* RowSlot = VehicleListBox->AddChildToVerticalBox(Row);
+        RowSlot->SetPadding(FMargin(0, 4));
+        RowSlot->SetHorizontalAlignment(HAlign_Fill);
+        VehicleRows.Add(Row);
+    }
 }
 
 void UControlTargetSwitchWidget::SetCategory(int32 Index)
@@ -150,9 +173,17 @@ void UControlTargetSwitchWidget::SetCategory(int32 Index)
     {
         CharListBox->SetVisibility(Index == 1 ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     }
+    if (VehicleListBox)
+    {
+        // 有车辆条目时显示条目列表，否则显示占位提示
+        const bool bHasVehicles = VehicleRows.Num() > 0;
+        VehicleListBox->SetVisibility(Index == 2 && bHasVehicles
+            ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+    }
     if (VehicleHintLabel)
     {
-        VehicleHintLabel->SetVisibility(Index == 2 ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+        VehicleHintLabel->SetVisibility(Index == 2 && VehicleRows.Num() == 0
+            ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
     }
     HideTooltip();
 }
@@ -346,6 +377,15 @@ void UControlTargetSwitchWidget::HighlightCharacter(int32 Index)
     }
 }
 
+void UControlTargetSwitchWidget::HighlightVehicle(int32 Index)
+{
+    SelectedVehicleIndex = Index;
+    for (int32 i = 0; i < VehicleRows.Num(); ++i)
+    {
+        VehicleRows[i]->SetSelected(i == SelectedVehicleIndex && SelectedCategory == 2);
+    }
+}
+
 void UControlTargetSwitchWidget::ToggleMenu()
 {
     bOpen = !bOpen;
@@ -417,6 +457,18 @@ void UControlTargetSwitchWidget::HandleCharacterBackpack(int32 Index)
     {
         OnCharacterInventoryRequested.Broadcast(Index);
     }
+}
+
+void UControlTargetSwitchWidget::HandleVehicleClicked(int32 Index)
+{
+    if (!VehicleNames.IsValidIndex(Index))
+    {
+        return;
+    }
+    SelectedVehicleIndex = Index;
+    HighlightVehicle(Index);
+    OnVehiclePicked.Broadcast(Index);
+    ToggleMenu();
 }
 
 void UControlTargetSwitchWidget::HandleCategoryClicked(int32 Index)

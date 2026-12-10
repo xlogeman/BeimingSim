@@ -19,6 +19,12 @@
 
 // AirSim 多旋翼 Pawn（跨类别切换时判定是否切回无人机）
 #include "Vehicles/Multirotor/FlyingPawn.h"
+// BEIMING patch: 混合载具 —— AirSim PhysXCar 车（车辆类别切换目标）
+#include "Vehicles/Car/CarPawn.h"
+#include "PIPCamera.h"
+// SimMode：场景无车时通过 createVehicleAtRuntime 现场生成 PhysXCar（同步登记
+// settings 单例与 ApiProvider，RPC API 随之可用）
+#include "SimMode/SimModeBase.h"
 // 仿真配置管理器：菜单内"仿真设置"按钮唤出其居中配置面板
 #include "Config/SimConfigManager.h"
 // 自研 PlayerController：跨类别切换时记录/恢复相机视图模式与输入模式
@@ -130,6 +136,8 @@ void AControlTargetSwitcher::CreateWidgetInternal()
     }
 
     MenuWidget->BuildMenu(DisplayNames, CharacterNames);
+    // BEIMING patch: 混合载具 —— 车辆类别固定条目（点击时按需生成/复用 ACarPawn）
+    MenuWidget->SetVehicleEntries({ VehicleDisplayName });
     MenuWidget->OnModelPicked.AddDynamic(this, &AControlTargetSwitcher::ApplyModel);
     MenuWidget->OnSettingsRequested.AddDynamic(this, &AControlTargetSwitcher::OpenSettingsPanel);
     MenuWidget->OnMenuToggled.AddDynamic(this, &AControlTargetSwitcher::OnMenuToggled);
@@ -137,6 +145,7 @@ void AControlTargetSwitcher::CreateWidgetInternal()
     // 实际切换只发生在点击具体条目时（与机型一致的交互）
     MenuWidget->OnCharacterPicked.AddDynamic(this, &AControlTargetSwitcher::OnCharacterPicked);
     MenuWidget->OnCharacterInventoryRequested.AddDynamic(this, &AControlTargetSwitcher::OnCharacterInventoryRequested);
+    MenuWidget->OnVehiclePicked.AddDynamic(this, &AControlTargetSwitcher::OnVehiclePicked);
     // 填充各机型的介绍与参数（悬停弹窗内容），未配置的机型由控件内部兜底
     for (int32 i = 0; i < DisplayNames.Num(); ++i)
     {
@@ -554,6 +563,12 @@ void AControlTargetSwitcher::SwitchToCharacter(int32 Index)
     {
         MyPC->CaptureDirectorViewMode();
     }
+    // 从车辆切来时关闭车载相机的屏幕显示（切走后不再占渲染）
+    if (VehicleViewCamera)
+    {
+        VehicleViewCamera->disableMain();
+        VehicleViewCamera = nullptr;
+    }
     PC->Possess(Target);
     // 人物自带 SpringArm 相机组件（C++ 类）或蓝图相机，ViewTarget 指向 Pawn 即用其相机
     PC->SetViewTarget(Target);
@@ -579,11 +594,150 @@ void AControlTargetSwitcher::SwitchToCharacter(int32 Index)
     UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 已切换到人物操控：%s"), *Name);
 }
 
+ACarPawn* AControlTargetSwitcher::FindCarPawn() const
+{
+    for (TActorIterator<ACarPawn> It(GetWorld()); It; ++It)
+    {
+        return *It;
+    }
+    return nullptr;
+}
+
+APIPCamera* AControlTargetSwitcher::GetCarViewCamera(ACarPawn* Car) const
+{
+    if (!Car)
+    {
+        return nullptr;
+    }
+    // 优先驾驶位相机（车内视角），依次回退前中/后中车载相机
+    const auto Cameras = Car->getCameras();
+    APIPCamera* Cam = Cameras.findOrDefault("driver", nullptr);
+    if (!Cam)
+    {
+        Cam = Cameras.findOrDefault("front_center", nullptr);
+    }
+    if (!Cam)
+    {
+        Cam = Cameras.findOrDefault("back_center", nullptr);
+    }
+    return Cam;
+}
+
+void AControlTargetSwitcher::OnVehiclePicked(int32 Index)
+{
+    // 车辆类别目前只有固定条目（Index 恒 0）；重复点击当前车辆仅重新高亮
+    if (ActiveCategory == EControlCategory::Vehicle)
+    {
+        return;
+    }
+    SwitchToVehicle();
+}
+
+void AControlTargetSwitcher::SwitchToVehicle()
+{
+    APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    if (!PC)
+    {
+        return;
+    }
+    ACarPawn* Car = FindCarPawn();
+    if (!Car)
+    {
+        // 场景无车：通过 SimMode 运行时生成一辆 PhysXCar（settings 单例与
+        // ApiProvider 同步登记，RPC API 立即可用，flylab 可直接接管）。
+        // 出生点取无人机位置旁的地面上方一点，避免与障碍重叠；找不到 SimMode
+        // （尚未初始化）时报错返回，下次点击重试
+        ASimModeBase* SimMode = nullptr;
+        for (TActorIterator<ASimModeBase> It(GetWorld()); It; ++It)
+        {
+            SimMode = *It;
+            break;
+        }
+        if (!SimMode)
+        {
+            UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 SimMode，无法生成车辆，请稍后重试"));
+            return;
+        }
+        msr::airlib::Pose SpawnPose;
+        if (AFlyingPawn* Drone = FindDronePawn())
+        {
+            const auto& Ned = SimMode->getGlobalNedTransform();
+            // 无人机后方 8m、离地 2m（NED z 向下为正），朝向与无人机一致偏 180°
+            const FVector Back = Drone->GetActorLocation()
+                - Drone->GetActorForwardVector() * 800.f + FVector(0, 0, 200.f);
+            SpawnPose.position = Ned.toGlobalNed(Back);
+            const auto& DronePose = Ned.toGlobalNed(Drone->GetActorTransform());
+            SpawnPose.orientation = DronePose.orientation;
+        }
+        const std::string VehicleName = TCHAR_TO_UTF8(*VehicleSpawnName);
+        if (!SimMode->createVehicleAtRuntime(VehicleName, "physxcar", SpawnPose, ""))
+        {
+            UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 车辆 %s 生成失败（查看 AirSim 日志）"),
+                *VehicleSpawnName);
+            return;
+        }
+        Car = FindCarPawn();
+        if (!Car)
+        {
+            // createVehicleAtRuntime 同步生成 Pawn，到这里必然存在
+            UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 车辆已登记但未找到 ACarPawn"));
+            return;
+        }
+        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 已生成车辆 %s（physxcar）"), *VehicleSpawnName);
+    }
+
+    // 跨类别切换统一走 Possession：车常驻场景，无人机/地面站控制不受影响
+    ABeimingSimPlayerController* MyPC = Cast<ABeimingSimPlayerController>(PC);
+    if (MyPC && ActiveCategory != EControlCategory::Vehicle)
+    {
+        MyPC->CaptureDirectorViewMode();
+    }
+    PC->Possess(Car);
+    // 视角用车载相机（驾驶位优先）：ViewTarget 指向 APIPCamera 并打开屏幕显示；
+    // 切走时在 SwitchToDrone/SwitchToCharacter 关掉，避免双重渲染
+    if (APIPCamera* Cam = GetCarViewCamera(Car))
+    {
+        Cam->showToScreen();
+        PC->SetViewTarget(Cam);
+        VehicleViewCamera = Cam;
+    }
+    else
+    {
+        PC->SetViewTarget(Car);
+        VehicleViewCamera = nullptr;
+    }
+    if (MyPC)
+    {
+        // 与无人机操控同态：光标可见、可点面板，WASD 照常进入车辆输入组件
+        MyPC->ApplyVehicleIdleInputMode();
+    }
+
+    ActiveCategory = EControlCategory::Vehicle;
+    if (MenuWidget)
+    {
+        MenuWidget->SetCategory(2);
+        MenuWidget->HighlightVehicle(0);
+    }
+
+    if (GEngine)
+    {
+        GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 102, 3.f, FColor::Green,
+            TEXT("已切换到车辆操控（WASD 驾驶；无人机原地待命，地面站控制不受影响）"));
+    }
+    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 已切换到车辆操控"));
+}
+
 void AControlTargetSwitcher::SwitchToDrone()
 {
     if (ActiveCategory == EControlCategory::Drone)
     {
         return;
+    }
+    // 从车辆切回时关闭车载相机的屏幕显示（切走后不再占渲染）
+    if (VehicleViewCamera)
+    {
+        VehicleViewCamera->disableMain();
+        VehicleViewCamera = nullptr;
     }
     AFlyingPawn* Drone = FindDronePawn();
     APlayerController* PC = GetWorld()->GetFirstPlayerController();

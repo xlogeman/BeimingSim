@@ -38,6 +38,7 @@ public:
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMenuToggled, bool, bOpen);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCharacterPicked, int32, Index);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCharacterInventoryRequested, int32, Index);
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnVehiclePicked, int32, Index);
 
     /** 点击某个机型按钮时广播（参数为按钮下标） */
     FOnDroneModelPicked OnModelPicked;
@@ -54,8 +55,14 @@ public:
     /** 点击某人物条目行尾"背包"按钮时广播（参数为人物下标） */
     FOnCharacterInventoryRequested OnCharacterInventoryRequested;
 
+    /** 点击某个车辆条目时广播（参数为条目下标） */
+    FOnVehiclePicked OnVehiclePicked;
+
     /** 用机型名与人物名构建菜单，需在 AddToViewport 之前调用；缩略图可稍后用 SetEntryThumbnail/SetCharacterThumbnail 补充 */
     void BuildMenu(const TArray<FString>& InModelNames, const TArray<FString>& InCharacterNames);
+
+    /** 构建车辆条目（需在 BuildMenu 之后、AddToViewport 之前调用；为空时车辆页回退为占位提示） */
+    void SetVehicleEntries(const TArray<FString>& InVehicleNames);
 
     /** 设置某个机型的预览缩略图 */
     void SetEntryThumbnail(int32 Index, UTexture* Thumbnail);
@@ -72,7 +79,10 @@ public:
     /** 高亮当前选中的人物条目 */
     void HighlightCharacter(int32 Index);
 
-    /** 切换当前显示的类别页（0=无人机 1=人物 2=车辆占位），不广播委托 */
+    /** 高亮当前选中的车辆条目 */
+    void HighlightVehicle(int32 Index);
+
+    /** 切换当前显示的类别页（0=无人机 1=人物 2=车辆），不广播委托 */
     void SetCategory(int32 Index);
 
     /** 展开/收起面板（带滑动动画） */
@@ -91,6 +101,7 @@ protected:
     UFUNCTION() void HandleEntrySettings(int32 Index);
     UFUNCTION() void HandleCharacterClicked(int32 Index);
     UFUNCTION() void HandleCharacterBackpack(int32 Index);
+    UFUNCTION() void HandleVehicleClicked(int32 Index);
     UFUNCTION() void HandleCategoryClicked(int32 Index);
 
 private:
@@ -126,9 +137,18 @@ private:
     UPROPERTY()
     TObjectPtr<UVerticalBox> CharListBox = nullptr;
 
-    /** 车辆类别占位提示（按类别切换可见性） */
+    /** 车辆条目容器（按类别切换可见性） */
+    UPROPERTY()
+    TObjectPtr<UVerticalBox> VehicleListBox = nullptr;
+
+    /** 车辆类别占位提示（无车辆条目时显示；按类别切换可见性） */
     UPROPERTY()
     TObjectPtr<UTextBlock> VehicleHintLabel = nullptr;
+
+    /** 车辆行（与 VehicleNames 一一对应） */
+    TArray<FString> VehicleNames;
+    UPROPERTY()
+    TArray<TObjectPtr<UControlTargetEntryWidget>> VehicleRows;
 
     /** 机型行（与 ModelNames / EntryInfos 一一对应） */
     UPROPERTY()
@@ -176,6 +196,8 @@ private:
     int32 SelectedCategory = 0;
     /** 当前选中的人物条目（-1 为未选中） */
     int32 SelectedCharIndex = -1;
+    /** 当前选中的车辆条目（-1 为未选中） */
+    int32 SelectedVehicleIndex = -1;
     bool bOpen = false;
     float CurrentX = 390.f;
     float TargetX = 390.f;

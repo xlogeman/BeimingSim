@@ -7,6 +7,8 @@
 #include "PIPCamera.h"
 // AirSim 多旋翼 Pawn：F9 退出时判断切回的是否为无人机，决定恢复哪种输入模式
 #include "Vehicles/Multirotor/FlyingPawn.h"
+// BEIMING patch: 混合载具 —— AirSim PhysXCar 车，F9 返回时恢复车内视角
+#include "Vehicles/Car/CarPawn.h"
 
 ABeimingSimPlayerController::ABeimingSimPlayerController()
 {
@@ -99,14 +101,40 @@ void ABeimingSimPlayerController::ToggleFreeFlyCamera()
     else
     {
         // 切回载具。先判定切回对象类别：无人机走相机导演恢复原视图模式；
-        // 人物直接 SetViewTarget 回人物自身相机（SpringArm 跟随，即人物身后），
+        // 车辆恢复其车载相机视角（与切进车辆时的选择一致）；人物直接
+        // SetViewTarget 回人物自身相机（SpringArm 跟随，即人物身后），
         // "从哪切的回哪去"，不能把人物视角恢复成无人机相机的追拍/FPV
-        const bool bReturnToDrone = IsValid(SavedVehiclePawn) && Cast<AFlyingPawn>(SavedVehiclePawn) != nullptr;
+        ACarPawn* SavedCarPawn = IsValid(SavedVehiclePawn) ? Cast<ACarPawn>(SavedVehiclePawn) : nullptr;
+        const bool bReturnToDrone = IsValid(SavedVehiclePawn) && !SavedCarPawn
+            && Cast<AFlyingPawn>(SavedVehiclePawn) != nullptr;
         if (IsValid(SavedVehiclePawn))
         {
             Possess(SavedVehiclePawn);
 
-            if (bReturnToDrone)
+            if (SavedCarPawn)
+            {
+                // BEIMING patch: 混合载具 —— 恢复车内视角（驾驶位优先，回退前中/后中）
+                const auto Cameras = SavedCarPawn->getCameras();
+                APIPCamera* Cam = Cameras.findOrDefault("driver", nullptr);
+                if (!Cam)
+                {
+                    Cam = Cameras.findOrDefault("front_center", nullptr);
+                }
+                if (!Cam)
+                {
+                    Cam = Cameras.findOrDefault("back_center", nullptr);
+                }
+                if (Cam)
+                {
+                    Cam->showToScreen();
+                    SetViewTarget(Cam);
+                }
+                else
+                {
+                    SetViewTarget(SavedCarPawn);
+                }
+            }
+            else if (bReturnToDrone)
             {
                 // 恢复进入自由视角前的视图模式（如飞机后方的 SpringArmChase 追拍视角）。
                 // inputEventXxxView 内部会 setMode + showToScreen（SetViewTarget 到对应相机）。
@@ -141,12 +169,12 @@ void ABeimingSimPlayerController::ToggleFreeFlyCamera()
             }
         }
 
-        // 恢复输入态：无人机恢复载具空闲态；人物恢复其对应的操控输入模式
+        // 恢复输入态：无人机/车辆恢复载具空闲态；人物恢复其对应的操控输入模式
         SavedVehiclePawn = nullptr;
         bFreeFlyActive = false;
         bSavedDirectorModeValid = false;
 
-        if (bReturnToDrone)
+        if (bReturnToDrone || SavedCarPawn)
         {
             ApplyVehicleIdleInputMode();
         }

@@ -8,6 +8,8 @@
 
 class ACameraPiPManager;
 class AFlyingPawn;
+class ACarPawn;
+class APIPCamera;
 class APawn;
 class UCharacterInventoryWidget;
 class UControlTargetSwitchWidget;
@@ -125,6 +127,19 @@ public:
     UPROPERTY(EditAnywhere, Category = "DroneSwitch")
     FString CharacterScanPath = TEXT("/Game/Characters");
 
+    /**
+     * 车辆类别（BEIMING patch：混合载具）：固定菜单条目。
+     * 点击时若场景中无 ACarPawn，则通过 SimMode createVehicleAtRuntime 现场生成
+     * 一辆 AirSim PhysXCar（settings 单例同步登记，RPC API 随之可用），然后 Possession
+     * 切换操控；无人机/地面站控制不受影响（与人物切换同一模式）。
+     */
+    UPROPERTY(EditAnywhere, Category = "DroneSwitch")
+    FString VehicleDisplayName = TEXT("AirSim Car");
+
+    /** 运行时生成的车辆载具名（settings/RPC API 中的 vehicle_name） */
+    UPROPERTY(EditAnywhere, Category = "DroneSwitch")
+    FString VehicleSpawnName = TEXT("BeimingCar1");
+
 private:
     void CreateWidgetInternal();
     void BindTabKey();
@@ -135,10 +150,18 @@ private:
     bool IsPiPMenuOpen() const;
     /** 切到人物操控：Possession 换对象，无人机不销毁、地面站控制不受影响 */
     void SwitchToCharacter(int32 Index);
+    /** 切到车辆操控：场景无车时现场生成一辆 PhysXCar（混合载具补丁），再 Possession */
+    void SwitchToVehicle();
     /** 切回无人机操控：恢复切入前的 CameraDirector 视图模式与载具输入态 */
     void SwitchToDrone();
     UFUNCTION()
     void OnCharacterPicked(int32 Index);
+    UFUNCTION()
+    void OnVehiclePicked(int32 Index);
+    /** 场景中第一辆 ACarPawn（无则 nullptr）；SimMode 延迟生成时可能尚未就绪 */
+    ACarPawn* FindCarPawn() const;
+    /** 车辆视角相机：优先驾驶位，回退前中/后中；无任何相机返回 nullptr */
+    APIPCamera* GetCarViewCamera(ACarPawn* Car) const;
     /** 同步初始选中态；无人机 Pawn 由 AirSim SimMode 延迟生成，未就绪时定时重试 */
     void SyncInitialSelection();
     /** 为每个机型生成 3D 预览缩略图并更新菜单（BeginPlay 后延迟调用） */
@@ -251,6 +274,10 @@ private:
     EControlCategory ActiveCategory = EControlCategory::Drone;
     /** 人物类别当前选中的条目下标 */
     int32 ActiveCharIndex = 0;
+
+    /** 切到车辆时作为 ViewTarget 的车载相机；切走时关掉其屏幕显示 */
+    UPROPERTY(Transient)
+    TObjectPtr<APIPCamera> VehicleViewCamera = nullptr;
 
     FTimerHandle TabBindRetryTimer;
     FTimerHandle ThumbnailTimer;
