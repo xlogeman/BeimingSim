@@ -2,6 +2,7 @@
 #include "Core/BeimingSimPlayerController.h"
 #include "Drone/ControlTargetSwitcher.h"
 #include "Config/SimConfigManager.h"
+#include "Camera/PiP/CameraPiPManager.h"
 #include "Engine/World.h"
 
 ABeimingSimGameMode::ABeimingSimGameMode(const FObjectInitializer& ObjectInitializer)
@@ -24,4 +25,8 @@ void ABeimingSimGameMode::BeginPlay()
     // 生成仿真配置管理器（O 呼出配置面板，即时应用/写回 settings.json 并重建 SimMode）
     GetWorld()->SpawnActor<ASimConfigManager>(
         ASimConfigManager::StaticClass(), FTransform::Identity, Params);
+
+    // 生成画中画镜头监视器（V 呼出镜头列表，点击弹出画中画小窗）
+    GetWorld()->SpawnActor<ACameraPiPManager>(
+        ACameraPiPManager::StaticClass(), FTransform::Identity, Params);
 }
