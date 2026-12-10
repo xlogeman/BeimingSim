@@ -82,6 +82,9 @@ public:
     /** 高亮当前选中的车辆条目 */
     void HighlightVehicle(int32 Index);
 
+    /** 设置车辆条目的预览缩略图（车辆类别目前固定一条，Index 恒 0） */
+    void SetVehicleThumbnail(int32 Index, UTexture* Thumbnail);
+
     /** 切换当前显示的类别页（0=无人机 1=人物 2=车辆），不广播委托 */
     void SetCategory(int32 Index);
 

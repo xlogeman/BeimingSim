@@ -279,6 +279,10 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<APIPCamera> VehicleViewCamera = nullptr;
 
+    /** 车辆条目缩略图拍照用的临时实例（生成→延迟一拍→拍照→销毁） */
+    UPROPERTY(Transient)
+    TObjectPtr<AActor> CarTempInstance = nullptr;
+
     FTimerHandle TabBindRetryTimer;
     FTimerHandle ThumbnailTimer;
     FTimerHandle SyncSelectionTimer;

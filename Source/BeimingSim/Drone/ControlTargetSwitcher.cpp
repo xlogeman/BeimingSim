@@ -5,6 +5,7 @@
 #include "Drone/Services/SwitchTargetDiscovery.h"
 #include "Drone/Services/DroneAppearanceApplier.h"
 #include "Drone/Services/PawnThumbnailLifecycle.h"
+#include "Drone/Services/PawnThumbnailService.h"
 #include "Drone/Services/CharacterSpawnService.h"
 // BEIMING hotswap: 机身热换装路线（beiming.HotSwapEnabled=1 时使用）
 #include "Drone/Services/DroneAirframeHotSwap.h"
@@ -25,6 +26,8 @@
 // SimMode：场景无车时通过 createVehicleAtRuntime 现场生成 PhysXCar（同步登记
 // settings 单例与 ApiProvider，RPC API 随之可用）
 #include "SimMode/SimModeBase.h"
+// settings 单例：取 DefaultCar 的 PawnBP 路径给车辆条目缩略图临时实例
+#include "common/AirSimSettings.hpp"
 // 仿真配置管理器：菜单内"仿真设置"按钮唤出其居中配置面板
 #include "Config/SimConfigManager.h"
 // 自研 PlayerController：跨类别切换时记录/恢复相机视图模式与输入模式
@@ -94,6 +97,21 @@ void AControlTargetSwitcher::GenerateThumbnails()
     // 人物条目缩略图：同一套拍照流程
     FThumbnailLifecycle::SpawnTempInstances(GetWorld(), CharacterClasses, CharTempInstances);
 
+    // BEIMING patch: 混合载具 —— 车辆条目缩略图：临时生成一辆 DefaultCar 蓝图实例。
+    // C++ ACarPawn 类本身不带网格资产，BP 与 SimMode createVehiclePawn 同源
+    // （settings pawn_paths["DefaultCar"].pawn_bp，未配置时 AirLib 有代码级默认值）
+    CarTempInstance = nullptr;
+    if (UClass* CarClass = TSoftClassPtr<APawn>(FSoftObjectPath(
+            msr::airlib::AirSimSettings::singleton().pawn_paths.at("DefaultCar").pawn_bp.c_str()))
+            .LoadSynchronous())
+    {
+        FActorSpawnParameters Params;
+        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+        Params.ObjectFlags |= RF_Transient;
+        CarTempInstance = GetWorld()->SpawnActor<AActor>(CarClass,
+            FTransform(FVector(0.0, 0.0, 5000.0)), Params);
+    }
+
     GetWorldTimerManager().SetTimer(ThumbnailTimer, this,
         &AControlTargetSwitcher::CapturePendingThumbnails, 0.2f, false);
 }
@@ -121,6 +139,19 @@ void AControlTargetSwitcher::CapturePendingThumbnails()
         }
     }
     CharTempInstances.Reset();
+
+    // BEIMING patch: 混合载具 —— 车辆条目缩略图：与机型/人物同一拍照流程，拍完即销毁
+    UTexture* VehicleThumbnail = CarTempInstance
+        ? FPawnThumbnailService::CaptureThumbnail(CarTempInstance) : nullptr;
+    if (CarTempInstance)
+    {
+        CarTempInstance->Destroy();
+        CarTempInstance = nullptr;
+    }
+    if (MenuWidget && VehicleThumbnail)
+    {
+        MenuWidget->SetVehicleThumbnail(0, VehicleThumbnail);
+    }
 }
 
 void AControlTargetSwitcher::CreateWidgetInternal()

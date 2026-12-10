@@ -386,6 +386,15 @@ void UControlTargetSwitchWidget::HighlightVehicle(int32 Index)
     }
 }
 
+void UControlTargetSwitchWidget::SetVehicleThumbnail(int32 Index, UTexture* Thumbnail)
+{
+    if (!VehicleRows.IsValidIndex(Index) || !Thumbnail)
+    {
+        return;
+    }
+    VehicleRows[Index]->SetThumbnail(Thumbnail);
+}
+
 void UControlTargetSwitchWidget::ToggleMenu()
 {
     bOpen = !bOpen;
