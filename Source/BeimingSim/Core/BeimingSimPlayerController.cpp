@@ -28,6 +28,12 @@ void ABeimingSimPlayerController::SetupInputComponent()
     InputComponent->BindKey(EKeys::Down, IE_Pressed, this, &ThisClass::SwitchChaseDirectionRear);
     InputComponent->BindKey(EKeys::Left, IE_Pressed, this, &ThisClass::SwitchChaseDirectionLeft);
     InputComponent->BindKey(EKeys::Right, IE_Pressed, this, &ThisClass::SwitchChaseDirectionRight);
+
+    // Alt：按住时临时显示光标（左右 Alt 均可），松开恢复；模式切换时覆盖会被清除
+    InputComponent->BindKey(EKeys::LeftAlt, IE_Pressed, this, &ThisClass::HandleAltPressed);
+    InputComponent->BindKey(EKeys::LeftAlt, IE_Released, this, &ThisClass::HandleAltReleased);
+    InputComponent->BindKey(EKeys::RightAlt, IE_Pressed, this, &ThisClass::HandleAltPressed);
+    InputComponent->BindKey(EKeys::RightAlt, IE_Released, this, &ThisClass::HandleAltReleased);
 }
 
 void ABeimingSimPlayerController::SwitchChaseDirection(int Direction)
@@ -162,22 +168,50 @@ void ABeimingSimPlayerController::RestoreDirectorViewMode()
     FBeimingInputModeHelper::RestoreDirectorViewMode(this, SavedDirectorMode, bSavedDirectorModeValid);
 }
 
+void ABeimingSimPlayerController::HandleAltPressed()
+{
+    bAltHeld = true;
+
+    // 仅在光标当前不可见（人物操控等 GameOnly 态）时接管；
+    // GameAndUI 态光标本就可见，交给引擎点击捕获机制管理，不干预
+    if (!bShowMouseCursor)
+    {
+        bAltForcedShow = true;
+        bShowMouseCursor = true;
+    }
+}
+
+void ABeimingSimPlayerController::HandleAltReleased()
+{
+    bAltHeld = false;
+
+    if (bAltForcedShow)
+    {
+        bAltForcedShow = false;
+        bShowMouseCursor = false;
+    }
+}
+
 void ABeimingSimPlayerController::ApplyVehicleIdleInputMode()
 {
+    bAltForcedShow = false;
     FBeimingInputModeHelper::ApplyVehicleIdle(this);
 }
 
 void ABeimingSimPlayerController::ApplyCharacterControlInputMode()
 {
+    bAltForcedShow = false;
     FBeimingInputModeHelper::ApplyCharacterControl(this);
 }
 
 void ABeimingSimPlayerController::ApplyCharacterMenuInputMode()
 {
+    bAltForcedShow = false;
     FBeimingInputModeHelper::ApplyCharacterMenu(this);
 }
 
 void ABeimingSimPlayerController::ApplyFreeFlyIdleInputMode()
 {
+    bAltForcedShow = false;
     FBeimingInputModeHelper::ApplyFreeFlyIdle(this);
 }

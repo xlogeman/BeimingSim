@@ -52,6 +52,13 @@ public:
     /** 自由视角空闲态输入模式：光标可见、仅右键按下可触发捕获（供 FreeFlyCameraPawn 在松开右键时调用） */
     void ApplyFreeFlyIdleInputMode();
 
+    /** 按住 Alt 时临时显示光标（用于在隐藏光标的操控态点击/拖动 UI，如画中画窗口），松开恢复 */
+    void HandleAltPressed();
+    void HandleAltReleased();
+
+    /** Alt 当前是否按住（期间视为"用户在操作 UI"，Pawn 应抑制视角/攻击等游戏内鼠标响应） */
+    bool IsAltHeld() const { return bAltHeld; }
+
 protected:
     UPROPERTY(Transient)
     TObjectPtr<class AFreeFlyCameraPawn> FreeFlyPawn;
@@ -64,4 +71,11 @@ protected:
     /** 进入自由视角前 CameraDirector 所处的视图模式（如 SpringArmChase 追拍），退出时恢复 */
     ECameraDirectorMode SavedDirectorMode = ECameraDirectorMode::CAMERA_DIRECTOR_MODE_FPV;
     bool bSavedDirectorModeValid = false;
+
+    /** Alt 覆盖标记：仅在"按 Alt 前光标不可见"时置位；松开 Alt 且标记仍有效时恢复隐藏。
+     *  期间任何输入模式切换（Apply* 包装函数）都会清除标记，由新模式接管光标可见性。 */
+    bool bAltForcedShow = false;
+
+    /** Alt 物理按住状态（与覆盖标记独立：GameAndUI 态按下 Alt 也算按住） */
+    bool bAltHeld = false;
 };

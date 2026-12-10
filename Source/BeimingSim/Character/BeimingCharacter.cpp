@@ -5,6 +5,7 @@
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/SpringArmComponent.h"
 #include "GameFramework/PlayerController.h"
+#include "Core/BeimingSimPlayerController.h"
 #include "Animation/AnimMontage.h"
 #include "Animation/AnimSequence.h"
 #include "Animation/AnimInstance.h"
@@ -104,6 +105,13 @@ void ABeimingCharacter::BeginPlay()
 
 void ABeimingCharacter::OnAttackPressed()
 {
+    // Alt 按住期间（临时显示光标操作 UI）不响应游戏内攻击
+    const ABeimingSimPlayerController* BeimingPC = Cast<ABeimingSimPlayerController>(GetController());
+    if (BeimingPC && BeimingPC->IsAltHeld())
+    {
+        return;
+    }
+
     // 随机播一段出拳；无蒙太奇（动画缺失/无动画蓝图）则静默忽略。
     // 播放期间移动/转向照常（走打结合），再次点击会重头播当前段
     if (AttackMontages.IsEmpty())
@@ -127,10 +135,15 @@ void ABeimingCharacter::Tick(float DeltaTime)
 
     // 视角：直接读引擎累积的鼠标位移（与 FreeFlyCameraPawn 同一路径，
     // Enhanced Input 启用时也稳定可用；俯仰限位由 PlayerController 默认处理）
+    // Alt 按住期间（临时显示光标操作 UI）不转视角，避免动鼠标带得镜头乱转
     float DeltaX = 0.f, DeltaY = 0.f;
     PC->GetInputMouseDelta(DeltaX, DeltaY);
-    AddControllerYawInput(DeltaX * LookSensitivity);
-    AddControllerPitchInput(-DeltaY * LookSensitivity);
+    const ABeimingSimPlayerController* BeimingPC = Cast<ABeimingSimPlayerController>(PC);
+    if (!BeimingPC || !BeimingPC->IsAltHeld())
+    {
+        AddControllerYawInput(DeltaX * LookSensitivity);
+        AddControllerPitchInput(-DeltaY * LookSensitivity);
+    }
 
     // 按键状态合成移动方向（相对控制器水平朝向），人物朝向跟随镜头，
     // 移动方向相对朝向由动画蓝图选 前/后/左/右 动画
