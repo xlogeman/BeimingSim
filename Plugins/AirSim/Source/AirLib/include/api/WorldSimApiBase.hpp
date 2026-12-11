@@ -6,6 +6,7 @@
 
 #include "common/CommonStructs.hpp"
 #include "common/ImageCaptureBase.hpp"
+#include <stdexcept>   // BEIMING patch: getVehicleConfig/resetCameraToSettings 默认实现抛异常
 
 namespace msr
 {
@@ -121,6 +122,20 @@ namespace airlib
         virtual void setCameraFoV(float fov_degrees, const CameraDetails& camera_details) = 0;
         virtual void setDistortionParam(const std::string& param_name, float value, const CameraDetails& camera_details) = 0;
         virtual std::vector<float> getDistortionParams(const CameraDetails& camera_details) const = 0;
+
+        // BEIMING patch: 机型身份与相机 settings 参数 (地面站机型同步)。
+        // 默认实现抛异常, 仅 Unreal 侧 WorldSimApi 支持
+        virtual std::string getVehicleConfig(const std::string& vehicle_name) const
+        {
+            static_cast<void>(vehicle_name);
+            throw std::logic_error("getVehicleConfig not supported by this WorldSimApi");
+        }
+        virtual void resetCameraToSettings(const std::string& camera_name, const std::string& vehicle_name)
+        {
+            static_cast<void>(camera_name);
+            static_cast<void>(vehicle_name);
+            throw std::logic_error("resetCameraToSettings not supported by this WorldSimApi");
+        }
 
         virtual std::vector<ImageCaptureBase::ImageResponse> getImages(const std::vector<ImageCaptureBase::ImageRequest>& requests,
                                                                        const std::string& vehicle_name) const = 0;

@@ -485,6 +485,17 @@ namespace airlib
             getWorldSimApi()->setCameraFoV(fov_degrees, CameraDetails(camera_name, vehicle_name));
         });
 
+        // BEIMING patch: 机型身份与相机 settings 参数 (地面站机型同步)。
+        // getVehicleConfig 返回 JSON 字符串 (model + 相机安装位姿/FOV/
+        // enabled), 纯读配置不走游戏线程; resetCameraToSettings 须游戏线程
+        pimpl_->server.bind("simGetVehicleConfig", [&](const std::string& vehicle_name) -> std::string {
+            return getWorldSimApi()->getVehicleConfig(vehicle_name);
+        });
+
+        pimpl_->server.bind("simResetCameraToSettings", [&](const std::string& camera_name, const std::string& vehicle_name) -> void {
+            getWorldSimApi()->resetCameraToSettings(camera_name, vehicle_name);
+        });
+
         pimpl_->server.bind("simGetCollisionInfo", [&](const std::string& vehicle_name) -> RpcLibAdaptorsBase::CollisionInfo {
             const auto& collision_info = getVehicleSimApi(vehicle_name)->getCollisionInfoAndReset();
             return RpcLibAdaptorsBase::CollisionInfo(collision_info);

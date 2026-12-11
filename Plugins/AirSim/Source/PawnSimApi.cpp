@@ -747,6 +747,125 @@ void PawnSimApi::setCameraOrientation(const std::string& camera_name, const msr:
     }, true);
 }
 
+// BEIMING patch: 机型身份与相机 settings 参数查询 (地面站机型同步)。
+// 返回 JSON: {"model": "<PawnPath 基名|default>", "cameras": {<名>: {
+//   "pos": [x,y,z] (机体系 NED 米), "quat": [x,y,z,w] (机体系),
+//   "fov": 度, "enabled": bool}}}
+// model 取 pawn_path 资产名 (热换装经 installVehicleSetting 替换
+// vehicle_setting, 本函数经 getVehicleSetting() 每次读单例实时值, 机型
+// 一变 model 即变)。纯读配置, 不触碰 UE 对象, 可在 RPC 线程直接调用。
+std::string PawnSimApi::getVehicleConfigJson() const
+{
+    const auto* vehicle_setting = getVehicleSetting();
+
+    // model: pawn_path 的资产基名 ("Class'/Game/UAV/X100/BP_X100.BP_X100_C'"
+    // → "BP_X100"); 未配置 PawnPath (默认机型) 时用 "default"
+    std::string model = "default";
+    const std::string& pawn_path = vehicle_setting->pawn_path;
+    if (!pawn_path.empty()) {
+        const auto slash = pawn_path.find_last_of('/');
+        if (slash != std::string::npos) {
+            std::string base = pawn_path.substr(slash + 1);
+            const auto dot = base.find('.');
+            if (dot != std::string::npos)
+                base = base.substr(0, dot);
+            if (!base.empty())
+                model = base;
+        }
+    }
+
+    std::string json = "{\"model\":\"" + model + "\",\"cameras\":{";
+    bool first = true;
+    for (const auto& pair : vehicle_setting->cameras) {
+        const auto& cs = pair.second;
+        const auto& scene_capture = cs.capture_settings.at(
+            Utils::toNumeric(msr::airlib::ImageCaptureBase::ImageType::Scene));
+        float fov = std::isnan(scene_capture.fov_degrees)
+            ? 90.0f : scene_capture.fov_degrees;
+        // settings 未指定 (NaN) 时按 0/单位四元数处理, 与 getCameraInfo 的
+        // 缺省语义一致; AirSimSettings 内 Vector3r/Quaternionr 为 Eigen
+        // 类型 (operator[] / .x() 访问, 非 x_val)
+        const Vector3r pos = VectorMath::hasNan(cs.position)
+            ? Vector3r::Zero() : cs.position;
+        const Quaternionr quat = std::isnan(cs.rotation.pitch)
+            || std::isnan(cs.rotation.roll)
+            || std::isnan(cs.rotation.yaw)
+            ? Quaternionr(0, 0, 0, 1)
+            : VectorMath::toQuaternion(
+                Utils::degreesToRadians(cs.rotation.pitch),
+                Utils::degreesToRadians(cs.rotation.roll),
+                Utils::degreesToRadians(cs.rotation.yaw));
+
+        if (!first)
+            json += ",";
+        first = false;
+        json += "\"" + pair.first + "\":{"
+            + "\"pos\":[" + std::to_string(pos[0]) + ","
+            + std::to_string(pos[1]) + "," + std::to_string(pos[2]) + "],"
+            + "\"quat\":[" + std::to_string(quat.x()) + ","
+            + std::to_string(quat.y()) + "," + std::to_string(quat.z()) + ","
+            + std::to_string(quat.w()) + "],"
+            + "\"fov\":" + std::to_string(fov) + ","
+            + "\"enabled\":" + (cs.enabled ? "true" : "false") + "}";
+    }
+    json += "}}";
+    return json;
+}
+
+// BEIMING patch: 按 settings 把指定相机摆回安装位 (位姿+FOV)。逻辑与
+// createCamerasFromSettings 的"复用相机"分支同源: 位置是"相对 NED 原点的
+// 纯偏移量", 相机挂在 bodyMesh 上时直接写相对变换 (世界坐标语义会把相机
+// 摆到世界原点附近); settings 未指定位姿 (NaN) 时跳过位姿仅重置 FOV。
+// 须在游戏线程调用 (调用方 WorldSimApi 已用 RunCommandOnGameThread 包裹)
+bool PawnSimApi::resetCameraToSettings(const std::string& camera_name)
+{
+    const auto& vehicle_cameras = getVehicleSetting()->cameras;
+    const auto it = vehicle_cameras.find(camera_name);
+    if (it == vehicle_cameras.end())
+        return false;
+    const auto& setting = it->second;
+    APIPCamera* camera = getCamera(camera_name);
+    if (!camera)
+        return false;
+
+    const auto& scene_capture = setting.capture_settings.at(
+        Utils::toNumeric(msr::airlib::ImageCaptureBase::ImageType::Scene));
+    camera->setCameraFoV(std::isnan(scene_capture.fov_degrees)
+        ? 90.0f : scene_capture.fov_degrees);
+
+    if (VectorMath::hasNan(setting.position)
+        || std::isnan(setting.rotation.pitch)
+        || std::isnan(setting.rotation.roll)
+        || std::isnan(setting.rotation.yaw)) {
+        return true;   // settings 未指定位姿: 保持当前, 仅 FOV 已重置
+    }
+
+    const auto& transform = getNedTransform();
+    FVector position = transform.fromLocalNed(setting.position)
+        - transform.fromLocalNed(Vector3r::Zero());
+    FTransform camera_transform(
+        FRotator(setting.rotation.pitch, setting.rotation.yaw,
+                 setting.rotation.roll),
+        position, FVector(1., 1., 1.));
+
+    USceneComponent* bodyMesh = params_.pawn->GetRootComponent();
+    if (camera->GetRootComponent()
+        && camera->GetRootComponent()->GetAttachParent() == bodyMesh) {
+        camera->GetRootComponent()->SetRelativeLocationAndRotation(
+            camera_transform.GetLocation(),
+            camera_transform.GetRotation().Rotator());
+    }
+    else {
+        camera->SetActorLocationAndRotation(camera_transform.GetLocation(),
+                                            camera_transform.GetRotation().Rotator());
+        if (!setting.external && camera->GetRootComponent()) {
+            camera->AttachToComponent(bodyMesh,
+                FAttachmentTransformRules::KeepRelativeTransform);
+        }
+    }
+    return true;
+}
+
 bool PawnSimApi::setLightVisibility(const std::string& light_name, bool is_visible)
 {
     UAirBlueprintLib::RunCommandOnGameThread([this, light_name, is_visible]() {

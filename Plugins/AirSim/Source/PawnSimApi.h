@@ -93,6 +93,15 @@ public: //implementation of VehicleSimApiBase
     virtual void setPose(const Pose& pose, bool ignore_collision) override;
     virtual msr::airlib::CameraInfo getCameraInfo(const std::string& camera_name) const override;
     virtual void setCameraOrientation(const std::string& camera_name, const Quaternionr& orientation) override;
+
+    // BEIMING patch: 机型身份与相机 settings 参数查询 (地面站机型同步用,
+    // 返回 JSON: model + 各相机机体系安装位姿/FOV/enabled), 纯读配置可
+    // 在 RPC 线程直接调用
+    std::string getVehicleConfigJson() const;
+    // BEIMING patch: 按 settings 把指定相机摆回安装位 (位姿+FOV)。供地面
+    // 站重连/机型切换后归一相机 —— GCS 不再从"相机当前位姿"反推安装基准
+    // (UE 从不复位相机, 残留位姿会污染基准)。须在游戏线程调用
+    bool resetCameraToSettings(const std::string& camera_name);
     virtual CollisionInfo getCollisionInfo() const override;
     virtual CollisionInfo getCollisionInfoAndReset() override;
     virtual int getRemoteControlID() const override;

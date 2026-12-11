@@ -12,6 +12,7 @@
 #include <exception>
 #include <functional>
 #include <map>
+#include <stdexcept>   // BEIMING patch: getVehicleSetting 未加载时抛 invalid_argument
 #include <string>
 #include <vector>
 
@@ -711,6 +712,10 @@ namespace airlib
             if (it == vehicles.end())
                 // pre-existing flying pawns in Unreal Engine don't have name 'SimpleFlight'
                 it = vehicles.find("SimpleFlight");
+            if (it == vehicles.end())
+                // BEIMING patch: 设置尚未加载/vehicles 为空时 end() 解引用是 UB
+                // (曾致 RPC 线程读垃圾指针巨量分配崩溃); 抛异常让 rpclib 返回错误
+                throw std::invalid_argument("Vehicle setting for '" + vehicle_name + "' is not loaded yet");
             return it->second.get();
         }
 

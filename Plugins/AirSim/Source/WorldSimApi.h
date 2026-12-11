@@ -118,6 +118,10 @@ public:
     virtual void setDistortionParam(const std::string& param_name, float value, const CameraDetails& camera_details) override;
     virtual std::vector<float> getDistortionParams(const CameraDetails& camera_details) const override;
 
+    // BEIMING patch: 机型身份与相机 settings 参数 (地面站机型同步)
+    virtual std::string getVehicleConfig(const std::string& vehicle_name) const override;
+    virtual void resetCameraToSettings(const std::string& camera_name, const std::string& vehicle_name) override;
+
     virtual std::vector<ImageCaptureBase::ImageResponse> getImages(const std::vector<ImageCaptureBase::ImageRequest>& requests, const std::string& vehicle_name) const override;
     virtual std::vector<uint8_t> getImage(ImageCaptureBase::ImageType image_type, const CameraDetails& camera_details, const std::string& annotation_name) const override;
 

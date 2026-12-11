@@ -1,6 +1,8 @@
 #include "WorldSimApi.h"
 #include "common/common_utils/Utils.hpp"
 #include "AirBlueprintLib.h"
+#include "PawnSimApi.h"   // BEIMING patch: getVehicleConfig/resetCameraToSettings 经 PawnSimApi
+#include <stdexcept>   // BEIMING patch: 机体不存在时抛 std::invalid_argument
 #include "TextureShuffleActor.h"
 #include "common/common_utils/Utils.hpp"
 #include "Weather/WeatherLib.h"
@@ -979,6 +981,32 @@ void WorldSimApi::setCameraFoV(float fov_degrees, const CameraDetails& camera_de
     APIPCamera* camera = getCameraChecked(camera_details);
     UAirBlueprintLib::RunCommandOnGameThread([camera, &fov_degrees]() {
         if (IsValid(camera)) camera->setCameraFoV(fov_degrees);
+    },
+                                             true);
+}
+
+// BEIMING patch: 机型身份与相机 settings 参数查询 (地面站机型同步)。
+// PawnSimApi::getVehicleConfigJson 纯读配置, 可在 RPC 线程直接调用
+std::string WorldSimApi::getVehicleConfig(const std::string& vehicle_name) const
+{
+    // BEIMING patch: 机体未注册 (SimMode 启动中/名字不存在) 时 getVehicleSimApi
+    // 返回 null, RPC 线程直接解引用会崩溃; 抛异常由 rpclib 返回错误给客户端
+    PawnSimApi* vehicle_sim_api = simmode_->getVehicleSimApi(vehicle_name);
+    if (!vehicle_sim_api)
+        throw std::invalid_argument("Vehicle '" + vehicle_name + "' is not available");
+    return vehicle_sim_api->getVehicleConfigJson();
+}
+
+// BEIMING patch: 按 settings 把指定相机摆回安装位 (位姿+FOV)。相机操纵
+// 须在游戏线程执行; 相机不存在/禁用时 PawnSimApi 返回 false, 静默成功
+// (地面站按 enabled 列表轮询, 不构成错误)
+void WorldSimApi::resetCameraToSettings(const std::string& camera_name, const std::string& vehicle_name)
+{
+    PawnSimApi* vehicle_sim_api = simmode_->getVehicleSimApi(vehicle_name);
+    if (!vehicle_sim_api)
+        throw std::invalid_argument("Vehicle '" + vehicle_name + "' is not available");
+    UAirBlueprintLib::RunCommandOnGameThread([vehicle_sim_api, &camera_name]() {
+        vehicle_sim_api->resetCameraToSettings(camera_name);
     },
                                              true);
 }
