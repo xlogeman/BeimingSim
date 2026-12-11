@@ -642,9 +642,13 @@ APIPCamera* AControlTargetSwitcher::GetCarViewCamera(ACarPawn* Car) const
     {
         return nullptr;
     }
-    // 优先驾驶位相机（车内视角），依次回退前中/后中车载相机
+    // BEIMING patch: 切上车默认第三人称追尾视角；依次回退驾驶位/前中/后中车载相机
     const auto Cameras = Car->getCameras();
-    APIPCamera* Cam = Cameras.findOrDefault("driver", nullptr);
+    APIPCamera* Cam = Cameras.findOrDefault("third_person", nullptr);
+    if (!Cam)
+    {
+        Cam = Cameras.findOrDefault("driver", nullptr);
+    }
     if (!Cam)
     {
         Cam = Cameras.findOrDefault("front_center", nullptr);

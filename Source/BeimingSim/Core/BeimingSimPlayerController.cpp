@@ -113,9 +113,13 @@ void ABeimingSimPlayerController::ToggleFreeFlyCamera()
 
             if (SavedCarPawn)
             {
-                // BEIMING patch: 混合载具 —— 恢复车内视角（驾驶位优先，回退前中/后中）
+                // BEIMING patch: 混合载具 —— 恢复车视角（第三人称追尾优先，回退驾驶位/前中/后中）
                 const auto Cameras = SavedCarPawn->getCameras();
-                APIPCamera* Cam = Cameras.findOrDefault("driver", nullptr);
+                APIPCamera* Cam = Cameras.findOrDefault("third_person", nullptr);
+                if (!Cam)
+                {
+                    Cam = Cameras.findOrDefault("driver", nullptr);
+                }
                 if (!Cam)
                 {
                     Cam = Cameras.findOrDefault("front_center", nullptr);

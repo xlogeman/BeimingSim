@@ -52,6 +52,11 @@ ACarPawn::ACarPawn()
     camera_back_center_base_ = CreateDefaultSubobject<USceneComponent>(TEXT("camera_back_center_base_"));
     camera_back_center_base_->SetRelativeLocation(FVector(-200, 0, 100)); //rear
     camera_back_center_base_->SetupAttachment(GetMesh());
+    // BEIMING patch: 第三人称追尾视角基座（车后上方 8m / 3.5m，微俯视）
+    camera_third_person_base_ = CreateDefaultSubobject<USceneComponent>(TEXT("camera_third_person_base_"));
+    camera_third_person_base_->SetRelativeLocation(FVector(-800, 0, 350));
+    camera_third_person_base_->SetRelativeRotation(FRotator(-12, 0, 0));
+    camera_third_person_base_->SetupAttachment(GetMesh());
 
     // In car HUD
     // Create text render component for in car speed display
@@ -200,6 +205,13 @@ void ACarPawn::initializeForBeginPlay(bool engine_sound)
                                                                    camera_spawn_params);
     camera_back_center_->AttachToComponent(camera_back_center_base_, FAttachmentTransformRules::KeepRelativeTransform);
 
+    // BEIMING patch: 生成第三人称相机
+    camera_spawn_params.Name = FName(*(this->GetName() + "_camera_third_person"));
+    camera_third_person_ = this->GetWorld()->SpawnActor<APIPCamera>(pip_camera_class_,
+                                                                    FTransform(FRotator::ZeroRotator),
+                                                                    camera_spawn_params);
+    camera_third_person_->AttachToComponent(camera_third_person_base_, FAttachmentTransformRules::KeepRelativeTransform);
+
     setupInputBindings();
 }
 
@@ -211,12 +223,15 @@ const common_utils::UniqueValueMap<std::string, APIPCamera*> ACarPawn::getCamera
     cameras.insert_or_assign("front_left", camera_front_left_);
     cameras.insert_or_assign("fpv", camera_driver_);
     cameras.insert_or_assign("back_center", camera_back_center_);
+    // BEIMING patch: 第三人称视角注册（命名 + 序号两种索引）
+    cameras.insert_or_assign("third_person", camera_third_person_);
 
     cameras.insert_or_assign("0", camera_front_center_);
     cameras.insert_or_assign("1", camera_front_right_);
     cameras.insert_or_assign("2", camera_front_left_);
     cameras.insert_or_assign("3", camera_driver_);
     cameras.insert_or_assign("4", camera_back_center_);
+    cameras.insert_or_assign("5", camera_third_person_);
 
     cameras.insert_or_assign("", camera_front_center_);
 
@@ -230,12 +245,14 @@ void ACarPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
     camera_front_right_ = nullptr;
     camera_driver_ = nullptr;
     camera_back_center_ = nullptr;
+    camera_third_person_ = nullptr;
 
     camera_front_center_base_ = nullptr;
     camera_front_left_base_ = nullptr;
     camera_front_right_base_ = nullptr;
     camera_driver_base_ = nullptr;
     camera_back_center_base_ = nullptr;
+    camera_third_person_base_ = nullptr;
 
     Super::EndPlay(EndPlayReason);
 }

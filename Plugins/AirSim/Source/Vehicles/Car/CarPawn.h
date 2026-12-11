@@ -93,6 +93,9 @@ private:
     USceneComponent* camera_driver_base_;
     UPROPERTY()
     USceneComponent* camera_back_center_base_;
+    // BEIMING patch: 第三人称追尾视角相机（车后上方，随车体姿态）
+    UPROPERTY()
+    USceneComponent* camera_third_person_base_;
 
     UPROPERTY()
     APIPCamera* camera_front_center_;
@@ -104,6 +107,8 @@ private:
     APIPCamera* camera_driver_;
     UPROPERTY()
     APIPCamera* camera_back_center_;
+    UPROPERTY()
+    APIPCamera* camera_third_person_;
 
     UTextRenderComponent* speed_text_render_;
     UTextRenderComponent* gear_text_render_;
