@@ -1915,7 +1915,13 @@ bool ASimModeBase::createVehicleAtRuntime(const std::string& vehicle_name, const
     //       Maybe allow passing a JSON string for the vehicle settings?
 
     // Retroactively adjust AirSimSettings, so it's like we knew about this vehicle all along
-    AirSimSettings::singleton().addVehicleSetting(vehicle_name, vehicle_type_lower, pose, pawn_path);
+    // BEIMING patch: 混合载具 —— 游戏侧可能已把该载具的专属配置（从 settings_<车>.json
+    // 解析后经 installVehicleSetting 注入）装进单例；此时不再用 addVehicleSetting 的
+    // 默认配置覆盖，车辆传感器/相机随注入的配置生效。未注入时维持原默认配置路线
+    if (AirSimSettings::singleton().vehicles.count(vehicle_name) == 0)
+    {
+        AirSimSettings::singleton().addVehicleSetting(vehicle_name, vehicle_type_lower, pose, pawn_path);
+    }
     const auto* vehicle_setting = getSettings().getVehicleSetting(vehicle_name);
 
     auto spawned_pawn = createVehiclePawn(*vehicle_setting);

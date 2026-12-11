@@ -130,10 +130,11 @@ public:
     /**
      * 车辆类别（BEIMING patch：混合载具）：固定菜单条目。
      * 点击时先看 Documents/AirSim/settings_<VehicleSettingsKey>.json 是否存在：
-     * 存在则把生效 settings 文件切过去并重建 SimMode（车按文件里的 Vehicles 条目
-     * 生成，传感器/相机随文件生效），1.0s 后接管；不存在则沿用运行时生成路线
-     * （createVehicleAtRuntime 用默认配置现场生成 PhysXCar）。然后 Possession
+     * 存在则解析其中的 Vehicles.<VehicleSpawnName> 条目并注入 AirSim settings
+     * 单例（无 SimMode 重建、无卡顿），车辆传感器/相机随文件生效；不存在或解析
+     * 失败时 createVehicleAtRuntime 用默认配置现场生成。然后 Possession
      * 切换操控；无人机/地面站控制不受影响（与人物切换同一模式）。
+     * 注意：修改 settings_car.json 后需重进游戏（或先以无车状态重切）才能生效。
      */
     UPROPERTY(EditAnywhere, Category = "DroneSwitch")
     FString VehicleDisplayName = TEXT("AirSim Car");
@@ -156,11 +157,11 @@ private:
     bool IsPiPMenuOpen() const;
     /** 切到人物操控：Possession 换对象，无人机不销毁、地面站控制不受影响 */
     void SwitchToCharacter(int32 Index);
-    /** 切到车辆操控：settings_car.json 存在则切文件重建（车按配置生成），否则现场生成 PhysXCar，再 Possession */
+    /** 切到车辆操控：settings_car.json 有车条目则注入单例后生成（无重建），否则默认配置生成，再 Possession */
     void SwitchToVehicle();
-    /** 车辆配置文件重建 SimMode 之后的接管阶段：整体重置 → 找车（无则现场生成）→ Possession */
-    void FinishVehicleSwitch();
-    /** 找车（无则通过 SimMode createVehicleAtRuntime 用默认配置现场生成），失败返回 false */
+    /** 解析 settings_<VehicleSettingsKey>.json 的车辆条目并注入 AirSim settings 单例（文件/条目缺失返回 false） */
+    bool ApplyCarSettingsFromFile();
+    /** 找车（无则通过 SimMode createVehicleAtRuntime 生成），失败返回 false */
     bool EnsureCarPawn(ACarPawn*& OutCar);
     /** Possession 接管车辆 + 车载相机 ViewTarget + 输入模式 + 菜单高亮（EnsureCarPawn 成功后调用） */
     void PossessVehicle(ACarPawn* Car);

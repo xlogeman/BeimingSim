@@ -22,6 +22,8 @@
 #include "Vehicles/Multirotor/FlyingPawn.h"
 // BEIMING patch: 混合载具 —— AirSim PhysXCar 车（车辆类别切换目标）
 #include "Vehicles/Car/CarPawn.h"
+// BEIMING patch: installVehicleSetting —— 车辆专属配置注入插件侧 settings 单例的导出入口
+#include "Vehicles/Multirotor/MultirotorPawnSimApi.h"
 #include "PIPCamera.h"
 // SimMode：场景无车时通过 createVehicleAtRuntime 现场生成 PhysXCar（同步登记
 // settings 单例与 ApiProvider，RPC API 随之可用）
@@ -681,39 +683,12 @@ void AControlTargetSwitcher::SwitchToVehicle()
         }
     }
 
-    // BEIMING patch: 车辆配置文件路线 —— Documents/AirSim/settings_car.json 存在时，
-    // 点击车辆先把生效 settings 文件切过去并重建 SimMode（车按文件里的 Vehicles
-    // 条目生成，传感器/相机随文件生效），1.0s 后在新 SimMode 上接管；
-    // 文件不存在则保持运行时生成路线（createVehicleAtRuntime 用默认配置现场生成）
-    if (FSettingsFileSwitcher::ModelSettingsFileExists(VehicleSettingsKey))
-    {
-        FSettingsFileSwitcher Switcher(GetWorld());
-        if (Switcher.SwitchModelSettings(VehicleSettingsKey))
-        {
-            // 重建会卡顿（旧 SimMode 销毁 + 强 GC）：先亮出转圈提示框，重建完成后自动淡出
-            for (TActorIterator<ASimConfigManager> It(GetWorld()); It; ++It)
-            {
-                It->BeginRebuildNotify();
-                break;
-            }
-            // 先把菜单与高亮切到车辆类别（接管延迟到重建完成后，见 FinishVehicleSwitch）
-            ActiveCategory = EControlCategory::Vehicle;
-            if (MenuWidget)
-            {
-                MenuWidget->SetCategory(2);
-                MenuWidget->HighlightVehicle(0);
-            }
-            // SimHUD 重建第二阶段延迟 0.5s，接管延后到 1.0s 确保落在新 SimMode 创建后
-            GetWorldTimerManager().SetTimer(ModelSettingsResetTimer,
-                FTimerDelegate::CreateWeakLambda(this, [this]()
-                {
-                    FSettingsFileSwitcher::ResetSimulation(GetWorld());
-                    FinishVehicleSwitch();
-                }), 1.0f, false);
-            return;
-        }
-        // 生效文件已是 settings_car.json（如重复点击车辆）：跳过重建，直接接管
-    }
+    // BEIMING patch: 车辆专属配置路线（无重建、无卡顿）—— Documents/AirSim/
+    // settings_car.json 存在时，解析其中的 Vehicles.<VehicleSpawnName> 条目并
+    // 注入 AirSim settings 单例，随后 EnsureCarPawn 走 createVehicleAtRuntime
+    // 生成（不再被默认配置覆盖），传感器/相机随文件生效。
+    // 注入失败（文件缺载具条目等）时回退默认配置路线，行为与无专属文件一致
+    ApplyCarSettingsFromFile();
 
     // 运行时生成路线：找车（无则现场生成）后立即接管
     ACarPawn* Car = nullptr;
@@ -722,6 +697,42 @@ void AControlTargetSwitcher::SwitchToVehicle()
         return;
     }
     PossessVehicle(Car);
+}
+
+bool AControlTargetSwitcher::ApplyCarSettingsFromFile()
+{
+    if (!FSettingsFileSwitcher::ModelSettingsFileExists(VehicleSettingsKey))
+    {
+        return false;
+    }
+    const FString FileName = FString::Printf(TEXT("settings_%s.json"), *VehicleSettingsKey);
+    const std::string FullPath = msr::airlib::Settings::getUserDirectoryFullPath(
+        TCHAR_TO_UTF8(*FileName));
+
+    // 1. 解析车辆专属配置（临时借用 Settings 单例加载文件，解析完自动恢复原 settings）
+    auto& Settings = msr::airlib::AirSimSettings::singleton();
+    auto Parsed = msr::airlib::AirSimSettings::loadVehicleSettingFromFile(
+        FullPath, TCHAR_TO_UTF8(*VehicleSpawnName),
+        Settings.sensor_defaults, Settings.camera_defaults);
+    if (!Parsed)
+    {
+        UE_LOG(LogTemp, Warning,
+            TEXT("ControlSwitcher: 解析 %s 失败（文件不存在或缺少载具 %s），车辆沿用默认配置"),
+            *FileName, *VehicleSpawnName);
+        return false;
+    }
+
+    // 2. 注入 AirSim 插件模块的 settings 单例（必须经插件导出的 installVehicleSetting，
+    //    header-only AirLib 使各模块各有一份单例实例，游戏模块直改对 PawnSimApi 侧不可见）。
+    //    后续 createVehicleAtRuntime 检测到单例已有该载具条目，不再用默认配置覆盖
+    if (!MultirotorPawnSimApi::installVehicleSetting(
+            TCHAR_TO_UTF8(*VehicleSpawnName), std::move(Parsed)))
+    {
+        return false;
+    }
+    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 已注入车辆专属配置（settings=%s，载具 %s）"),
+        *FileName, *VehicleSpawnName);
+    return true;
 }
 
 bool AControlTargetSwitcher::EnsureCarPawn(ACarPawn*& OutCar)
@@ -773,23 +784,6 @@ bool AControlTargetSwitcher::EnsureCarPawn(ACarPawn*& OutCar)
     }
     UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 已生成车辆 %s（physxcar）"), *VehicleSpawnName);
     return true;
-}
-
-void AControlTargetSwitcher::FinishVehicleSwitch()
-{
-    // 重建后的接管阶段：车已按 settings_car.json 的 Vehicles 条目随 SimMode 生成；
-    // 文件里没配车或名字对不上时兜底现场生成
-    APlayerController* PC = GetWorld()->GetFirstPlayerController();
-    if (!PC)
-    {
-        return;
-    }
-    ACarPawn* Car = nullptr;
-    if (!EnsureCarPawn(Car))
-    {
-        return;
-    }
-    PossessVehicle(Car);
 }
 
 void AControlTargetSwitcher::PossessVehicle(ACarPawn* Car)
@@ -848,24 +842,6 @@ void AControlTargetSwitcher::SwitchToDrone()
     {
         VehicleViewCamera->disableMain();
         VehicleViewCamera = nullptr;
-    }
-    // 从车辆切回：把 HUD 生效 settings 文件指回当前机型的配置文件
-    // （点击车辆时可能已切到 settings_car.json；此处仅改文件名不重建，
-    // 后续机型热换装与配置面板读写按机型文件进行）
-    if (ActiveCategory == EControlCategory::Vehicle && DisplayNames.IsValidIndex(GetCurrentModelIndex()))
-    {
-        const FString& ModelName = DisplayNames[GetCurrentModelIndex()];
-        const FString DroneFile = FSettingsFileSwitcher::ResolveSettingsFileName(ModelName);
-        for (TActorIterator<ASimHUD> It(GetWorld()); It; ++It)
-        {
-            if (!It->GetActiveSettingsFileName().Equals(DroneFile, ESearchCase::IgnoreCase))
-            {
-                It->SetActiveSettingsFileName(DroneFile);
-                UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 生效 settings 文件切回 %s（机型 %s）"),
-                    *DroneFile, *ModelName);
-            }
-            break;
-        }
     }
     AFlyingPawn* Drone = FindDronePawn();
     APlayerController* PC = GetWorld()->GetFirstPlayerController();
