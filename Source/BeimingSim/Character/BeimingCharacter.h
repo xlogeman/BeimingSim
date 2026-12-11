@@ -38,7 +38,14 @@ public:
 
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaTime) override;
+    virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
     virtual void SetupPlayerInputComponent(UInputComponent* PlayerInputComponent) override;
+
+    // BEIMING patch: 被载具高速撞击时进入布娃娃（ragdoll），倒地一段时间后自动爬起
+    virtual void NotifyHit(class UPrimitiveComponent* MyComp, class AActor* Other,
+                           class UPrimitiveComponent* OtherComp, bool bSelfMoved,
+                           FVector HitLocation, FVector HitNormal,
+                           FVector NormalImpulse, const FHitResult& Hit) override;
 
     /** 网格资产（默认模板 Quinn 简化版；留空则不设置网格，保留胶囊体） */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BeimingCharacter")
@@ -88,8 +95,33 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BeimingCharacter")
     TArray<TSoftObjectPtr<UAnimMontage>> AttackMontageAssets;
 
+    /** 触发布娃娃的撞击方速度阈值（cm/s；低于此值视为推挤，忽略） */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BeimingCharacter|HitRagdoll", meta = (ClampMin = "0.0"))
+    float RagdollHitSpeed = 300.f;
+
+    /** 布娃娃瞬间沿车速方向附加的速度变化量（cm/s，按速度变化施加，不受质量影响） */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BeimingCharacter|HitRagdoll", meta = (ClampMin = "0.0"))
+    float RagdollImpulse = 600.f;
+
+    /** 倒地后自动爬起的延迟秒数（<=0 表示保持倒地不恢复） */
+    UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BeimingCharacter|HitRagdoll", meta = (ClampMin = "0.0"))
+    float RagdollRecoverDelay = 5.f;
+
+    /** 当前是否处于布娃娃状态 */
+    UPROPERTY(VisibleAnywhere, Category = "BeimingCharacter|HitRagdoll")
+    bool bIsRagdolled = false;
+
 private:
     void OnAttackPressed();
+
+    void EnterRagdoll(const FVector& ImpulseDir);
+    void RecoverFromRagdoll();
+
+    /** 布娃娃前记录的动画蓝图类，爬起时恢复 */
+    UPROPERTY(Transient)
+    TSubclassOf<UAnimInstance> OriginalAnimClass;
+
+    FTimerHandle RagdollRecoverTimer;
 
     /** BeginPlay 时加载好的攻击蒙太奇（与 AttackMontageAssets 一一对应，加载失败的跳过） */
     UPROPERTY(Transient)

@@ -17,6 +17,9 @@ ABeimingCharacter::ABeimingCharacter()
     // 胶囊体尺寸与模板人物对齐（高约 1.8m）
     GetCapsuleComponent()->SetCapsuleSize(35.f, 96.f);
 
+    // BEIMING patch: 开启胶囊体刚体碰撞通知——被车等物理刚体撞击时才会回调 NotifyHit
+    GetCapsuleComponent()->SetNotifyRigidBodyCollision(true);
+
     // 朝向跟随镜头（Strafe 模式，与模板 ABP_Unarmed 的方向性动画配套）：
     // 人物朝向即控制器水平朝向，移动方向相对朝向决定播放 前/后/左/右 动画。
     // 不可打开 bOrientRotationToMovement，否则永远是前进动画、静止转身变成转圈
@@ -189,4 +192,98 @@ void ABeimingCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
     PlayerInputComponent->BindKey(EKeys::SpaceBar, IE_Released, this, &ACharacter::StopJumping);
     PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ABeimingCharacter::OnAttackPressed);
     UE_LOG(LogTemp, Log, TEXT("[AtkTrace] SetupPlayerInputComponent: 左键挥拳绑定完成（Possess 时调用，Pawn=%s）"), *GetName());
+}
+
+// ===== BEIMING patch: 载具撞击布娃娃 =====
+// 角色胶囊是运动学碰撞体且永远阻挡（CharacterMovement 不参与物理模拟），
+// 车撞上来等于撞一堵墙。这里在高速撞击时整体切换为物理刚体（ragdoll），
+// 让车的动量能把人撞飞；倒地 RagdollRecoverDelay 秒后自动恢复站立。
+
+void ABeimingCharacter::NotifyHit(UPrimitiveComponent* MyComp, AActor* Other, UPrimitiveComponent* OtherComp,
+                                  bool bSelfMoved, FVector HitLocation, FVector HitNormal,
+                                  FVector NormalImpulse, const FHitResult& Hit)
+{
+    Super::NotifyHit(MyComp, Other, OtherComp, bSelfMoved, HitLocation, HitNormal, NormalImpulse, Hit);
+
+    if (bIsRagdolled || !Other || !OtherComp)
+    {
+        return;
+    }
+
+    // 用撞击方速度判断撞击强度（角色自身静止，NormalImpulse 对运动学接触不可靠）
+    const FVector OtherVel = Other->GetVelocity();
+    if (OtherVel.Size() < RagdollHitSpeed)
+    {
+        return;
+    }
+
+    EnterRagdoll(OtherVel.GetSafeNormal());
+}
+
+void ABeimingCharacter::EnterRagdoll(const FVector& ImpulseDir)
+{
+    if (bIsRagdolled)
+    {
+        return;
+    }
+    bIsRagdolled = true;
+
+    // 掐断移动逻辑，避免运动学胶囊与布娃娃网格互相拉扯
+    GetCharacterMovement()->StopMovementImmediately();
+    GetCharacterMovement()->DisableMovement();
+
+    // 胶囊体退场，碰撞交给物理网格（车身可穿过倒地身体，不会被再次顶停）
+    GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+
+    if (USkeletalMeshComponent* SkelMesh = GetMesh())
+    {
+        OriginalAnimClass = SkelMesh->GetAnimClass();
+        SkelMesh->SetCollisionProfileName(TEXT("Ragdoll"));
+        SkelMesh->SetSimulatePhysics(true);
+        SkelMesh->WakeAllRigidBodies();
+        // 沿车速方向补一脚冲量（按速度变化施加，撞击越狠飞得越远）
+        if (!ImpulseDir.IsNearlyZero())
+        {
+            SkelMesh->AddImpulse(ImpulseDir * RagdollImpulse, NAME_None, true);
+        }
+    }
+
+    if (RagdollRecoverDelay > 0.f)
+    {
+        GetWorldTimerManager().SetTimer(RagdollRecoverTimer, this,
+            &ABeimingCharacter::RecoverFromRagdoll, RagdollRecoverDelay, false);
+    }
+}
+
+void ABeimingCharacter::RecoverFromRagdoll()
+{
+    if (!bIsRagdolled)
+    {
+        return;
+    }
+    bIsRagdolled = false;
+
+    if (USkeletalMeshComponent* SkelMesh = GetMesh())
+    {
+        SkelMesh->SetSimulatePhysics(false);
+        SkelMesh->SetCollisionProfileName(TEXT("CharacterMesh"));
+        // 从倒地姿态拉回胶囊体内的标准位姿（BeginPlay 用的是同一组偏移/偏航参数）
+        SkelMesh->AttachToComponent(GetCapsuleComponent(),
+            FAttachmentTransformRules::KeepWorldTransform);
+        SkelMesh->SetRelativeLocation(MeshOffset);
+        SkelMesh->SetRelativeRotation(FRotator(0.f, MeshYaw, 0.f));
+        if (OriginalAnimClass)
+        {
+            SkelMesh->SetAnimInstanceClass(OriginalAnimClass);
+        }
+    }
+
+    GetCapsuleComponent()->SetCollisionProfileName(TEXT("Pawn"));
+    GetCharacterMovement()->SetMovementMode(MOVE_Walking);
+}
+
+void ABeimingCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+    GetWorldTimerManager().ClearTimer(RagdollRecoverTimer);
+    Super::EndPlay(EndPlayReason);
 }
