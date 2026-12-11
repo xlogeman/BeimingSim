@@ -1,7 +1,7 @@
 #include "Character/UI/CharacterInventoryWidget.h"
 
 #include "Character/UI/InventorySlotWidget.h"
-#include "Drone/UI/ControlSwitchStyle.h"
+#include "Switch/UI/ControlSwitchStyle.h"
 #include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Styling/CoreStyle.h"

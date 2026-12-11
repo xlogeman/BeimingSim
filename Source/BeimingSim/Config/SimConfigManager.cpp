@@ -2,7 +2,7 @@
 #include "Config/UI/SimEnvironmentWidget.h"
 #include "Config/UI/SimSettingsWidget.h"
 #include "UI/Common/SimRebuildOverlay.h"
-#include "Drone/ControlTargetSwitcher.h"
+#include "Switch/ControlTargetSwitcher.h"
 #include "Drone/Services/DroneAirframeHotSwap.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"

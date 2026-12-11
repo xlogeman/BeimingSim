@@ -1,5 +1,5 @@
-#include "Drone/UI/ControlTargetSwitchWidget.h"
-#include "Drone/UI/ControlSwitchStyle.h"
+#include "Switch/UI/ControlTargetSwitchWidget.h"
+#include "Switch/UI/ControlSwitchStyle.h"
 #include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"

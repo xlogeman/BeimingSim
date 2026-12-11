@@ -1,4 +1,4 @@
-#include "Drone/Services/PawnThumbnailService.h"
+#include "Switch/Services/PawnThumbnailService.h"
 
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/TextureRenderTarget2D.h"

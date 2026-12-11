@@ -1,6 +1,6 @@
-#include "Drone/Services/PawnThumbnailLifecycle.h"
+#include "Switch/Services/PawnThumbnailLifecycle.h"
 
-#include "Drone/Services/PawnThumbnailService.h"
+#include "Switch/Services/PawnThumbnailService.h"
 #include "Engine/TextureRenderTarget2D.h"
 #include "Engine/World.h"
 #include "GameFramework/Actor.h"

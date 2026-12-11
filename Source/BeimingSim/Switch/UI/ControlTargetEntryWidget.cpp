@@ -1,6 +1,6 @@
-#include "Drone/UI/ControlTargetEntryWidget.h"
+#include "Switch/UI/ControlTargetEntryWidget.h"
 
-#include "Drone/UI/ControlSwitchStyle.h"
+#include "Switch/UI/ControlSwitchStyle.h"
 #include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Styling/CoreStyle.h"

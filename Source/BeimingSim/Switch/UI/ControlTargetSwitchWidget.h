@@ -3,8 +3,8 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Drone/Types/DroneTypes.h"
-#include "Drone/UI/ControlTargetEntryWidget.h"
-#include "Drone/UI/ControlTargetCategoryWidget.h"
+#include "Switch/UI/ControlTargetEntryWidget.h"
+#include "Switch/UI/ControlTargetCategoryWidget.h"
 #include "ControlTargetSwitchWidget.generated.h"
 
 class UBorder;

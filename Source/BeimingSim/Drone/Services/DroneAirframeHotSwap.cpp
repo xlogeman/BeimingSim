@@ -6,7 +6,7 @@
 #include "Misc/Paths.h"
 
 // 机型 settings 文件解析（与 Tab 切换回退逻辑共用一套）
-#include "Drone/Services/DroneSettingsSwitcher.h"
+#include "Switch/Services/DroneSettingsSwitcher.h"
 // AirSim 侧：SimMode（暂停物理）、PawnSimApi（相机/灯光刷新）、
 // MultirotorPawnSimApi（物理参数+传感器热换装）、SimHUD（生效文件名）
 #include "SimHUD/SimHUD.h"

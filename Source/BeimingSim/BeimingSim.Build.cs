@@ -16,8 +16,8 @@ public class BeimingSim : ModuleRules
 
 		PrivateDependencyModuleNames.AddRange(new string[] { "AIModule", "NavigationSystem", "GameplayTasks", "Slate", "SlateCore" });
 
-		// Source 按功能分子目录（Core/Camera/Character/Config/Drone/Walker/UI），
-		// Config 与 Drone 内部再按 Types/Data|Services/UI 细分。
+		// Source 按功能分子目录（Core/Camera/Character/Config/Drone/Switch/Car/Walker），
+		// Drone/Switch/Config 内部再按 Types/Services|Data/UI 细分。
 		// 代码中以 "Core/xxx.h" 这种模块根相对路径 include，需把模块根目录加入搜索路径。
 		PrivateIncludePaths.Add(ModuleDirectory);
 		

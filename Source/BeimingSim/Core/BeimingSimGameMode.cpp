@@ -1,6 +1,6 @@
 #include "BeimingSimGameMode.h"
 #include "Core/BeimingSimPlayerController.h"
-#include "Drone/ControlTargetSwitcher.h"
+#include "Switch/ControlTargetSwitcher.h"
 #include "Config/SimConfigManager.h"
 #include "Camera/PiP/CameraPiPManager.h"
 #include "Engine/World.h"

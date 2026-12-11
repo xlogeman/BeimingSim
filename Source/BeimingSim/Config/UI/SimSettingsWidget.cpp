@@ -2,7 +2,7 @@
 #include "Config/SimConfigManager.h"
 #include "Config/UI/SimAddDeviceTabWidget.h"
 #include "Config/UI/SimConfirmDialogWidget.h"
-#include "Drone/ControlTargetSwitcher.h"
+#include "Switch/ControlTargetSwitcher.h"
 #include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
