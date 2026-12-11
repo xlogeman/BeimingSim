@@ -6,7 +6,7 @@
 #include "Misc/Paths.h"
 
 // 机型 settings 文件解析（与 Tab 切换回退逻辑共用一套）
-#include "Switch/Services/DroneSettingsSwitcher.h"
+#include "Switch/Services/SettingsFileSwitcher.h"
 // AirSim 侧：SimMode（暂停物理）、PawnSimApi（相机/灯光刷新）、
 // MultirotorPawnSimApi（物理参数+传感器热换装）、SimHUD（生效文件名）
 #include "SimHUD/SimHUD.h"
@@ -168,8 +168,8 @@ namespace
 
 bool FDroneAirframeHotSwap::SwapToModel(UWorld* World, const FString& ModelName)
 {
-    // 机型专属 settings 文件存在则用之，否则回退共用 settings.json（与老路线一致）
-    const FString TargetFile = FDroneSettingsSwitcher::ResolveSettingsFileName(ModelName);
+    // 机型专属 settings 文件存在则用之，否则回退默认 settings_drone.json（与老路线一致）
+    const FString TargetFile = FSettingsFileSwitcher::ResolveSettingsFileName(ModelName);
 
     // 先热换装，成功后再把 HUD 的"生效 settings 文件"指向该机型：
     // 后续配置面板保存/回读落到正确文件
@@ -194,5 +194,5 @@ bool FDroneAirframeHotSwap::HotApplyActiveSettingsFile(UWorld* World)
         return false;
     }
     const FString ActiveFile = HUD->GetActiveSettingsFileName();
-    return HotSwapFromFile(World, ActiveFile.IsEmpty() ? TEXT("settings.json") : ActiveFile);
+    return HotSwapFromFile(World, ActiveFile.IsEmpty() ? TEXT("settings_drone.json") : ActiveFile);
 }

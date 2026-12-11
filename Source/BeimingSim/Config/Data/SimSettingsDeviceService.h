@@ -8,7 +8,7 @@ class FSimSettingsRepository;
 /**
  * settings.json 载具设备增删服务：向 Vehicles.<VehicleName>.Sensors/Cameras
  * 添加传感器/相机、重名预检、按保护规则删除（必备传感器 Enabled 强约束、bSynthetic 条目）。
- * 只负责单次落盘（自动备份 .bak），生效由调用方统一热换装。
+ * 只负责单次落盘，生效由调用方统一热换装。
  * 读写文件时通过 FSimSettingsRepository，不直接访问 UI 或 World。
  */
 class FSimSettingsDeviceService

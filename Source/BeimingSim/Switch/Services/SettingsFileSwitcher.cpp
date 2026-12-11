@@ -1,4 +1,4 @@
-#include "Switch/Services/DroneSettingsSwitcher.h"
+#include "Switch/Services/SettingsFileSwitcher.h"
 
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -8,11 +8,12 @@
 #include "SimMode/SimModeBase.h"
 #include "common/Settings.hpp"
 
-FString FDroneSettingsSwitcher::ResolveSettingsFileName(const FString& ModelName)
+FString FSettingsFileSwitcher::ResolveSettingsFileName(const FString& ModelName)
 {
-    // 每机型一个配置文件（与默认 settings.json 同目录）：
-    //   Documents/AirSim/settings.json          —— 默认/共用配置
-    //   Documents/AirSim/settings_<机型>.json   —— 机型专属配置（可选）
+    // 每个类别/机型一个配置文件（同在 Documents/AirSim 下）：
+    //   Documents/AirSim/settings_drone.json    —— 无人机默认/共用配置（启动生效文件）
+    //   Documents/AirSim/settings_<名>.json     —— 机型/类别专属配置（可选）：
+    //                                              无人机机型为 settings_<机型>.json，车辆为 settings_car.json
     FString SafeName = FPaths::MakeValidFileName(ModelName);
     const FString ModelFileName = FString::Printf(TEXT("settings_%s.json"), *SafeName);
     const FString ModelFilePath = FPaths::ConvertRelativePathToFull(
@@ -22,12 +23,21 @@ FString FDroneSettingsSwitcher::ResolveSettingsFileName(const FString& ModelName
     {
         return ModelFileName;
     }
-    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 未找到 %s，机型 %s 沿用默认 settings.json"),
+    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 未找到 %s，%s 沿用默认 settings_drone.json"),
         *ModelFilePath, *ModelName);
-    return TEXT("settings.json");
+    return TEXT("settings_drone.json");
 }
 
-bool FDroneSettingsSwitcher::SwitchModelSettings(const FString& ModelName)
+bool FSettingsFileSwitcher::ModelSettingsFileExists(const FString& ModelName)
+{
+    FString SafeName = FPaths::MakeValidFileName(ModelName);
+    const FString ModelFileName = FString::Printf(TEXT("settings_%s.json"), *SafeName);
+    const FString ModelFilePath = FPaths::ConvertRelativePathToFull(
+        FString(msr::airlib::Settings::getUserDirectoryFullPath(TCHAR_TO_UTF8(*ModelFileName)).c_str()));
+    return FPaths::FileExists(ModelFilePath);
+}
+
+bool FSettingsFileSwitcher::SwitchModelSettings(const FString& ModelName)
 {
     ASimHUD* HUD = nullptr;
     for (TActorIterator<ASimHUD> It(World); It; ++It)
@@ -42,7 +52,7 @@ bool FDroneSettingsSwitcher::SwitchModelSettings(const FString& ModelName)
         return false;
     }
 
-    // 目标文件由共用解析逻辑决定（机型专属文件存在则用之，否则默认 settings.json）；
+    // 目标文件由共用解析逻辑决定（专属文件存在则用之，否则默认 settings_drone.json）；
     // 配置面板打开时也走同一解析，保证面板编辑的文件与重建生效的文件一致
     const FString TargetFile = ResolveSettingsFileName(ModelName);
 
@@ -57,12 +67,12 @@ bool FDroneSettingsSwitcher::SwitchModelSettings(const FString& ModelName)
     // BEIMING patch: 重建第二阶段（销毁旧 SimMode + 重建）现在延迟 0.5s（见
     // ASimHUD::RecreateSimMode，给 RPC server 辅助关停线程留 quiesce 时间），
     // 因此整体重置延迟到 1.0s，确保落在新 SimMode 创建之后
-    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 机型 %s 切换配置文件为 %s，重建 SimMode"), *ModelName, *TargetFile);
+    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: %s 切换配置文件为 %s，重建 SimMode"), *ModelName, *TargetFile);
     HUD->SetSettingsFileAndRecreate(TargetFile);
     return true;
 }
 
-void FDroneSettingsSwitcher::ResetSimulation(UWorld* World)
+void FSettingsFileSwitcher::ResetSimulation(UWorld* World)
 {
     if (!World)
     {

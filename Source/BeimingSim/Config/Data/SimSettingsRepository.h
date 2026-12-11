@@ -7,7 +7,7 @@
 class UWorld;
 
 /**
- * settings.json 文件与 JSON 访问层：定位当前生效文件、解析/写回（.bak 备份、
+ * settings.json 文件与 JSON 访问层：定位当前生效文件、解析/写回（
  * 同步 AirLib Settings 单例）以及原地重建 SimMode。只依赖 UWorld，不依赖任何 UI。
  */
 class FSimSettingsRepository
@@ -21,7 +21,7 @@ public:
     /** 解析当前 settings.json 为 UE JSON 根对象，失败返回空并填 OutError */
     TSharedPtr<FJsonObject> LoadSettingsRoot(FString* OutError = nullptr) const;
 
-    /** 备份现有文件（.bak）→ 写入新文本 → 同步到 Settings 单例 */
+    /** 写入新文本 → 同步到 Settings 单例 */
     bool PersistSettingsText(const FString& NewText) const;
 
     /** 找到 ASimHUD 并原地重建 SimMode（API server 一并重启） */

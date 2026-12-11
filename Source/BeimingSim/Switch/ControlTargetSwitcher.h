@@ -28,7 +28,7 @@ class UBlendSpace;
  * 纯逻辑已拆到同目录服务：FSwitchTargetDiscovery（扫描、机型类推断）、
  * FDroneAppearanceApplier（换装）、FPawnThumbnailService（拍照）、
  * FThumbnailLifecycle（缩略图临时实例生命周期）、FCharacterSpawnService
- * （人物 Pawn 生成/出生点）、FDroneSettingsSwitcher（配置切换）、
+ * （人物 Pawn 生成/出生点）、FSettingsFileSwitcher（配置切换）、
  * FCharacterAssetPrewarmer（人物资产预热）。
  *
  * 类别切换（BEIMING）：菜单顶部有类别页签（无人机 / 人物 / 车辆占位）。
@@ -129,8 +129,10 @@ public:
 
     /**
      * 车辆类别（BEIMING patch：混合载具）：固定菜单条目。
-     * 点击时若场景中无 ACarPawn，则通过 SimMode createVehicleAtRuntime 现场生成
-     * 一辆 AirSim PhysXCar（settings 单例同步登记，RPC API 随之可用），然后 Possession
+     * 点击时先看 Documents/AirSim/settings_<VehicleSettingsKey>.json 是否存在：
+     * 存在则把生效 settings 文件切过去并重建 SimMode（车按文件里的 Vehicles 条目
+     * 生成，传感器/相机随文件生效），1.0s 后接管；不存在则沿用运行时生成路线
+     * （createVehicleAtRuntime 用默认配置现场生成 PhysXCar）。然后 Possession
      * 切换操控；无人机/地面站控制不受影响（与人物切换同一模式）。
      */
     UPROPERTY(EditAnywhere, Category = "DroneSwitch")
@@ -139,6 +141,10 @@ public:
     /** 运行时生成的车辆载具名（settings/RPC API 中的 vehicle_name） */
     UPROPERTY(EditAnywhere, Category = "DroneSwitch")
     FString VehicleSpawnName = TEXT("BeimingCar1");
+
+    /** 车辆类别专属配置名：settings_<此名>.json（即 settings_car.json）存在时点击车辆即切换该文件 */
+    UPROPERTY(EditAnywhere, Category = "DroneSwitch")
+    FString VehicleSettingsKey = TEXT("car");
 
 private:
     void CreateWidgetInternal();
@@ -150,8 +156,14 @@ private:
     bool IsPiPMenuOpen() const;
     /** 切到人物操控：Possession 换对象，无人机不销毁、地面站控制不受影响 */
     void SwitchToCharacter(int32 Index);
-    /** 切到车辆操控：场景无车时现场生成一辆 PhysXCar（混合载具补丁），再 Possession */
+    /** 切到车辆操控：settings_car.json 存在则切文件重建（车按配置生成），否则现场生成 PhysXCar，再 Possession */
     void SwitchToVehicle();
+    /** 车辆配置文件重建 SimMode 之后的接管阶段：整体重置 → 找车（无则现场生成）→ Possession */
+    void FinishVehicleSwitch();
+    /** 找车（无则通过 SimMode createVehicleAtRuntime 用默认配置现场生成），失败返回 false */
+    bool EnsureCarPawn(ACarPawn*& OutCar);
+    /** Possession 接管车辆 + 车载相机 ViewTarget + 输入模式 + 菜单高亮（EnsureCarPawn 成功后调用） */
+    void PossessVehicle(ACarPawn* Car);
     /** 切回无人机操控：恢复切入前的 CameraDirector 视图模式与载具输入态 */
     void SwitchToDrone();
     UFUNCTION()

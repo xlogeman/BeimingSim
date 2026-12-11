@@ -448,7 +448,7 @@ bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
         }
     }
 
-    // 序列化（美化缩进）→ 备份 → 落盘（生效由调用方统一热换装）
+    // 序列化（美化缩进）→ 落盘（生效由调用方统一热换装）
     FString OutText;
     FSimSettingsRepository::SerializeSettings(Root, OutText);
 

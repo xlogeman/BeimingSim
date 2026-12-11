@@ -21,7 +21,7 @@ public:
     void GetEntryList(TArray<FSimSettingsEntry>& OutEntries) const;
     void GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSettingParam>& OutParams) const;
     /**
-     * 写回某个条目的参数（Type==3 的只读项自动跳过），自动备份 .bak。
+     * 写回某个条目的参数（Type==3 的只读项自动跳过）。
      * 只落盘不生效，由调用方在全部条目写完后统一热换装。
      */
     bool ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSettingParam>& Params);

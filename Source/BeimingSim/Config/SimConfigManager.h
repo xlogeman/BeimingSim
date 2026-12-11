@@ -20,7 +20,7 @@ class USimRebuildOverlay;
  *
  * 本类只做面板生命周期、按键绑定与调用转发；具体实现分在三个服务里：
  * - FSimEnvironmentController：天气/风/暂停/时间预设的运行时 setter（通道 A，即时生效）；
- * - FSimSettingsRepository：settings.json 路径、JSON 解析/写回、.bak 备份、SimMode 重建；
+ * - FSimSettingsRepository：settings.json 路径、JSON 解析/写回、SimMode 重建；
  * - FSimSettingsEntryService：条目枚举、参数读写策略（必备传感器 Enabled 强约束、相机 FOV）；
  * - FSimSettingsDeviceService：载具设备增删（传感器/相机的落盘写入与删除保护规则）。
  *
@@ -28,7 +28,7 @@ class USimRebuildOverlay;
  * - USimEnvironmentWidget（O 键呼出）：环境调整——天气/风/暂停/时间模拟
  *   即时生效（UWeatherLib 与 ASimModeBase 的运行时 setter）；
  * - USimSettingsWidget（机型菜单各条目"设置"按钮呼出，屏幕居中）：settings.json 对象级编辑
- *   ——写回文件（自动备份 .bak）→ FDroneAirframeHotSwap::HotApplyActiveSettingsFile 原地热换装
+ *   ——写回文件 → FDroneAirframeHotSwap::HotApplyActiveSettingsFile 原地热换装
  *   生效（设备热插拔，无卡顿）；热生效失败回退 ASimHUD::RecreateSimMode() 重建路线。
  *   各载具相机条目支持 FOV 编辑（相机参数归属相机条目）。
  */
@@ -74,7 +74,7 @@ public:
     void GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSettingParam>& OutParams) const;
 
     /**
-     * 写回某个条目的参数（只落盘不生效，自动备份 .bak），成功后联动把外观切到面板关联机型；
+     * 写回某个条目的参数（只落盘不生效），成功后联动把外观切到面板关联机型；
      * 生效由调用方调 ApplySavedSettingsHot 统一热换装。
      * 必备传感器的 Enabled 强制为 true（历史配置为 false 时一并纠正，且不接受写回）。
      */

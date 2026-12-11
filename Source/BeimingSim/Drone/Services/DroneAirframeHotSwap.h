@@ -27,7 +27,7 @@ class FDroneAirframeHotSwap
 public:
     /**
      * Tab 菜单切机型：按机型显示名解析 settings_<机型>.json（不存在则回退
-     * settings.json）并热换装。同时把 HUD 的"生效 settings 文件"指向该机型
+     * settings_drone.json）并热换装。同时把 HUD 的"生效 settings 文件"指向该机型
      * （后续配置面板编辑落到正确文件）。外观网格换装由调用方完成。
      *
      * @param ModelName 菜单显示名（X050/X100/X300/AirSim 等）

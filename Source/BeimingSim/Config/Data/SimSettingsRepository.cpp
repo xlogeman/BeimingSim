@@ -1,7 +1,6 @@
 #include "Config/Data/SimSettingsRepository.h"
 
 #include "EngineUtils.h"
-#include "HAL/PlatformFileManager.h"
 #include "Misc/FileHelper.h"
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
@@ -159,9 +158,6 @@ bool FSimSettingsRepository::PersistSettingsText(const FString& NewText) const
         return false;
     }
 
-    // 写前备份，防止写坏后无配置可用（AirSim 读不到合法 settings 会自动生成默认文件）
-    IPlatformFile& PlatformFile = FPlatformFileManager::Get().GetPlatformFile();
-    PlatformFile.CopyFile(*(JsonPath + TEXT(".bak")), *JsonPath);
     if (!FFileHelper::SaveStringToFile(NewText, *JsonPath))
     {
         UE_LOG(LogTemp, Warning, TEXT("SimConfig: settings.json 写入失败"));

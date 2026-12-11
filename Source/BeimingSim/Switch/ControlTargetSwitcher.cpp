@@ -9,7 +9,7 @@
 #include "Switch/Services/CharacterSpawnService.h"
 // BEIMING hotswap: 机身热换装路线（beiming.HotSwapEnabled=1 时使用）
 #include "Drone/Services/DroneAirframeHotSwap.h"
-#include "Switch/Services/DroneSettingsSwitcher.h"
+#include "Switch/Services/SettingsFileSwitcher.h"
 #include "Character/Services/CharacterAssetPrewarmer.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -342,14 +342,14 @@ void AControlTargetSwitcher::OpenSettingsPanel(int32 ModelIndex)
     // 配置面板回读/写回/保存重建全部落在 HUD 的"生效 settings 文件"上（而非点击的机型），
     // 所以打开面板前先把生效文件指向目标机型的配置文件：
     //   - 存在 settings_<机型>.json → 面板编辑机型专属文件，保存重建即重建该机型
-    //   - 不存在 → 面板编辑共用 settings.json（与机型切换的回退逻辑一致）
+    //   - 不存在 → 面板编辑默认 settings_drone.json（与机型切换的回退逻辑一致）
     // 注意：此处只改文件名、不重建 SimMode（正在飞的载具不受影响），
     // 实际重建延迟到"保存并重建"或下次机型切换时发生
     const FString PreferEntryName = DisplayNames.IsValidIndex(ModelIndex)
         ? DisplayNames[ModelIndex] : FString();
     if (!PreferEntryName.IsEmpty())
     {
-        const FString TargetFile = FDroneSettingsSwitcher::ResolveSettingsFileName(PreferEntryName);
+        const FString TargetFile = FSettingsFileSwitcher::ResolveSettingsFileName(PreferEntryName);
         bool bSwitched = false;
         for (TActorIterator<ASimHUD> It(GetWorld()); It; ++It)
         {
@@ -506,7 +506,7 @@ void AControlTargetSwitcher::ApplyModel(int32 Index)
     {
         // 换外观后按机型切换 settings 文件并整体重置（等效重新点击 Play）：
         // 存在 settings_<机型>.json 时传感器/PhysicsParams 等按新机型配置重建生效
-        FDroneSettingsSwitcher SettingsSwitcher(GetWorld());
+        FSettingsFileSwitcher SettingsSwitcher(GetWorld());
         if (SettingsSwitcher.SwitchModelSettings(Name))
         {
             // 重建会卡顿（旧 SimMode 销毁 + 强 GC）：先亮出转圈提示框，重建完成后自动淡出
@@ -519,7 +519,7 @@ void AControlTargetSwitcher::ApplyModel(int32 Index)
             GetWorldTimerManager().SetTimer(ModelSettingsResetTimer,
                 FTimerDelegate::CreateWeakLambda(this, [this]()
                 {
-                    FDroneSettingsSwitcher::ResetSimulation(GetWorld());
+                    FSettingsFileSwitcher::ResetSimulation(GetWorld());
                 }), 1.0f, false);
         }
     }
@@ -671,58 +671,137 @@ void AControlTargetSwitcher::SwitchToVehicle()
     {
         return;
     }
-    ACarPawn* Car = FindCarPawn();
-    if (!Car)
+    // 切走前记录当前相机视图模式（如 SpringArmChase 追拍），切回无人机时原样恢复；
+    // 注意必须先记录再改 ActiveCategory，否则下方 PossessVehicle 会因类别判断跳过记录
+    if (ABeimingSimPlayerController* MyPC = Cast<ABeimingSimPlayerController>(PC))
     {
-        // 场景无车：通过 SimMode 运行时生成一辆 PhysXCar（settings 单例与
-        // ApiProvider 同步登记，RPC API 立即可用，flylab 可直接接管）。
-        // 出生点取无人机位置旁的地面上方一点，避免与障碍重叠；找不到 SimMode
-        // （尚未初始化）时报错返回，下次点击重试
-        ASimModeBase* SimMode = nullptr;
-        for (TActorIterator<ASimModeBase> It(GetWorld()); It; ++It)
+        if (ActiveCategory != EControlCategory::Vehicle)
         {
-            SimMode = *It;
-            break;
+            MyPC->CaptureDirectorViewMode();
         }
-        if (!SimMode)
-        {
-            UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 SimMode，无法生成车辆，请稍后重试"));
-            return;
-        }
-        msr::airlib::Pose SpawnPose;
-        if (AFlyingPawn* Drone = FindDronePawn())
-        {
-            const auto& Ned = SimMode->getGlobalNedTransform();
-            // 无人机后方 8m、离地 2m（NED z 向下为正），朝向与无人机一致偏 180°
-            const FVector Back = Drone->GetActorLocation()
-                - Drone->GetActorForwardVector() * 800.f + FVector(0, 0, 200.f);
-            SpawnPose.position = Ned.toGlobalNed(Back);
-            const auto& DronePose = Ned.toGlobalNed(Drone->GetActorTransform());
-            SpawnPose.orientation = DronePose.orientation;
-        }
-        const std::string VehicleName = TCHAR_TO_UTF8(*VehicleSpawnName);
-        if (!SimMode->createVehicleAtRuntime(VehicleName, "physxcar", SpawnPose, ""))
-        {
-            UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 车辆 %s 生成失败（查看 AirSim 日志）"),
-                *VehicleSpawnName);
-            return;
-        }
-        Car = FindCarPawn();
-        if (!Car)
-        {
-            // createVehicleAtRuntime 同步生成 Pawn，到这里必然存在
-            UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 车辆已登记但未找到 ACarPawn"));
-            return;
-        }
-        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 已生成车辆 %s（physxcar）"), *VehicleSpawnName);
     }
 
-    // 跨类别切换统一走 Possession：车常驻场景，无人机/地面站控制不受影响
-    ABeimingSimPlayerController* MyPC = Cast<ABeimingSimPlayerController>(PC);
-    if (MyPC && ActiveCategory != EControlCategory::Vehicle)
+    // BEIMING patch: 车辆配置文件路线 —— Documents/AirSim/settings_car.json 存在时，
+    // 点击车辆先把生效 settings 文件切过去并重建 SimMode（车按文件里的 Vehicles
+    // 条目生成，传感器/相机随文件生效），1.0s 后在新 SimMode 上接管；
+    // 文件不存在则保持运行时生成路线（createVehicleAtRuntime 用默认配置现场生成）
+    if (FSettingsFileSwitcher::ModelSettingsFileExists(VehicleSettingsKey))
     {
-        MyPC->CaptureDirectorViewMode();
+        FSettingsFileSwitcher Switcher(GetWorld());
+        if (Switcher.SwitchModelSettings(VehicleSettingsKey))
+        {
+            // 重建会卡顿（旧 SimMode 销毁 + 强 GC）：先亮出转圈提示框，重建完成后自动淡出
+            for (TActorIterator<ASimConfigManager> It(GetWorld()); It; ++It)
+            {
+                It->BeginRebuildNotify();
+                break;
+            }
+            // 先把菜单与高亮切到车辆类别（接管延迟到重建完成后，见 FinishVehicleSwitch）
+            ActiveCategory = EControlCategory::Vehicle;
+            if (MenuWidget)
+            {
+                MenuWidget->SetCategory(2);
+                MenuWidget->HighlightVehicle(0);
+            }
+            // SimHUD 重建第二阶段延迟 0.5s，接管延后到 1.0s 确保落在新 SimMode 创建后
+            GetWorldTimerManager().SetTimer(ModelSettingsResetTimer,
+                FTimerDelegate::CreateWeakLambda(this, [this]()
+                {
+                    FSettingsFileSwitcher::ResetSimulation(GetWorld());
+                    FinishVehicleSwitch();
+                }), 1.0f, false);
+            return;
+        }
+        // 生效文件已是 settings_car.json（如重复点击车辆）：跳过重建，直接接管
     }
+
+    // 运行时生成路线：找车（无则现场生成）后立即接管
+    ACarPawn* Car = nullptr;
+    if (!EnsureCarPawn(Car))
+    {
+        return;
+    }
+    PossessVehicle(Car);
+}
+
+bool AControlTargetSwitcher::EnsureCarPawn(ACarPawn*& OutCar)
+{
+    OutCar = FindCarPawn();
+    if (OutCar)
+    {
+        return true;
+    }
+    // 场景无车：通过 SimMode 运行时生成一辆 PhysXCar（settings 单例与
+    // ApiProvider 同步登记，RPC API 立即可用，flylab 可直接接管）。
+    // 出生点取无人机位置旁的地面上方一点，避免与障碍重叠；找不到 SimMode
+    // （尚未初始化）时报错返回，下次点击重试
+    ASimModeBase* SimMode = nullptr;
+    for (TActorIterator<ASimModeBase> It(GetWorld()); It; ++It)
+    {
+        SimMode = *It;
+        break;
+    }
+    if (!SimMode)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 SimMode，无法生成车辆，请稍后重试"));
+        return false;
+    }
+    msr::airlib::Pose SpawnPose;
+    if (AFlyingPawn* Drone = FindDronePawn())
+    {
+        const auto& Ned = SimMode->getGlobalNedTransform();
+        // 无人机后方 8m、离地 2m（NED z 向下为正），朝向与无人机一致偏 180°
+        const FVector Back = Drone->GetActorLocation()
+            - Drone->GetActorForwardVector() * 800.f + FVector(0, 0, 200.f);
+        SpawnPose.position = Ned.toGlobalNed(Back);
+        const auto& DronePose = Ned.toGlobalNed(Drone->GetActorTransform());
+        SpawnPose.orientation = DronePose.orientation;
+    }
+    const std::string VehicleName = TCHAR_TO_UTF8(*VehicleSpawnName);
+    if (!SimMode->createVehicleAtRuntime(VehicleName, "physxcar", SpawnPose, ""))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 车辆 %s 生成失败（查看 AirSim 日志）"),
+            *VehicleSpawnName);
+        return false;
+    }
+    OutCar = FindCarPawn();
+    if (!OutCar)
+    {
+        // createVehicleAtRuntime 同步生成 Pawn，到这里必然存在
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 车辆已登记但未找到 ACarPawn"));
+        return false;
+    }
+    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 已生成车辆 %s（physxcar）"), *VehicleSpawnName);
+    return true;
+}
+
+void AControlTargetSwitcher::FinishVehicleSwitch()
+{
+    // 重建后的接管阶段：车已按 settings_car.json 的 Vehicles 条目随 SimMode 生成；
+    // 文件里没配车或名字对不上时兜底现场生成
+    APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    if (!PC)
+    {
+        return;
+    }
+    ACarPawn* Car = nullptr;
+    if (!EnsureCarPawn(Car))
+    {
+        return;
+    }
+    PossessVehicle(Car);
+}
+
+void AControlTargetSwitcher::PossessVehicle(ACarPawn* Car)
+{
+    APlayerController* PC = GetWorld()->GetFirstPlayerController();
+    if (!PC || !Car)
+    {
+        return;
+    }
+    // 跨类别切换统一走 Possession：车常驻场景，无人机/地面站控制不受影响。
+    // 视图模式记录已在 SwitchToVehicle 入口完成（须先于 ActiveCategory 修改）
+    ABeimingSimPlayerController* MyPC = Cast<ABeimingSimPlayerController>(PC);
     PC->Possess(Car);
     // 视角用车载相机（驾驶位优先）：ViewTarget 指向 APIPCamera 并打开屏幕显示；
     // 切走时在 SwitchToDrone/SwitchToCharacter 关掉，避免双重渲染
@@ -769,6 +848,24 @@ void AControlTargetSwitcher::SwitchToDrone()
     {
         VehicleViewCamera->disableMain();
         VehicleViewCamera = nullptr;
+    }
+    // 从车辆切回：把 HUD 生效 settings 文件指回当前机型的配置文件
+    // （点击车辆时可能已切到 settings_car.json；此处仅改文件名不重建，
+    // 后续机型热换装与配置面板读写按机型文件进行）
+    if (ActiveCategory == EControlCategory::Vehicle && DisplayNames.IsValidIndex(GetCurrentModelIndex()))
+    {
+        const FString& ModelName = DisplayNames[GetCurrentModelIndex()];
+        const FString DroneFile = FSettingsFileSwitcher::ResolveSettingsFileName(ModelName);
+        for (TActorIterator<ASimHUD> It(GetWorld()); It; ++It)
+        {
+            if (!It->GetActiveSettingsFileName().Equals(DroneFile, ESearchCase::IgnoreCase))
+            {
+                It->SetActiveSettingsFileName(DroneFile);
+                UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 生效 settings 文件切回 %s（机型 %s）"),
+                    *DroneFile, *ModelName);
+            }
+            break;
+        }
     }
     AFlyingPawn* Drone = FindDronePawn();
     APlayerController* PC = GetWorld()->GetFirstPlayerController();
