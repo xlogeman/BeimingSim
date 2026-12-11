@@ -398,6 +398,8 @@ void USimSettingsWidget::RebuildParamRows()
     {
         Manager->GetEntryParams(CurrentEntryRef, EntryParams);
     }
+    // 记录本批参数行的来源文件：暂存裁决用它判断"行是否仍属于当前生效文件"
+    RowsBuiltFilePath = Manager.IsValid() ? Manager->GetSettingsFilePath() : FString();
 
     // 有本条目的暂存修改（此前编辑过又切走）时，用暂存值覆盖回显，保证切换不丢改动
     if (const FSimPendingEntryEdit* Pending = PendingEdits.Find(CurrentEntryRef.DisplayName))
@@ -611,11 +613,17 @@ void USimSettingsWidget::StashCurrentEntryEdits()
     }
     // 生效文件被切换（机型"设置"按钮）后，旧文件的暂存修改不再适用，直接作废
     const FString CurrentFile = Manager.IsValid() ? Manager->GetSettingsFilePath() : FString();
-    if (PendingEdits.Num() > 0 && CurrentFile != PendingEditsFilePath)
+    if (CurrentFile != PendingEditsFilePath)
     {
         PendingEdits.Reset();
+        PendingEditsFilePath = CurrentFile;
     }
-    PendingEditsFilePath = CurrentFile;
+    // 行属于旧文件（切换生效文件后的首次裁决）：行值反映的是旧文件的显示+编辑，
+    // 不得当作新文件的暂存（否则旧机型的编辑会覆盖新机型的显示与写回）
+    if (CurrentFile != RowsBuiltFilePath)
+    {
+        return;
+    }
 
     TArray<FSimSettingParam> Edited;
     if (CollectEditedParams(Edited))

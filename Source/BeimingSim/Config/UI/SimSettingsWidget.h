@@ -201,6 +201,10 @@ private:
     TMap<FString, FSimPendingEntryEdit> PendingEdits;
     /** 暂存修改所属的 settings 文件路径：机型"设置"按钮会切换生效文件，换文件后旧暂存作废 */
     FString PendingEditsFilePath;
+    /** 当前参数行（EntryParams/ParamRows）构建时的生效文件路径：行总是反映"某个文件
+     * 的某次快照 + 用户编辑"，切换生效文件后旧行不再属于当前文件，其编辑值不得
+     * 暂存（否则会把上一个机型的编辑覆盖到新机型的显示/写回上） */
+    FString RowsBuiltFilePath;
 
     /** 面板关联机型（机型条目"设置"按钮呼出时记录），标题始终显示它，随条目切换不丢失 */
     FString PanelModelName;
