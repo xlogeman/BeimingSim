@@ -82,7 +82,14 @@ void FSettingsFileSwitcher::ResetSimulation(UWorld* World)
     // 初始起飞位姿（TeleportPhysics）并重置飞控与物理引擎，效果等同重新点击 Play
     for (TActorIterator<ASimModeBase> It(World); It; ++It)
     {
-        It->reset();
+        // BEIMING fix: reset() 会清空传感器内部状态（如 GPS DelayLine 的 std::list），
+        // 必须先暂停物理并等物理线程当前一拍执行完，否则与 worldUpdatorAsync 线程
+        // 并发访问同一 list → UAF（EXCEPTION_ACCESS_VIOLATION reading 0xffffffff...）
+        ASimModeBase* SimMode = *It;
+        SimMode->pause(true);
+        SimMode->waitForPhysicsDrain();
+        SimMode->reset();
+        SimMode->pause(false);
         return;
     }
     UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 AirSim SimMode，跳过位置重置"));

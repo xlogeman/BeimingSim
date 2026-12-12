@@ -7,6 +7,7 @@
 #include "common/Common.hpp"
 #include "UpdatableObject.hpp"
 #include <list>
+#include <mutex>
 
 namespace msr
 {
@@ -40,15 +41,21 @@ namespace airlib
         //*** Start: UpdatableState implementation ***//
         virtual void resetImplementation() override
         {
+            std::lock_guard<std::mutex> locker(mutex_);
             values_.clear();
             times_.clear();
             last_time_ = 0;
             last_value_ = T();
         }
 
+        // BEIMING fix: DelayLine 会被物理线程 update/push 与游戏线程 reset 并发访问，
+        // std::list 无任何同步——并发 clear/pop/push 会把节点指针写成垃圾，导致
+        // EXCEPTION_ACCESS_VIOLATION reading 0xffffffffffffffff。所有操作统一加锁
         virtual void update(float delta = 0) override
         {
             UpdatableObject::update(delta);
+
+            std::lock_guard<std::mutex> locker(mutex_);
 
             if (!times_.empty() &&
                 ClockBase::elapsedBetween(clock()->nowNanos(), times_.front()) >= delay_) {
@@ -64,15 +71,18 @@ namespace airlib
 
         T getOutput() const
         {
+            std::lock_guard<std::mutex> locker(mutex_);
             return last_value_;
         }
         double getOutputTime() const
         {
+            std::lock_guard<std::mutex> locker(mutex_);
             return last_time_;
         }
 
         void push_back(const T& val, TTimePoint time_offset = 0)
         {
+            std::lock_guard<std::mutex> locker(mutex_);
             values_.push_back(val);
             times_.push_back(clock()->nowNanos() + time_offset);
         }
@@ -81,6 +91,7 @@ namespace airlib
         template <typename TItem>
         using list = std::list<TItem>;
 
+        mutable std::mutex mutex_;
         list<T> values_;
         list<TTimePoint> times_;
         TTimeDelta delay_;

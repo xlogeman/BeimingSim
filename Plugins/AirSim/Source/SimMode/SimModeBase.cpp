@@ -1619,12 +1619,18 @@ void ASimModeBase::setSunRotation(FRotator rotation)
 void ASimModeBase::reset()
 {
     //default implementation
+    // BEIMING fix: reset 会清空各载具传感器内部状态（如 DelayLine 的 std::list），
+    // 必须先暂停物理并等物理线程在途一拍排空，否则与 worldUpdatorAsync 线程
+    // 并发访问传感器 → UAF。pause 标志可保证排空后不再开新拍
+    pause(true);
+    waitForPhysicsDrain();
     UAirBlueprintLib::RunCommandOnGameThread([this]() {
         for (auto& api : getApiProvider()->getVehicleSimApis()) {
             api->reset();
         }
     }, true);
-    
+    pause(false);
+
     FOnResetEvent.Broadcast();
 }
 
