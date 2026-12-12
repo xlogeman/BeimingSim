@@ -40,7 +40,9 @@ void ABeimingSimPlayerController::SetupInputComponent()
 
 void ABeimingSimPlayerController::SwitchChaseDirection(int Direction)
 {
-    if (bFreeFlyActive)
+    // 只有在操控无人机时方向键才切换追拍视角；自由视角/驾驶车/操控人物时不响应，
+    // 避免与车辆的方向键油门/转向绑定同时生效
+    if (bFreeFlyActive || Cast<AFlyingPawn>(GetPawn()) == nullptr)
     {
         return;
     }
