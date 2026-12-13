@@ -1,1 +1,2 @@
-deps/
+# deps/ 目录需要入库(包含 eigen3、MavLinkCom、rpclib 源码)
+!deps/

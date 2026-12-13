@@ -95,3 +95,11 @@ Tools/perf_*.csv
 
 # Tools: 本地辅助脚本不再纳入版本控制
 Tools/
+
+# AirSim 预编译库需要入库(白名单,覆盖上方 x64/Debug/Release/*.lib 规则)
+!Plugins/AirSim/Source/AirLib/lib/
+!Plugins/AirSim/Source/AirLib/lib/x64/
+!Plugins/AirSim/Source/AirLib/lib/x64/Debug/
+!Plugins/AirSim/Source/AirLib/lib/x64/Release/
+!Plugins/AirSim/Source/AirLib/lib/x64/**/*.lib
+*.bak
