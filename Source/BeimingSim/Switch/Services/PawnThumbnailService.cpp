@@ -22,7 +22,7 @@ UTextureRenderTarget2D* FPawnThumbnailService::CaptureThumbnail(AActor* Source)
     const float Radius = FMath::Max3(Bounds.GetExtent().X, Bounds.GetExtent().Y, Bounds.GetExtent().Z);
     const float Dist = FMath::Clamp(Radius * 2.2f, 60.f, 400.f);
     const FVector Center = Bounds.GetCenter();
-    const FVector Offset = FVector(-0.7f, -0.6f, 0.45f).GetSafeNormal() * Dist;
+    const FVector Offset = FVector(0.7f, -0.6f, 0.45f).GetSafeNormal() * Dist;
     Capture->SetWorldLocationAndRotation(Center + Offset, (-Offset).Rotation());
     Capture->FOVAngle = 60.f;
     Capture->CaptureSource = ESceneCaptureSource::SCS_FinalColorLDR;
