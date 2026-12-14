@@ -13,6 +13,7 @@ class UCanvasPanel;
 class UCanvasPanelSlot;
 class UImage;
 class UScrollBox;
+class USizeBox;
 class UTexture;
 class UTextBlock;
 class UVerticalBox;
@@ -118,6 +119,8 @@ protected:
     UFUNCTION() void HandleCharacterBackpack(int32 Index);
     UFUNCTION() void HandleVehicleClicked(int32 Index);
     UFUNCTION() void HandleMapClicked(int32 Index);
+    UFUNCTION() void HandleMapHovered(int32 Index);
+    UFUNCTION() void HandleMapUnhovered();
     UFUNCTION() void HandleCategoryClicked(int32 Index);
     /** 页签行左右箭头：点击后横向滚动页签区，翻看更多类别 */
     UFUNCTION() void HandleTabScrollLeft();
@@ -137,6 +140,8 @@ private:
     void MakeTooltipPanel();
     /** 显示第 Index 个机型的悬停预览弹窗 */
     void ShowTooltip(int32 Index);
+    /** 显示第 Index 个地图条目的悬停弹窗（地图无缩略图，隐藏大图区） */
+    void ShowMapTooltip(int32 Index);
     /** 隐藏悬停预览弹窗 */
     void HideTooltip();
     /** 统一的设置入口：广播机型下标 */
@@ -228,6 +233,10 @@ private:
 
     UPROPERTY()
     TObjectPtr<UImage> TooltipImage = nullptr;
+
+    /** 大图区整体容器（地图条目无缩略图时隐藏） */
+    UPROPERTY()
+    TObjectPtr<USizeBox> TooltipImageBox = nullptr;
 
     UPROPERTY()
     TObjectPtr<UTextBlock> TooltipNameLabel = nullptr;

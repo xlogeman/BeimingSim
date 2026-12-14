@@ -304,10 +304,11 @@ int32 AControlTargetSwitcher::GetCurrentModelIndex() const
 
 int32 AControlTargetSwitcher::GetCurrentMapIndex() const
 {
-    // 当前世界包名（PIE 下会带前缀，去掉后再比对；Standalone 无前缀）
-    FString WorldPackage = GetWorld()->GetOutermost()->GetName();
-    WorldPackage.RemoveFromStart(TEXT("UEDPIE_0_"));
-    return MapPackageNames.IndexOfByKey(WorldPackage);
+    // PIE 下世界对象名是 UEDPIE_0_NewMap 这类不含路径的名字，即使去掉前缀
+    // 也无法与扫描出的完整包名（/Game/Maps/NewMap）直接比对；改用
+    // GetCurrentLevelName（自动去 PIE 前缀取关卡名）与条目末段显示名匹配
+    const FString LevelName = UGameplayStatics::GetCurrentLevelName(GetWorld(), /*bRemovePrefixString*/true);
+    return MapDisplayNames.IndexOfByKey(LevelName);
 }
 
 void AControlTargetSwitcher::OnMapPicked(int32 Index)

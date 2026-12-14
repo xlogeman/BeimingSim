@@ -209,6 +209,8 @@ void UControlTargetSwitchWidget::SetMapEntries(const TArray<FString>& InMapNames
             this, UControlTargetEntryWidget::StaticClass());
         Row->SetupEntry(i, MapNames[i], /*bShowSettings*/ false, /*bShowBackpack*/ false);
         Row->OnEntryClicked.AddDynamic(this, &UControlTargetSwitchWidget::HandleMapClicked);
+        Row->OnEntryHovered.AddDynamic(this, &UControlTargetSwitchWidget::HandleMapHovered);
+        Row->OnEntryUnhovered.AddDynamic(this, &UControlTargetSwitchWidget::HandleMapUnhovered);
         UVerticalBoxSlot* RowSlot = MapListBox->AddChildToVerticalBox(Row);
         RowSlot->SetPadding(FMargin(0, 4));
         RowSlot->SetHorizontalAlignment(HAlign_Fill);
@@ -320,6 +322,7 @@ void UControlTargetSwitchWidget::MakeTooltipPanel()
     ImageBox->SetHeightOverride(TooltipImageSize.Y + 8.f);
     ImageBox->SetContent(TipFrame);
     TipBox->AddChildToVerticalBox(ImageBox);
+    TooltipImageBox = ImageBox;
 
     // 机型名
     TooltipNameLabel = MakeLabel(TEXT(""), 18, Accent);
@@ -352,6 +355,11 @@ void UControlTargetSwitchWidget::ShowTooltip(int32 Index)
     if (!TooltipBorder || !ModelNames.IsValidIndex(Index) || !EntryInfos.IsValidIndex(Index))
     {
         return;
+    }
+    // 机型条目有缩略图，恢复大图区（地图弹窗会隐藏它，展示前先还原）
+    if (TooltipImageBox)
+    {
+        TooltipImageBox->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
     }
 
     // 大图：复用条目缩略图
@@ -423,6 +431,54 @@ void UControlTargetSwitchWidget::HideTooltip()
     }
 }
 
+void UControlTargetSwitchWidget::ShowMapTooltip(int32 Index)
+{
+    if (!TooltipBorder || !MapNames.IsValidIndex(Index))
+    {
+        return;
+    }
+
+    // 地图暂无缩略图：隐藏大图区，弹窗只显示名称与说明
+    if (TooltipImageBox)
+    {
+        TooltipImageBox->SetVisibility(ESlateVisibility::Collapsed);
+    }
+    if (TooltipNameLabel)
+    {
+        TooltipNameLabel->SetText(FText::FromString(MapNames[Index]));
+    }
+    if (TooltipDescLabel)
+    {
+        TooltipDescLabel->SetText(Index == SelectedMapIndex
+            ? FText::FromString(TEXT("当前所在地图，不可切换。"))
+            : FText::FromString(TEXT("点击切换到该地图。切图前会先关停 AirSim API 服务，"
+                "地面站需在切图完成后重新连接。")));
+    }
+    if (TooltipParamBox)
+    {
+        TooltipParamBox->ClearChildren();
+        TooltipParamBox->SetVisibility(ESlateVisibility::Collapsed);
+    }
+
+    TooltipBorder->SetVisibility(ESlateVisibility::HitTestInvisible);
+
+    // 定位逻辑与机型弹窗一致：右缘贴菜单面板左缘，与悬停条目垂直居中
+    const FGeometry& RootGeom = GetCachedGeometry();
+    if (TooltipSlot && PanelBorder && MapRows.IsValidIndex(Index) && MapRows[Index])
+    {
+        UButton* EntryButton = MapRows[Index]->GetEntryButton();
+        if (EntryButton)
+        {
+            const FGeometry& PanelGeom = PanelBorder->GetCachedGeometry();
+            const FGeometry& EntryGeom = EntryButton->GetCachedGeometry();
+            const FVector2D PanelPos = RootGeom.AbsoluteToLocal(PanelGeom.GetAbsolutePosition());
+            const FVector2D EntryPos = RootGeom.AbsoluteToLocal(EntryGeom.GetAbsolutePosition());
+            const float EntryCenterY = EntryPos.Y + EntryGeom.GetLocalSize().Y * 0.5f;
+            TooltipSlot->SetPosition(FVector2D(PanelPos.X - 6.f, EntryCenterY));
+        }
+    }
+}
+
 void UControlTargetSwitchWidget::HighlightSelected(int32 Index)
 {
     SelectedIndex = Index;
@@ -455,7 +511,9 @@ void UControlTargetSwitchWidget::HighlightMap(int32 Index)
     SelectedMapIndex = Index;
     for (int32 i = 0; i < MapRows.Num(); ++i)
     {
-        MapRows[i]->SetSelected(i == SelectedMapIndex && SelectedCategory == 3);
+        // 不按页签过滤：创建菜单时处于其他页签，若此时不写入选中态，
+        // 切到地图页签后当前地图永远不会高亮（页签收起时状态本就不可见）
+        MapRows[i]->SetSelected(i == SelectedMapIndex);
     }
 }
 
@@ -580,10 +638,25 @@ void UControlTargetSwitchWidget::HandleMapClicked(int32 Index)
     {
         return;
     }
+    // 已在当前地图：不广播，避免无谓的 API 服务关停与延迟切图
+    if (Index == SelectedMapIndex)
+    {
+        return;
+    }
     SelectedMapIndex = Index;
     HighlightMap(Index);
     OnMapPicked.Broadcast(Index);
     ToggleMenu();
+}
+
+void UControlTargetSwitchWidget::HandleMapHovered(int32 Index)
+{
+    ShowMapTooltip(Index);
+}
+
+void UControlTargetSwitchWidget::HandleMapUnhovered()
+{
+    HideTooltip();
 }
 
 void UControlTargetSwitchWidget::HandleCategoryClicked(int32 Index)
