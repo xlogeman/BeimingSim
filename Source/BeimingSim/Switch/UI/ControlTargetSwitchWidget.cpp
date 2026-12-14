@@ -3,11 +3,14 @@
 #include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
+#include "Components/Button.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
 #include "Components/Image.h"
+#include "Components/ScrollBox.h"
+#include "Components/ScrollBoxSlot.h"
 #include "Components/SizeBox.h"
 #include "Components/Spacer.h"
 #include "Components/TextBlock.h"
@@ -62,8 +65,30 @@ void UControlTargetSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, 
     AccentBar->SetContent(BarFill);
     Box->AddChildToVerticalBox(AccentBar)->SetPadding(FMargin(4, 0, 0, 12));
 
-    // 类别页签行：无人机 / 人物 / 车辆（预留）
+    // 类别页签行：无人机 / 人物 / 车辆 / 地图。页签装进固定宽度的横向滚动区，
+    // 两侧箭头点击滚动查看，类别再多也不会把菜单面板撑宽
     {
+        UHorizontalBox* HeaderRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("TabHeaderRow"));
+
+        UButton* LeftBtn = MakeTabArrowButton(TEXT("TabArrowLeft"), TEXT("‹"));
+        LeftBtn->OnClicked.AddDynamic(this, &UControlTargetSwitchWidget::HandleTabScrollLeft);
+        HeaderRow->AddChildToHorizontalBox(LeftBtn)->SetPadding(FMargin(0, 0, 7, 0));
+
+        TabScrollBox = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("TabScrollBox"));
+        TabScrollBox->SetOrientation(EOrientation::Orient_Horizontal);
+        // 滚动条必须 Collapsed（Hidden 仍占布局空间，会把页签行撑高导致箭头不对齐）
+        TabScrollBox->SetScrollBarVisibility(ESlateVisibility::Collapsed);
+        USizeBox* TabViewport = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("TabViewport"));
+        TabViewport->SetWidthOverride(TabViewportWidth);
+        TabViewport->SetContent(TabScrollBox);
+        UHorizontalBoxSlot* ViewportSlot = HeaderRow->AddChildToHorizontalBox(TabViewport);
+        ViewportSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+        ViewportSlot->SetVerticalAlignment(VAlign_Fill);
+
+        UButton* RightBtn = MakeTabArrowButton(TEXT("TabArrowRight"), TEXT("›"));
+        RightBtn->OnClicked.AddDynamic(this, &UControlTargetSwitchWidget::HandleTabScrollRight);
+        HeaderRow->AddChildToHorizontalBox(RightBtn)->SetPadding(FMargin(7, 0, 0, 0));
+
         UHorizontalBox* CatRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("CategoryRow"));
         CategoryRows.Reset();
         for (int32 i = 0; i < CategoryNames.Num(); ++i)
@@ -75,7 +100,13 @@ void UControlTargetSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, 
             CatRow->AddChildToHorizontalBox(Tab)->SetPadding(FMargin(0, 0, 8, 0));
             CategoryRows.Add(Tab);
         }
-        Box->AddChildToVerticalBox(CatRow)->SetPadding(FMargin(4, 0, 0, 10));
+        // 页签行装进滚动区（内容宽超出固定可视宽度时由箭头滚动）
+        UScrollBoxSlot* CatSlot = Cast<UScrollBoxSlot>(TabScrollBox->AddChild(CatRow));
+        CatSlot->SetPadding(FMargin(0));
+        CatSlot->SetHorizontalAlignment(HAlign_Fill);
+        CatSlot->SetVerticalAlignment(VAlign_Fill);
+
+        Box->AddChildToVerticalBox(HeaderRow)->SetPadding(FMargin(4, 0, 0, 10));
     }
 
     // 无人机条目：数据驱动创建，不再限制数量
@@ -448,6 +479,18 @@ void UControlTargetSwitchWidget::NativeTick(const FGeometry& MyGeometry, float I
 {
     Super::NativeTick(MyGeometry, InDeltaTime);
 
+    // 页签滚动动画：当前偏移向目标偏移平滑插值（速度 12，约 0.2s 收敛）
+    if (TabScrollBox)
+    {
+        const float Current = TabScrollBox->GetScrollOffset();
+        if (!FMath::IsNearlyEqual(Current, TabScrollTarget, 0.5f))
+        {
+            const float Max = TabScrollBox->GetScrollOffsetOfEnd();
+            const float Next = FMath::FInterpTo(Current, TabScrollTarget, InDeltaTime, 12.f);
+            TabScrollBox->SetScrollOffset(FMath::Clamp(Next, 0.f, Max));
+        }
+    }
+
     if (PanelSlot && !FMath::IsNearlyEqual(CurrentX, TargetX, 0.5f))
     {
         CurrentX = FMath::FInterpTo(CurrentX, TargetX, InDeltaTime, 10.f);
@@ -541,6 +584,43 @@ UTextBlock* UControlTargetSwitchWidget::MakeLabel(const FString& Text, int32 Fon
 {
     // 本面板所有文字均为粗体（保持既有视觉），走共享样式工厂
     return SimPanelStyle::MakeLabel(WidgetTree, Text, FontSize, Color, /*bBold*/ true);
+}
+
+UButton* UControlTargetSwitchWidget::MakeTabArrowButton(const FString& Name, const FString& Glyph) const
+{
+    UButton* Btn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), *Name);
+    // 圆角描边按钮，与菜单面板同一视觉语言
+    FButtonStyle Style = Btn->GetStyle();
+    Style.SetNormal(FSlateRoundedBoxBrush(PanelBg, 4.f, Accent, 1.f));
+    Style.SetHovered(FSlateRoundedBoxBrush(Accent, 4.f, Accent, 1.f));
+    Style.SetPressed(FSlateRoundedBoxBrush(Accent, 4.f, Accent, 1.f));
+    // 水平内边距收窄让按钮更紧凑；垂直 5px 保持与页签等高
+    Style.SetNormalPadding(FMargin(4.f, 5.f));
+    Style.SetPressedPadding(FMargin(4.f, 5.f));
+    Btn->SetStyle(Style);
+    Btn->AddChild(MakeLabel(Glyph, 16, FLinearColor::White));
+    return Btn;
+}
+
+void UControlTargetSwitchWidget::NudgeTabScroll(float Dir)
+{
+    if (!TabScrollBox)
+    {
+        return;
+    }
+    // 只设定目标偏移，实际滚动由 NativeTick 插值平滑趋近（点击翻页丝滑过渡）
+    const float Max = TabScrollBox->GetScrollOffsetOfEnd();
+    TabScrollTarget = FMath::Clamp(TabScrollTarget + Dir * TabViewportWidth, 0.f, Max);
+}
+
+void UControlTargetSwitchWidget::HandleTabScrollLeft()
+{
+    NudgeTabScroll(-1.f);
+}
+
+void UControlTargetSwitchWidget::HandleTabScrollRight()
+{
+    NudgeTabScroll(1.f);
 }
 
 void UControlTargetSwitchWidget::RequestSettings(int32 Index)

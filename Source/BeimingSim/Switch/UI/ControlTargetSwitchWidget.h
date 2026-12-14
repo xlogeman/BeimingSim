@@ -8,9 +8,11 @@
 #include "ControlTargetSwitchWidget.generated.h"
 
 class UBorder;
+class UButton;
 class UCanvasPanel;
 class UCanvasPanelSlot;
 class UImage;
+class UScrollBox;
 class UTexture;
 class UTextBlock;
 class UVerticalBox;
@@ -117,9 +119,16 @@ protected:
     UFUNCTION() void HandleVehicleClicked(int32 Index);
     UFUNCTION() void HandleMapClicked(int32 Index);
     UFUNCTION() void HandleCategoryClicked(int32 Index);
+    /** 页签行左右箭头：点击后横向滚动页签区，翻看更多类别 */
+    UFUNCTION() void HandleTabScrollLeft();
+    UFUNCTION() void HandleTabScrollRight();
 
 private:
     UTextBlock* MakeLabel(const FString& Text, int32 FontSize, FLinearColor Color) const;
+    /** 构造页签行左右滚动箭头按钮（返回按钮本体，调用方绑 OnClicked） */
+    UButton* MakeTabArrowButton(const FString& Name, const FString& Glyph) const;
+    /** 按方向滚动页签区（Dir 为 +1/-1），带边界钳制 */
+    void NudgeTabScroll(float Dir);
     /** 统一的人物选中入口：广播人物下标并收起面板 */
     void RequestPickCharacter(int32 Index);
     /** 统一的选中入口：无效下标直接忽略；点击当前选中机型也广播（切回无人机入口），同机型重复换装由 Switcher 侧忽略 */
@@ -142,6 +151,16 @@ private:
     /** 类别页签（与 CategoryNames 一一对应） */
     UPROPERTY()
     TArray<TObjectPtr<UControlTargetCategoryWidget>> CategoryRows;
+
+    /** 类别页签横向滚动容器（页签多时由左右箭头滚动查看，不再撑宽菜单） */
+    UPROPERTY()
+    TObjectPtr<UScrollBox> TabScrollBox = nullptr;
+
+    /** 页签区固定可视宽度（px），箭头每次滚动步长同值 */
+    static constexpr float TabViewportWidth = 250.f;
+
+    /** 页签滚动动画目标偏移（NativeTick 每帧向其插值） */
+    float TabScrollTarget = 0.f;
 
     /** 无人机条目容器（按类别切换可见性） */
     UPROPERTY()
