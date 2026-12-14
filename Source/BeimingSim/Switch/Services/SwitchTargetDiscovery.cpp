@@ -1,6 +1,7 @@
 #include "Switch/Services/SwitchTargetDiscovery.h"
 
 #include "Engine/Blueprint.h"
+#include "Engine/World.h"
 #include "AssetRegistry/AssetRegistryModule.h"
 #include "Modules/ModuleManager.h"
 #include "GameFramework/Character.h"
@@ -219,6 +220,74 @@ void FSwitchTargetDiscovery::DiscoverCharacters(const FString& ScanPath,
             UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 发现人物 %s (%s)"),
                 *TempNames[i], *TempClasses[i].ToSoftObjectPath().ToString());
         }
+    }
+}
+
+void FSwitchTargetDiscovery::DiscoverMaps(const FString& ScanPath,
+    TArray<FString>& OutPackageNames, TArray<FString>& OutDisplayNames)
+{
+    OutPackageNames.Reset();
+    OutDisplayNames.Reset();
+
+    if (ScanPath.IsEmpty())
+    {
+        return;
+    }
+
+    IAssetRegistry* Registry = nullptr;
+    if (FModuleManager::Get().IsModuleLoaded("AssetRegistry"))
+    {
+        Registry = &FModuleManager::LoadModuleChecked<FAssetRegistryModule>("AssetRegistry").Get();
+    }
+    if (!Registry)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: AssetRegistry 不可用，地图菜单为空"));
+        return;
+    }
+
+#if WITH_EDITOR
+    // 与机型/人物扫描同一策略：编辑器下确保目录已入注册表；打包版绝不能强制重扫
+    Registry->ScanPathsSynchronous({ ScanPath }, true);
+#endif
+
+    // 只关心关卡资产（.umap 的资产类即 UWorld），按目录递归扫描
+    FARFilter Filter;
+    Filter.PackagePaths.Add(FName(*ScanPath));
+    Filter.bRecursivePaths = true;
+    Filter.ClassPaths.Add(UWorld::StaticClass()->GetClassPathName());
+
+    TArray<FAssetData> Assets;
+    Registry->GetAssets(Filter, Assets);
+
+    TArray<FString> TempNames;
+    TArray<FString> TempPackages;
+    for (const FAssetData& Asset : Assets)
+    {
+        // 包名（如 /Game/Maps/NewMap）供 OpenLevel 使用；显示名取包名末段
+        FString PackageName = Asset.PackageName.ToString();
+        int32 SlashIdx = 0;
+        PackageName.FindLastChar('/', SlashIdx);
+        FString Name = PackageName.Mid(SlashIdx + 1);
+        TempPackages.Add(PackageName);
+        TempNames.Add(Name);
+    }
+
+    // 按显示名字母序排序（不区分大小写），与机型/人物条目一致的菜单顺序
+    TArray<int32> Order;
+    for (int32 i = 0; i < TempNames.Num(); ++i)
+    {
+        Order.Add(i);
+    }
+    Order.Sort([&TempNames](int32 A, int32 B)
+    {
+        return FCString::Stricmp(*TempNames[A], *TempNames[B]) < 0;
+    });
+    for (int32 Idx : Order)
+    {
+        OutPackageNames.Add(TempPackages[Idx]);
+        OutDisplayNames.Add(TempNames[Idx]);
+        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 发现地图 %s (%s)"),
+            *TempNames[Idx], *TempPackages[Idx]);
     }
 }
 
