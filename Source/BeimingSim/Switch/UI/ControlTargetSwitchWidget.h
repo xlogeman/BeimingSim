@@ -162,6 +162,12 @@ private:
     /** 页签滚动动画目标偏移（NativeTick 每帧向其插值） */
     float TabScrollTarget = 0.f;
 
+    /** 页签行左右箭头按钮（按滚动位置边界置灰禁用） */
+    UPROPERTY()
+    TObjectPtr<UButton> TabArrowLeftBtn = nullptr;
+    UPROPERTY()
+    TObjectPtr<UButton> TabArrowRightBtn = nullptr;
+
     /** 无人机条目容器（按类别切换可见性） */
     UPROPERTY()
     TObjectPtr<UVerticalBox> DroneListBox = nullptr;

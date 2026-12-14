@@ -72,6 +72,7 @@ void UControlTargetSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, 
 
         UButton* LeftBtn = MakeTabArrowButton(TEXT("TabArrowLeft"), TEXT("‹"));
         LeftBtn->OnClicked.AddDynamic(this, &UControlTargetSwitchWidget::HandleTabScrollLeft);
+        TabArrowLeftBtn = LeftBtn;
         HeaderRow->AddChildToHorizontalBox(LeftBtn)->SetPadding(FMargin(0, 0, 7, 0));
 
         TabScrollBox = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass(), TEXT("TabScrollBox"));
@@ -87,6 +88,7 @@ void UControlTargetSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, 
 
         UButton* RightBtn = MakeTabArrowButton(TEXT("TabArrowRight"), TEXT("›"));
         RightBtn->OnClicked.AddDynamic(this, &UControlTargetSwitchWidget::HandleTabScrollRight);
+        TabArrowRightBtn = RightBtn;
         HeaderRow->AddChildToHorizontalBox(RightBtn)->SetPadding(FMargin(7, 0, 0, 0));
 
         UHorizontalBox* CatRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("CategoryRow"));
@@ -483,11 +485,20 @@ void UControlTargetSwitchWidget::NativeTick(const FGeometry& MyGeometry, float I
     if (TabScrollBox)
     {
         const float Current = TabScrollBox->GetScrollOffset();
+        const float Max = TabScrollBox->GetScrollOffsetOfEnd();
         if (!FMath::IsNearlyEqual(Current, TabScrollTarget, 0.5f))
         {
-            const float Max = TabScrollBox->GetScrollOffsetOfEnd();
             const float Next = FMath::FInterpTo(Current, TabScrollTarget, InDeltaTime, 12.f);
             TabScrollBox->SetScrollOffset(FMath::Clamp(Next, 0.f, Max));
+        }
+        // 边界置灰：最左禁用左箭头，最右禁用右箭头（手动拖拽也能同步状态）
+        if (TabArrowLeftBtn)
+        {
+            TabArrowLeftBtn->SetIsEnabled(Current > 0.5f);
+        }
+        if (TabArrowRightBtn)
+        {
+            TabArrowRightBtn->SetIsEnabled(Max > 0.5f && Current < Max - 0.5f);
         }
     }
 
@@ -594,7 +605,9 @@ UButton* UControlTargetSwitchWidget::MakeTabArrowButton(const FString& Name, con
     Style.SetNormal(FSlateRoundedBoxBrush(PanelBg, 4.f, Accent, 1.f));
     Style.SetHovered(FSlateRoundedBoxBrush(Accent, 4.f, Accent, 1.f));
     Style.SetPressed(FSlateRoundedBoxBrush(Accent, 4.f, Accent, 1.f));
-    // 水平内边距收窄让按钮更紧凑；垂直 5px 保持与页签等高
+    // Disabled 灰态：滚动到边界时对应箭头置灰不可点
+    Style.SetDisabled(FSlateRoundedBoxBrush(FLinearColor(0.12f, 0.12f, 0.12f, 0.7f), 4.f,
+        FLinearColor(0.3f, 0.3f, 0.3f, 1.f), 1.f));
     Style.SetNormalPadding(FMargin(4.f, 5.f));
     Style.SetPressedPadding(FMargin(4.f, 5.f));
     Btn->SetStyle(Style);
