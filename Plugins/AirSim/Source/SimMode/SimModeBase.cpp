@@ -1716,7 +1716,12 @@ void ASimModeBase::toggleTraceAll()
 
 const APIPCamera* ASimModeBase::getCamera(const msr::airlib::CameraDetails& camera_details) const
 {
-    return getVehicleSimApi(camera_details.vehicle_name)->getCamera(camera_details.camera_name);
+    // BEIMING patch: 与 getImageCapture 同一防护——切图/重建的关停窗口期
+    // api_provider_ 可能已置空（stopApiServer 超时兜底移交辅助线程销毁后），
+    // 或 vehicle_name 已不存在；返回空由 WorldSimApi::getCameraChecked 抛
+    // 异常转成 RPC 错误响应，不能解引用空指针（RPC 线程崩溃，读 0x0）
+    const PawnSimApi* sim_api = api_provider_ ? getVehicleSimApi(camera_details.vehicle_name) : nullptr;
+    return sim_api ? sim_api->getCamera(camera_details.camera_name) : nullptr;
 }
 
 const UnrealImageCapture* ASimModeBase::getImageCapture(const std::string& vehicle_name) const

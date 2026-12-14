@@ -13,6 +13,7 @@
 #include "Character/Services/CharacterAssetPrewarmer.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
+#include "Kismet/GameplayStatics.h"
 #include "Components/InputComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Blueprint/UserWidget.h"
@@ -67,6 +68,8 @@ void AControlTargetSwitcher::BeginPlay()
         DiscoveredClasses, DisplayNames);
     FSwitchTargetDiscovery::DiscoverCharacters(CharacterScanPath, CharacterClassPath, CharacterDisplayName,
         ExtraCharacterClasses, ExtraCharacterDisplayNames, CharacterClasses, CharacterNames);
+    // 地图条目：扫描 /Game/Maps 下全部关卡，新增地图零代码
+    FSwitchTargetDiscovery::DiscoverMaps(MapScanPath, MapPackageNames, MapDisplayNames);
     SpawnedCharacters.SetNum(CharacterClasses.Num());
     FCharacterAssetPrewarmer::Prewarm(CharacterClasses, PrewarmedClasses, PrewarmedMeshes,
         PrewarmedAnimClasses, PrewarmedAnims, PrewarmedBlendSpaces);
@@ -179,6 +182,10 @@ void AControlTargetSwitcher::CreateWidgetInternal()
     MenuWidget->OnCharacterPicked.AddDynamic(this, &AControlTargetSwitcher::OnCharacterPicked);
     MenuWidget->OnCharacterInventoryRequested.AddDynamic(this, &AControlTargetSwitcher::OnCharacterInventoryRequested);
     MenuWidget->OnVehiclePicked.AddDynamic(this, &AControlTargetSwitcher::OnVehiclePicked);
+    // 地图条目：点击后整体切换关卡（新关卡重建 GameMode/SimMode，等效重新 Play）
+    MenuWidget->SetMapEntries(MapDisplayNames);
+    MenuWidget->OnMapPicked.AddDynamic(this, &AControlTargetSwitcher::OnMapPicked);
+    MenuWidget->HighlightMap(GetCurrentMapIndex());
     // 填充各机型的介绍与参数（悬停弹窗内容），未配置的机型由控件内部兜底
     for (int32 i = 0; i < DisplayNames.Num(); ++i)
     {
@@ -293,6 +300,59 @@ int32 AControlTargetSwitcher::GetCurrentModelIndex() const
     // 蓝图时 IsChildOf 会把一切 Pawn 都判成第 0 项（默认机型）→"重复选择当前
     // 机型"早退，永远切不回默认。故运行期一律以此处显式跟踪值为准
     return CurrentModelIndex;
+}
+
+int32 AControlTargetSwitcher::GetCurrentMapIndex() const
+{
+    // 当前世界包名（PIE 下会带前缀，去掉后再比对；Standalone 无前缀）
+    FString WorldPackage = GetWorld()->GetOutermost()->GetName();
+    WorldPackage.RemoveFromStart(TEXT("UEDPIE_0_"));
+    return MapPackageNames.IndexOfByKey(WorldPackage);
+}
+
+void AControlTargetSwitcher::OnMapPicked(int32 Index)
+{
+    if (!MapPackageNames.IsValidIndex(Index))
+    {
+        return;
+    }
+    // 已在该地图：仅重新高亮，不重复切换
+    if (Index == GetCurrentMapIndex())
+    {
+        if (MenuWidget)
+        {
+            MenuWidget->HighlightMap(Index);
+        }
+        return;
+    }
+    // 关卡整体切换：先停掉 AirSim API 服务——地面站若正有取图请求在途，
+    // OpenLevel 销毁世界会让 AirSim 的延迟截图回调（OnEndDraw/渲染命令）解引用
+    // 已销毁的相机导致崩溃（UObjectArray Index >= 0 断言）。stopApiServer 会
+    // 拦截新请求并等待在途请求收尾；再延迟一拍执行 OpenLevel 让回调完全落定。
+    // 新地图的 SimMode BeginPlay 会重新启动 API 服务，地面站重连即可。
+    const FString& Target = MapPackageNames[Index];
+    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 切换地图 %s"), *Target);
+    if (GEngine)
+    {
+        GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 110, 3.f, FColor::Yellow,
+            TEXT("正在切换地图，请稍候……"));
+    }
+    bool bServerStopped = false;
+    for (TActorIterator<ASimModeBase> It(GetWorld()); It; ++It)
+    {
+        It->stopApiServer();
+        bServerStopped = true;
+        break;
+    }
+    if (!bServerStopped)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 SimMode，跳过 API 服务关停直接切图"));
+    }
+    FTimerHandle MapSwitchTimer;
+    GetWorldTimerManager().SetTimer(MapSwitchTimer, FTimerDelegate::CreateWeakLambda(this, [Target]()
+    {
+        UGameplayStatics::OpenLevel(UGameplayStatics::GetPlayerController(GWorld, 0), FName(*Target));
+    }), 1.0f, false);
 }
 
 bool AControlTargetSwitcher::ApplyModelAppearance(const FString& ModelName)

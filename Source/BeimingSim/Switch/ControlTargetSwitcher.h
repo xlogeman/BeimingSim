@@ -147,6 +147,10 @@ public:
     UPROPERTY(EditAnywhere, Category = "DroneSwitch")
     FString VehicleSettingsKey = TEXT("car");
 
+    /** 地图扫描根目录（递归），其中所有关卡（.umap）都会出现在地图页签里 */
+    UPROPERTY(EditAnywhere, Category = "DroneSwitch")
+    FString MapScanPath = TEXT("/Game/Maps");
+
 private:
     void CreateWidgetInternal();
     void BindTabKey();
@@ -171,12 +175,17 @@ private:
     void OnCharacterPicked(int32 Index);
     UFUNCTION()
     void OnVehiclePicked(int32 Index);
+    /** 点击某地图条目：OpenLevel 整体切换关卡（GameMode/SimMode 随新关卡重建，等效重新 Play） */
+    UFUNCTION()
+    void OnMapPicked(int32 Index);
     /** 场景中第一辆 ACarPawn（无则 nullptr）；SimMode 延迟生成时可能尚未就绪 */
     ACarPawn* FindCarPawn() const;
     /** 车辆视角相机：优先驾驶位，回退前中/后中；无任何相机返回 nullptr */
     APIPCamera* GetCarViewCamera(ACarPawn* Car) const;
     /** 同步初始选中态；无人机 Pawn 由 AirSim SimMode 延迟生成，未就绪时定时重试 */
     void SyncInitialSelection();
+    /** 当前所在地图的菜单下标（按世界包名与扫描结果匹配；未命中返回 -1） */
+    int32 GetCurrentMapIndex() const;
     /** 为每个机型生成 3D 预览缩略图并更新菜单（BeginPlay 后延迟调用） */
     void GenerateThumbnails();
     /** 缩略图阶段 2：等一拍后逐个拍照并销毁临时实例 */
@@ -248,6 +257,14 @@ private:
     /** 与 CharacterClasses 一一对应的显示名 */
     UPROPERTY()
     TArray<FString> CharacterNames;
+
+    /** 地图条目：关卡包名（/Game/Maps/NewMap，OpenLevel 用），与 MapDisplayNames 一一对应 */
+    UPROPERTY()
+    TArray<FString> MapPackageNames;
+
+    /** 与 MapPackageNames 一一对应的菜单显示名（取包名末段） */
+    UPROPERTY()
+    TArray<FString> MapDisplayNames;
 
     /** 与 CharacterClasses 一一对应：已生成并常驻的人物 Pawn（跨类别切换保留，不销毁） */
     UPROPERTY(Transient)

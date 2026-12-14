@@ -196,11 +196,17 @@ public:
     }
     const PawnSimApi* getVehicleSimApi(const std::string& vehicle_name = "") const
     {
-        return static_cast<PawnSimApi*>(api_provider_->getVehicleSimApi(vehicle_name));
+        // BEIMING patch: 关停窗口期 api_provider_ 可能已置空，返回空由调用方兜底
+        return api_provider_
+            ? static_cast<PawnSimApi*>(api_provider_->getVehicleSimApi(vehicle_name))
+            : nullptr;
     }
     PawnSimApi* getVehicleSimApi(const std::string& vehicle_name = "")
     {
-        return static_cast<PawnSimApi*>(api_provider_->getVehicleSimApi(vehicle_name));
+        // BEIMING patch: 关停窗口期 api_provider_ 可能已置空，返回空由调用方兜底
+        return api_provider_
+            ? static_cast<PawnSimApi*>(api_provider_->getVehicleSimApi(vehicle_name))
+            : nullptr;
     }
 	std::vector<std::string> GetAllInstanceSegmentationMeshIDs();
     std::vector<msr::airlib::Pose> GetAllInstanceSegmentationMeshPoses(bool ned = true, bool only_visible = false);
