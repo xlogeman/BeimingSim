@@ -278,8 +278,12 @@ void FSimSettingsEntryService::GetEntryParams(const FSimSettingsEntry& Entry, TA
         bool bFoundFov = false;
         bool bFoundWidth = false;
         bool bFoundHeight = false;
-        auto FindSceneValues = [&FovValue, &WidthValue, &HeightValue,
-            &bFoundFov, &bFoundWidth, &bFoundHeight](const TSharedPtr<FJsonObject>& Section)
+        // 取值优先级：相机自身 CaptureSettings（ImageType 0 场景项）>
+        // 相机自身任意 ImageType 元素（BEIMING fix：depth_cam 只有 ImageType 1，此前会
+        // 直接跳到 CameraDefaults，面板永远显示 960x540/FOV90，看起来像参数被还原）>
+        // CameraDefaults 场景项 > 默认值（FOV 90，分辨率 256x144）
+        auto FindCaptureValues = [&FovValue, &WidthValue, &HeightValue,
+            &bFoundFov, &bFoundWidth, &bFoundHeight](const TSharedPtr<FJsonObject>& Section, bool bSceneOnly)
         {
             const TArray<TSharedPtr<FJsonValue>>* Arr = nullptr;
             TSharedPtr<FJsonValue> Field = Section->TryGetField(TEXT("CaptureSettings"));
@@ -291,7 +295,7 @@ void FSimSettingsEntryService::GetEntryParams(const FSimSettingsEntry& Entry, TA
                     {
                         double ImageType = -1;
                         Obj->TryGetNumberField(TEXT("ImageType"), ImageType);
-                        if (ImageType != 0)
+                        if (bSceneOnly && ImageType != 0)
                         {
                             continue;
                         }
@@ -315,12 +319,16 @@ void FSimSettingsEntryService::GetEntryParams(const FSimSettingsEntry& Entry, TA
                 }
             }
         };
-        FindSceneValues(Target);
+        FindCaptureValues(Target, true);
+        if (!bFoundFov || !bFoundWidth || !bFoundHeight)
+        {
+            FindCaptureValues(Target, false);
+        }
         if (!bFoundFov || !bFoundWidth || !bFoundHeight)
         {
             if (const TSharedPtr<FJsonObject> Defaults = NavigateObject(Root, { TEXT("CameraDefaults") }))
             {
-                FindSceneValues(Defaults);
+                FindCaptureValues(Defaults, true);
             }
         }
         const int32 InsertIndex = (OutParams.Num() > 0 && OutParams[0].Key == TEXT("Enabled")) ? 1 : 0;
