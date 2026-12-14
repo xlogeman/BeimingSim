@@ -20,8 +20,8 @@ using namespace ControlSwitchStyle;
 
 namespace
 {
-    // 类别页签显示名（下标即类别号：0=无人机 1=人物 2=车辆）
-    const TArray<FString> CategoryNames = { TEXT("无人机"), TEXT("人物"), TEXT("车辆") };
+    // 类别页签显示名（下标即类别号：0=无人机 1=人物 2=车辆 3=地图）
+    const TArray<FString> CategoryNames = { TEXT("无人机"), TEXT("人物"), TEXT("车辆"), TEXT("地图") };
 }
 
 void UControlTargetSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, const TArray<FString>& InCharacterNames)
@@ -126,6 +126,10 @@ void UControlTargetSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, 
     VehicleHintLabel = MakeLabel(TEXT("车辆（未配置，settings.json Vehicles 中添加 physxcar 载具后显示）"), 14, FLinearColor::Gray);
     Box->AddChildToVerticalBox(VehicleHintLabel)->SetPadding(FMargin(4, 8, 0, 4));
 
+    // 地图条目容器（条目由 SetMapEntries 数据驱动创建，与机型/人物同一交互）
+    MapListBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("MapListBox"));
+    Box->AddChildToVerticalBox(MapListBox);
+
     // 悬停预览弹窗（默认隐藏，放在画布顶层）
     MakeTooltipPanel();
 
@@ -158,6 +162,29 @@ void UControlTargetSwitchWidget::SetVehicleEntries(const TArray<FString>& InVehi
     }
 }
 
+void UControlTargetSwitchWidget::SetMapEntries(const TArray<FString>& InMapNames)
+{
+    MapNames = InMapNames;
+    if (!MapListBox)
+    {
+        return;
+    }
+    MapRows.Reset();
+    for (int32 i = 0; i < MapNames.Num(); ++i)
+    {
+        UControlTargetEntryWidget* Row = CreateWidget<UControlTargetEntryWidget>(
+            this, UControlTargetEntryWidget::StaticClass());
+        Row->SetupEntry(i, MapNames[i], /*bShowSettings*/ false, /*bShowBackpack*/ false);
+        Row->OnEntryClicked.AddDynamic(this, &UControlTargetSwitchWidget::HandleMapClicked);
+        UVerticalBoxSlot* RowSlot = MapListBox->AddChildToVerticalBox(Row);
+        RowSlot->SetPadding(FMargin(0, 4));
+        RowSlot->SetHorizontalAlignment(HAlign_Fill);
+        MapRows.Add(Row);
+    }
+    // 条目就绪后刷新一次高亮（当前所在地图）
+    HighlightMap(SelectedMapIndex);
+}
+
 void UControlTargetSwitchWidget::SetCategory(int32 Index)
 {
     SelectedCategory = Index;
@@ -184,6 +211,10 @@ void UControlTargetSwitchWidget::SetCategory(int32 Index)
     {
         VehicleHintLabel->SetVisibility(Index == 2 && VehicleRows.Num() == 0
             ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
+    }
+    if (MapListBox)
+    {
+        MapListBox->SetVisibility(Index == 3 ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     }
     HideTooltip();
 }
@@ -386,6 +417,15 @@ void UControlTargetSwitchWidget::HighlightVehicle(int32 Index)
     }
 }
 
+void UControlTargetSwitchWidget::HighlightMap(int32 Index)
+{
+    SelectedMapIndex = Index;
+    for (int32 i = 0; i < MapRows.Num(); ++i)
+    {
+        MapRows[i]->SetSelected(i == SelectedMapIndex && SelectedCategory == 3);
+    }
+}
+
 void UControlTargetSwitchWidget::SetVehicleThumbnail(int32 Index, UTexture* Thumbnail)
 {
     if (!VehicleRows.IsValidIndex(Index) || !Thumbnail)
@@ -477,6 +517,18 @@ void UControlTargetSwitchWidget::HandleVehicleClicked(int32 Index)
     SelectedVehicleIndex = Index;
     HighlightVehicle(Index);
     OnVehiclePicked.Broadcast(Index);
+    ToggleMenu();
+}
+
+void UControlTargetSwitchWidget::HandleMapClicked(int32 Index)
+{
+    if (!MapNames.IsValidIndex(Index))
+    {
+        return;
+    }
+    SelectedMapIndex = Index;
+    HighlightMap(Index);
+    OnMapPicked.Broadcast(Index);
     ToggleMenu();
 }
 
