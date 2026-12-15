@@ -10,6 +10,9 @@ BeimingSim_Build/
 
 # 游戏资产不入库（体积过大，通过其他方式同步），AirSim 插件资产除外
 /Content/*
+# UE 内嵌 Python 脚本纳入版本控制 (覆盖上方 /Content/*)
+!/Content/Python/
+Content/Python/**/__pycache__/
 
 # Visual Studio generated files
 .vs/
