@@ -223,7 +223,7 @@ void FSwitchTargetDiscovery::DiscoverCharacters(const FString& ScanPath,
     }
 }
 
-void FSwitchTargetDiscovery::DiscoverMaps(const FString& ScanPath,
+void FSwitchTargetDiscovery::DiscoverMaps(const FString& ScanPath, const FString& SublevelPrefix,
     TArray<FString>& OutPackageNames, TArray<FString>& OutDisplayNames)
 {
     OutPackageNames.Reset();
@@ -263,11 +263,17 @@ void FSwitchTargetDiscovery::DiscoverMaps(const FString& ScanPath,
     TArray<FString> TempPackages;
     for (const FAssetData& Asset : Assets)
     {
-        // 包名（如 /Game/Maps/NewMap）供 OpenLevel 使用；显示名取包名末段
+        // 子关卡约定：只收关卡名以 SublevelPrefix 开头的（如 L_S42_Vertical），
+        // 主关卡（TestMap/Main 等常驻关卡）不进地图菜单
         FString PackageName = Asset.PackageName.ToString();
         int32 SlashIdx = 0;
         PackageName.FindLastChar('/', SlashIdx);
-        FString Name = PackageName.Mid(SlashIdx + 1);
+        const FString Name = PackageName.Mid(SlashIdx + 1);
+        if (!SublevelPrefix.IsEmpty() && !Name.StartsWith(SublevelPrefix))
+        {
+            continue;
+        }
+        // 包名（如 /Game/Maps/L_S42_Vertical）供流送子关卡加载使用；显示名取包名末段
         TempPackages.Add(PackageName);
         TempNames.Add(Name);
     }

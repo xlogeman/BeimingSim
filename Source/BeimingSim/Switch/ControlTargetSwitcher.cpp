@@ -27,8 +27,10 @@
 #include "Vehicles/Multirotor/MultirotorPawnSimApi.h"
 #include "PIPCamera.h"
 // SimMode：场景无车时通过 createVehicleAtRuntime 现场生成 PhysXCar（同步登记
-// settings 单例与 ApiProvider，RPC API 随之可用）
+// settings 单例与 ApiProvider，RPC API 随之可用）；切图复位载具也经它暂停物理
 #include "SimMode/SimModeBase.h"
+// PawnSimApi：切图后载具复位（reset 位姿回初始出生点、API 状态清零）
+#include "PawnSimApi.h"
 // settings 单例：取 DefaultCar 的 PawnBP 路径给车辆条目缩略图临时实例
 #include "common/AirSimSettings.hpp"
 // 仿真配置管理器：菜单内"仿真设置"按钮唤出其居中配置面板
@@ -68,8 +70,8 @@ void AControlTargetSwitcher::BeginPlay()
         DiscoveredClasses, DisplayNames);
     FSwitchTargetDiscovery::DiscoverCharacters(CharacterScanPath, CharacterClassPath, CharacterDisplayName,
         ExtraCharacterClasses, ExtraCharacterDisplayNames, CharacterClasses, CharacterNames);
-    // 地图条目：扫描 /Game/Maps 下全部关卡，新增地图零代码
-    FSwitchTargetDiscovery::DiscoverMaps(MapScanPath, MapPackageNames, MapDisplayNames);
+    // 地图条目：扫描 /Game/Maps 下 L_ 前缀子关卡，新增地图零代码
+    FSwitchTargetDiscovery::DiscoverMaps(MapScanPath, SublevelPrefix, MapPackageNames, MapDisplayNames);
     SpawnedCharacters.SetNum(CharacterClasses.Num());
     FCharacterAssetPrewarmer::Prewarm(CharacterClasses, PrewarmedClasses, PrewarmedMeshes,
         PrewarmedAnimClasses, PrewarmedAnims, PrewarmedBlendSpaces);
@@ -182,7 +184,7 @@ void AControlTargetSwitcher::CreateWidgetInternal()
     MenuWidget->OnCharacterPicked.AddDynamic(this, &AControlTargetSwitcher::OnCharacterPicked);
     MenuWidget->OnCharacterInventoryRequested.AddDynamic(this, &AControlTargetSwitcher::OnCharacterInventoryRequested);
     MenuWidget->OnVehiclePicked.AddDynamic(this, &AControlTargetSwitcher::OnVehiclePicked);
-    // 地图条目：点击后整体切换关卡（新关卡重建 GameMode/SimMode，等效重新 Play）
+    // 地图条目：点击后流送切换子关卡（SimMode/载具常驻主关卡，不重建、API 不重启）
     MenuWidget->SetMapEntries(MapDisplayNames);
     MenuWidget->OnMapPicked.AddDynamic(this, &AControlTargetSwitcher::OnMapPicked);
     MenuWidget->HighlightMap(GetCurrentMapIndex());
@@ -304,17 +306,51 @@ int32 AControlTargetSwitcher::GetCurrentModelIndex() const
 
 int32 AControlTargetSwitcher::GetCurrentMapIndex() const
 {
-    // PIE 下世界对象名是 UEDPIE_0_NewMap 这类不含路径的名字，即使去掉前缀
-    // 也无法与扫描出的完整包名（/Game/Maps/NewMap）直接比对；改用
-    // GetCurrentLevelName（自动去 PIE 前缀取关卡名）与条目末段显示名匹配
-    const FString LevelName = UGameplayStatics::GetCurrentLevelName(GetWorld(), /*bRemovePrefixString*/true);
-    return MapDisplayNames.IndexOfByKey(LevelName);
+    // 优先用切换成功后的跟踪值（卸载旧子关卡期间 FindLoadedMapPackageName 会返回空，
+    // 不能只依赖扫描）；初始未切换时回退扫描已加载子关卡（主关卡默认挂载的地图）
+    const int32 Tracked = MapPackageNames.IndexOfByKey(CurrentMapPackageName);
+    if (Tracked != INDEX_NONE)
+    {
+        return Tracked;
+    }
+    const FString LoadedName = FindLoadedMapPackageName();
+    return LoadedName.IsEmpty() ? INDEX_NONE : MapPackageNames.IndexOfByKey(LoadedName);
+}
+
+FString AControlTargetSwitcher::FindLoadedMapPackageName() const
+{
+    UWorld* World = GetWorld();
+    if (!World)
+    {
+        return FString();
+    }
+    for (const FString& PackageName : MapPackageNames)
+    {
+        if (const ULevelStreaming* Level = UGameplayStatics::GetStreamingLevel(World, FName(*PackageName)))
+        {
+            if (Level->IsLevelLoaded())
+            {
+                return PackageName;
+            }
+        }
+    }
+    return FString();
 }
 
 void AControlTargetSwitcher::OnMapPicked(int32 Index)
 {
     if (!MapPackageNames.IsValidIndex(Index))
     {
+        return;
+    }
+    // 上一次切换还在异步进行中：只提示，不叠加新请求（卸载→加载两阶段间状态不完整）
+    if (bMapSwitchInProgress)
+    {
+        if (GEngine)
+        {
+            GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 110, 2.f, FColor::Yellow,
+                TEXT("正在切换地图，请稍候……"));
+        }
         return;
     }
     // 已在该地图：仅重新高亮，不重复切换
@@ -326,34 +362,133 @@ void AControlTargetSwitcher::OnMapPicked(int32 Index)
         }
         return;
     }
-    // 关卡整体切换：先停掉 AirSim API 服务——地面站若正有取图请求在途，
-    // OpenLevel 销毁世界会让 AirSim 的延迟截图回调（OnEndDraw/渲染命令）解引用
-    // 已销毁的相机导致崩溃（UObjectArray Index >= 0 断言）。stopApiServer 会
-    // 拦截新请求并等待在途请求收尾；再延迟一拍执行 OpenLevel 让回调完全落定。
-    // 新地图的 SimMode BeginPlay 会重新启动 API 服务，地面站重连即可。
+
+    // 流送子关卡切换：主关卡（SimMode/飞机/人物/车辆/API 服务）全程不动，
+    // 只卸载当前子关卡、加载目标子关卡，因此无需 stopApiServer——世界不销毁，
+    // AirSim 延迟截图回调（OnEndDraw/渲染命令）依然指向有效对象，没有崩溃风险
+    UWorld* World = GetWorld();
     const FString& Target = MapPackageNames[Index];
+    if (!UGameplayStatics::GetStreamingLevel(World, FName(*Target)))
+    {
+        UE_LOG(LogTemp, Error,
+            TEXT("ControlSwitcher: 子关卡 %s 未挂到主关卡的流送列表，无法切换（在主关卡\"关卡\"窗口添加并保存）"),
+            *Target);
+        if (GEngine)
+        {
+            GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 110, 5.f, FColor::Red,
+                TEXT("该地图未挂到主关卡流送列表，详见日志"));
+        }
+        return;
+    }
+
     UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 切换地图 %s"), *Target);
     if (GEngine)
     {
-        GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 110, 3.f, FColor::Yellow,
-            TEXT("正在切换地图，请稍候……"));
+        GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 110, 30.f, FColor::Yellow,
+            TEXT("正在加载地图，请稍候……"));
     }
-    bool bServerStopped = false;
+    bMapSwitchInProgress = true;
+    PendingMapIndex = Index;
+
+    // 先异步卸载当前子关卡（若有），完成回调里再加载目标子关卡；
+    // 卸载与加载分开走，避免两者瞬时并存造成的大内存峰值
+    const FString LoadedName = FindLoadedMapPackageName();
+    if (!LoadedName.IsEmpty())
+    {
+        FLatentActionInfo UnloadAction(0, FMath::Rand(), TEXT("OnMapSublevelUnloaded"), this);
+        UGameplayStatics::UnloadStreamLevel(World, FName(*LoadedName), UnloadAction, false);
+    }
+    else
+    {
+        LoadPendingMap();
+    }
+}
+
+void AControlTargetSwitcher::LoadPendingMap()
+{
+    if (!MapPackageNames.IsValidIndex(PendingMapIndex))
+    {
+        bMapSwitchInProgress = false;
+        PendingMapIndex = INDEX_NONE;
+        return;
+    }
+    UWorld* World = GetWorld();
+    const FString& Target = MapPackageNames[PendingMapIndex];
+    if (!UGameplayStatics::GetStreamingLevel(World, FName(*Target)))
+    {
+        UE_LOG(LogTemp, Error, TEXT("ControlSwitcher: 加载失败，子关卡 %s 不在主关卡流送列表"), *Target);
+        if (GEngine)
+        {
+            GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 110, 5.f, FColor::Red,
+                TEXT("地图加载失败，详见日志"));
+        }
+        bMapSwitchInProgress = false;
+        PendingMapIndex = INDEX_NONE;
+        return;
+    }
+    FLatentActionInfo LoadAction(0, FMath::Rand(), TEXT("OnMapSublevelLoaded"), this);
+    UGameplayStatics::LoadStreamLevel(World, FName(*Target), true, false, LoadAction);
+}
+
+void AControlTargetSwitcher::OnMapSublevelUnloaded(int32 /*Linkage*/, float /*Unused*/)
+{
+    // 旧子关卡已卸载干净，继续加载目标子关卡
+    LoadPendingMap();
+}
+
+void AControlTargetSwitcher::OnMapSublevelLoaded(int32 /*Linkage*/, float /*Unused*/)
+{
+    if (MapPackageNames.IsValidIndex(PendingMapIndex))
+    {
+        CurrentMapPackageName = MapPackageNames[PendingMapIndex];
+        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 地图 %s 加载完成"), *CurrentMapPackageName);
+        if (GEngine)
+        {
+            GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 110, 3.f, FColor::Green,
+                FString::Printf(TEXT("地图 %s 加载完成"), *MapDisplayNames[PendingMapIndex]));
+        }
+        if (MenuWidget)
+        {
+            MenuWidget->HighlightMap(PendingMapIndex);
+        }
+        // 新地形高度与旧图无关：把载具复位回出生点，避免悬空/埋地
+        if (bResetVehiclesOnMapSwitch)
+        {
+            ResetVehiclesToSpawn();
+        }
+    }
+    bMapSwitchInProgress = false;
+    PendingMapIndex = INDEX_NONE;
+}
+
+void AControlTargetSwitcher::ResetVehiclesToSpawn()
+{
+    // 与机型热换装同套路：暂停物理 → 等物理线程当前一拍收尾（否则与传感器
+    // 更新并发有 UAF 风险）→ 逐载具 reset（位姿回初始出生点、API/飞控状态清零）
+    // → 恢复物理。reset 只动 AirSim 载具，人物/车辆常驻 Pawn 的其它状态不受影响
+    ASimModeBase* SimMode = nullptr;
     for (TActorIterator<ASimModeBase> It(GetWorld()); It; ++It)
     {
-        It->stopApiServer();
-        bServerStopped = true;
+        SimMode = *It;
         break;
     }
-    if (!bServerStopped)
+    if (!SimMode || !SimMode->getApiProvider())
     {
-        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 SimMode，跳过 API 服务关停直接切图"));
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 SimMode，跳过载具复位"));
+        return;
     }
-    FTimerHandle MapSwitchTimer;
-    GetWorldTimerManager().SetTimer(MapSwitchTimer, FTimerDelegate::CreateWeakLambda(this, [Target]()
+
+    SimMode->pause(true);
+    SimMode->waitForPhysicsDrain();
+    for (msr::airlib::VehicleSimApiBase* SimApi : SimMode->getApiProvider()->getVehicleSimApis())
     {
-        UGameplayStatics::OpenLevel(UGameplayStatics::GetPlayerController(GWorld, 0), FName(*Target));
-    }), 1.0f, false);
+        if (auto* PawnApi = static_cast<PawnSimApi*>(SimApi))
+        {
+            PawnApi->reset();
+        }
+    }
+    SimMode->pause(false);
+    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 已复位全部 AirSim 载具回出生点"));
 }
 
 bool AControlTargetSwitcher::ApplyModelAppearance(const FString& ModelName)

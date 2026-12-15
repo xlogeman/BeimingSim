@@ -23,10 +23,12 @@ public:
         TArray<TSoftClassPtr<APawn>>& OutClasses, TArray<FString>& OutNames);
 
     /**
-     * 扫描目录（递归）下全部关卡（UWorld）资产，产出"包名 / 显示名"两个
-     * 一一对应的数组（按显示名字母序排序）。包名供 OpenLevel 使用。
+     * 扫描目录（递归）下全部关卡（UWorld）资产，只收关卡名以 SublevelPrefix
+     * 开头的（子关卡约定，如 "L_"），主关卡/其它 .umap 不进菜单，产出
+     * "包名 / 显示名"两个一一对应的数组（按显示名字母序排序）。
+     * 包名供流送子关卡加载使用。
      */
-    static void DiscoverMaps(const FString& ScanPath,
+    static void DiscoverMaps(const FString& ScanPath, const FString& SublevelPrefix,
         TArray<FString>& OutPackageNames, TArray<FString>& OutDisplayNames);
 
     /**
