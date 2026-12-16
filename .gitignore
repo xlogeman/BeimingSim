@@ -13,6 +13,12 @@ BeimingSim_Build/
 # UE 内嵌 Python 脚本纳入版本控制 (覆盖上方 /Content/*)
 !/Content/Python/
 Content/Python/**/__pycache__/
+# 小体积项目资产纳入版本控制 (覆盖上方 /Content/*)
+!/Content/ArUco/
+!/Content/Input/
+!/Content/Maps/
+!/Content/Previews/
+!/Content/ThirdPerson/
 
 # Visual Studio generated files
 .vs/
