@@ -1,7 +1,7 @@
 #include "Character/UI/CharacterInventoryWidget.h"
 
 #include "Character/UI/InventorySlotWidget.h"
-#include "Switch/UI/ControlSwitchStyle.h"
+
 #include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Styling/CoreStyle.h"
@@ -24,7 +24,6 @@
 #include "Components/VerticalBoxSlot.h"
 
 using namespace SimPanelStyle;
-using namespace ControlSwitchStyle;
 
 namespace
 {

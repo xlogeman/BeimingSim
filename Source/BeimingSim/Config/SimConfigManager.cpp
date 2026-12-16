@@ -198,6 +198,17 @@ void ASimConfigManager::CloseSettingsPanel()
     }
 }
 
+void ASimConfigManager::CloseSwitcherMenu()
+{
+    // 配置保存后的联动收口（见头文件说明）；SimConfigManager 已依赖 Switch 模块
+    // 做外观联动（ApplyPendingModelAppearance），菜单收起同样收在协调层
+    for (TActorIterator<AControlTargetSwitcher> It(GetWorld()); It; ++It)
+    {
+        It->CloseMenu();
+        return;
+    }
+}
+
 void ASimConfigManager::ApplyLive(bool bWeatherEnabled, float Rain, float Snow, float Dust, float Fog,
     const FVector& WindNed, bool bPaused)
 {

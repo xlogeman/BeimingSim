@@ -8,6 +8,12 @@
 // BEIMING hotswap: 机身热换装路线（beiming.HotSwapEnabled=1 时使用）
 #include "Drone/Services/DroneAirframeHotSwap.h"
 #include "Switch/Services/SettingsFileSwitcher.h"
+// BEIMING: 地图流送切换 / 车辆生成服务（纯逻辑下沉）
+#include "Switch/Services/MapSwitchService.h"
+#include "Switch/Services/VehicleSpawnService.h"
+// BEIMING: 跨模块共享的载具视角恢复策略（与 F9 自由视角切回共用车载相机回退链）
+#include "Camera/Services/CameraViewService.h"
+#include "Core/ActorQuery.h"
 #include "Character/Services/CharacterAssetPrewarmer.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
@@ -21,14 +27,7 @@
 #include "Vehicles/Multirotor/FlyingPawn.h"
 // BEIMING patch: 混合载具 —— AirSim PhysXCar 车（车辆类别切换目标）
 #include "Vehicles/Car/CarPawn.h"
-// BEIMING patch: installVehicleSetting —— 车辆专属配置注入插件侧 settings 单例的导出入口
-#include "Vehicles/Multirotor/MultirotorPawnSimApi.h"
 #include "PIPCamera.h"
-// SimMode：场景无车时通过 createVehicleAtRuntime 现场生成 PhysXCar（同步登记
-// settings 单例与 ApiProvider，RPC API 随之可用）；切图复位载具也经它暂停物理
-#include "SimMode/SimModeBase.h"
-// PawnSimApi：切图后载具复位（reset 位姿回初始出生点、API 状态清零）
-#include "PawnSimApi.h"
 // settings 单例：取 DefaultCar 的 PawnBP 路径给车辆条目缩略图临时实例
 #include "common/AirSimSettings.hpp"
 // 仿真配置管理器：菜单内"仿真设置"按钮唤出其居中配置面板
@@ -68,8 +67,24 @@ void AControlTargetSwitcher::BeginPlay()
         DiscoveredClasses, DisplayNames);
     FSwitchTargetDiscovery::DiscoverCharacters(CharacterScanPath, CharacterClassPath, CharacterDisplayName,
         ExtraCharacterClasses, ExtraCharacterDisplayNames, CharacterClasses, CharacterNames);
-    // 地图条目：扫描 /Game/Maps 下 L_ 前缀子关卡，新增地图零代码
+    // 地图条目：扫描 /Game/Maps 下 L_ 前缀子关卡，新增地图零代码；
+    // 扫描结果与两阶段流送状态机整体交给 UMapSwitchService
+    TArray<FString> MapPackageNames;
+    TArray<FString> MapDisplayNames;
     FSwitchTargetDiscovery::DiscoverMaps(MapScanPath, SublevelPrefix, MapPackageNames, MapDisplayNames);
+    MapService = NewObject<UMapSwitchService>(this);
+    MapService->Init(GetWorld(), MapPackageNames, MapDisplayNames, bResetVehiclesOnMapSwitch,
+        [this](int32 Index)
+        {
+            if (MenuWidget)
+            {
+                MenuWidget->HighlightMap(Index);
+            }
+        },
+        [this]()
+        {
+            FVehicleSpawnService::ResetAirSimVehiclesToSpawn(GetWorld());
+        });
     SpawnedCharacters.SetNum(CharacterClasses.Num());
     FCharacterAssetPrewarmer::Prewarm(CharacterClasses, PrewarmedClasses, PrewarmedMeshes,
         PrewarmedAnimClasses, PrewarmedAnims, PrewarmedBlendSpaces);
@@ -124,9 +139,12 @@ void AControlTargetSwitcher::ApplyPreviewThumbnails()
     }
     // 车辆类别目前固定一条（Index 恒 0）
     MenuWidget->SetVehicleThumbnail(0, LoadPreviewTexture(VehicleDisplayName));
-    for (int32 i = 0; i < MapDisplayNames.Num(); ++i)
+    if (MapService)
     {
-        MenuWidget->SetMapThumbnail(i, LoadPreviewTexture(MapDisplayNames[i]));
+        for (int32 i = 0; i < MapService->GetDisplayNames().Num(); ++i)
+        {
+            MenuWidget->SetMapThumbnail(i, LoadPreviewTexture(MapService->GetDisplayNames()[i]));
+        }
     }
 }
 
@@ -154,9 +172,12 @@ void AControlTargetSwitcher::CreateWidgetInternal()
     MenuWidget->OnCharacterInventoryRequested.AddDynamic(this, &AControlTargetSwitcher::OnCharacterInventoryRequested);
     MenuWidget->OnVehiclePicked.AddDynamic(this, &AControlTargetSwitcher::OnVehiclePicked);
     // 地图条目：点击后流送切换子关卡（SimMode/载具常驻主关卡，不重建、API 不重启）
-    MenuWidget->SetMapEntries(MapDisplayNames);
+    if (MapService)
+    {
+        MenuWidget->SetMapEntries(MapService->GetDisplayNames());
+    }
     MenuWidget->OnMapPicked.AddDynamic(this, &AControlTargetSwitcher::OnMapPicked);
-    MenuWidget->HighlightMap(GetCurrentMapIndex());
+    MenuWidget->HighlightMap(MapService ? MapService->GetCurrentMapIndex() : INDEX_NONE);
     // 填充各机型的介绍与参数（悬停弹窗内容），未配置的机型由控件内部兜底
     for (int32 i = 0; i < DisplayNames.Num(); ++i)
     {
@@ -258,11 +279,7 @@ void AControlTargetSwitcher::SyncInitialSelection()
 
 AFlyingPawn* AControlTargetSwitcher::FindDronePawn() const
 {
-    for (TActorIterator<AFlyingPawn> It(GetWorld()); It; ++It)
-    {
-        return *It;
-    }
-    return nullptr;
+    return BeimingQuery::FindFirstActor<AFlyingPawn>(GetWorld());
 }
 
 int32 AControlTargetSwitcher::GetCurrentModelIndex() const
@@ -273,191 +290,13 @@ int32 AControlTargetSwitcher::GetCurrentModelIndex() const
     return CurrentModelIndex;
 }
 
-int32 AControlTargetSwitcher::GetCurrentMapIndex() const
-{
-    // 优先用切换成功后的跟踪值（卸载旧子关卡期间 FindLoadedMapPackageName 会返回空，
-    // 不能只依赖扫描）；初始未切换时回退扫描已加载子关卡（主关卡默认挂载的地图）
-    const int32 Tracked = MapPackageNames.IndexOfByKey(CurrentMapPackageName);
-    if (Tracked != INDEX_NONE)
-    {
-        return Tracked;
-    }
-    const FString LoadedName = FindLoadedMapPackageName();
-    return LoadedName.IsEmpty() ? INDEX_NONE : MapPackageNames.IndexOfByKey(LoadedName);
-}
-
-FString AControlTargetSwitcher::FindLoadedMapPackageName() const
-{
-    UWorld* World = GetWorld();
-    if (!World)
-    {
-        return FString();
-    }
-    for (const FString& PackageName : MapPackageNames)
-    {
-        if (const ULevelStreaming* Level = UGameplayStatics::GetStreamingLevel(World, FName(*PackageName)))
-        {
-            if (Level->IsLevelLoaded())
-            {
-                return PackageName;
-            }
-        }
-    }
-    return FString();
-}
-
 void AControlTargetSwitcher::OnMapPicked(int32 Index)
 {
-    if (!MapPackageNames.IsValidIndex(Index))
+    // 两阶段流送状态机（进行中守卫/同图守卫/卸载→加载/收尾高亮复位）全在 UMapSwitchService
+    if (MapService)
     {
-        return;
+        MapService->RequestSwitch(Index);
     }
-    // 上一次切换还在异步进行中：只提示，不叠加新请求（卸载→加载两阶段间状态不完整）
-    if (bMapSwitchInProgress)
-    {
-        if (GEngine)
-        {
-            GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 110, 2.f, FColor::Yellow,
-                TEXT("正在切换地图，请稍候……"));
-        }
-        return;
-    }
-    // 已在该地图：仅重新高亮，不重复切换
-    if (Index == GetCurrentMapIndex())
-    {
-        if (MenuWidget)
-        {
-            MenuWidget->HighlightMap(Index);
-        }
-        return;
-    }
-
-    // 流送子关卡切换：主关卡（SimMode/飞机/人物/车辆/API 服务）全程不动，
-    // 只卸载当前子关卡、加载目标子关卡，因此无需 stopApiServer——世界不销毁，
-    // AirSim 延迟截图回调（OnEndDraw/渲染命令）依然指向有效对象，没有崩溃风险
-    UWorld* World = GetWorld();
-    const FString& Target = MapPackageNames[Index];
-    if (!UGameplayStatics::GetStreamingLevel(World, FName(*Target)))
-    {
-        UE_LOG(LogTemp, Error,
-            TEXT("ControlSwitcher: 子关卡 %s 未挂到主关卡的流送列表，无法切换（在主关卡\"关卡\"窗口添加并保存）"),
-            *Target);
-        if (GEngine)
-        {
-            GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 110, 5.f, FColor::Red,
-                TEXT("该地图未挂到主关卡流送列表，详见日志"));
-        }
-        return;
-    }
-
-    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 切换地图 %s"), *Target);
-    if (GEngine)
-    {
-        GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 110, 30.f, FColor::Yellow,
-            TEXT("正在加载地图，请稍候……"));
-    }
-    bMapSwitchInProgress = true;
-    PendingMapIndex = Index;
-
-    // 先异步卸载当前子关卡（若有），完成回调里再加载目标子关卡；
-    // 卸载与加载分开走，避免两者瞬时并存造成的大内存峰值
-    const FString LoadedName = FindLoadedMapPackageName();
-    if (!LoadedName.IsEmpty())
-    {
-        FLatentActionInfo UnloadAction(0, FMath::Rand(), TEXT("OnMapSublevelUnloaded"), this);
-        UGameplayStatics::UnloadStreamLevel(World, FName(*LoadedName), UnloadAction, false);
-    }
-    else
-    {
-        LoadPendingMap();
-    }
-}
-
-void AControlTargetSwitcher::LoadPendingMap()
-{
-    if (!MapPackageNames.IsValidIndex(PendingMapIndex))
-    {
-        bMapSwitchInProgress = false;
-        PendingMapIndex = INDEX_NONE;
-        return;
-    }
-    UWorld* World = GetWorld();
-    const FString& Target = MapPackageNames[PendingMapIndex];
-    if (!UGameplayStatics::GetStreamingLevel(World, FName(*Target)))
-    {
-        UE_LOG(LogTemp, Error, TEXT("ControlSwitcher: 加载失败，子关卡 %s 不在主关卡流送列表"), *Target);
-        if (GEngine)
-        {
-            GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 110, 5.f, FColor::Red,
-                TEXT("地图加载失败，详见日志"));
-        }
-        bMapSwitchInProgress = false;
-        PendingMapIndex = INDEX_NONE;
-        return;
-    }
-    FLatentActionInfo LoadAction(0, FMath::Rand(), TEXT("OnMapSublevelLoaded"), this);
-    UGameplayStatics::LoadStreamLevel(World, FName(*Target), true, false, LoadAction);
-}
-
-void AControlTargetSwitcher::OnMapSublevelUnloaded(int32 /*Linkage*/, float /*Unused*/)
-{
-    // 旧子关卡已卸载干净，继续加载目标子关卡
-    LoadPendingMap();
-}
-
-void AControlTargetSwitcher::OnMapSublevelLoaded(int32 /*Linkage*/, float /*Unused*/)
-{
-    if (MapPackageNames.IsValidIndex(PendingMapIndex))
-    {
-        CurrentMapPackageName = MapPackageNames[PendingMapIndex];
-        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 地图 %s 加载完成"), *CurrentMapPackageName);
-        if (GEngine)
-        {
-            GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 110, 3.f, FColor::Green,
-                FString::Printf(TEXT("地图 %s 加载完成"), *MapDisplayNames[PendingMapIndex]));
-        }
-        if (MenuWidget)
-        {
-            MenuWidget->HighlightMap(PendingMapIndex);
-        }
-        // 新地形高度与旧图无关：把载具复位回出生点，避免悬空/埋地
-        if (bResetVehiclesOnMapSwitch)
-        {
-            ResetVehiclesToSpawn();
-        }
-    }
-    bMapSwitchInProgress = false;
-    PendingMapIndex = INDEX_NONE;
-}
-
-void AControlTargetSwitcher::ResetVehiclesToSpawn()
-{
-    // 与机型热换装同套路：暂停物理 → 等物理线程当前一拍收尾（否则与传感器
-    // 更新并发有 UAF 风险）→ 逐载具 reset（位姿回初始出生点、API/飞控状态清零）
-    // → 恢复物理。reset 只动 AirSim 载具，人物/车辆常驻 Pawn 的其它状态不受影响
-    ASimModeBase* SimMode = nullptr;
-    for (TActorIterator<ASimModeBase> It(GetWorld()); It; ++It)
-    {
-        SimMode = *It;
-        break;
-    }
-    if (!SimMode || !SimMode->getApiProvider())
-    {
-        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 SimMode，跳过载具复位"));
-        return;
-    }
-
-    SimMode->pause(true);
-    SimMode->waitForPhysicsDrain();
-    for (msr::airlib::VehicleSimApiBase* SimApi : SimMode->getApiProvider()->getVehicleSimApis())
-    {
-        if (auto* PawnApi = static_cast<PawnSimApi*>(SimApi))
-        {
-            PawnApi->reset();
-        }
-    }
-    SimMode->pause(false);
-    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 已复位全部 AirSim 载具回出生点"));
 }
 
 bool AControlTargetSwitcher::ApplyModelAppearance(const FString& ModelName)
@@ -518,16 +357,15 @@ void AControlTargetSwitcher::OpenSettingsPanel(int32 ModelIndex)
     {
         const FString TargetFile = FSettingsFileSwitcher::ResolveSettingsFileName(PreferEntryName);
         bool bSwitched = false;
-        for (TActorIterator<ASimHUD> It(GetWorld()); It; ++It)
+        if (ASimHUD* HUD = BeimingQuery::FindFirstActor<ASimHUD>(GetWorld()))
         {
-            if (!It->GetActiveSettingsFileName().Equals(TargetFile, ESearchCase::IgnoreCase))
+            if (!HUD->GetActiveSettingsFileName().Equals(TargetFile, ESearchCase::IgnoreCase))
             {
-                It->SetActiveSettingsFileName(TargetFile);
+                HUD->SetActiveSettingsFileName(TargetFile);
                 UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 配置面板生效文件切换为 %s（机型 %s）"),
                     *TargetFile, *PreferEntryName);
             }
             bSwitched = true;
-            break;
         }
         if (!bSwitched)
         {
@@ -537,9 +375,9 @@ void AControlTargetSwitcher::OpenSettingsPanel(int32 ModelIndex)
 
     // 保持机型菜单展开，直接唤出居中的仿真配置面板，并尝试选中该机型对应的载具配置条目
     // （配置面板由 SimConfigManager 在 BeginPlay 创建，GameMode 同一批生成，必然已就绪）
-    for (TActorIterator<ASimConfigManager> It(GetWorld()); It; ++It)
+    if (ASimConfigManager* ConfigManager = BeimingQuery::FindFirstActor<ASimConfigManager>(GetWorld()))
     {
-        It->OpenSettingsPanel(PreferEntryName);
+        ConfigManager->OpenSettingsPanel(PreferEntryName);
         return;
     }
     UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 SimConfigManager，无法打开仿真配置面板"));
@@ -575,11 +413,7 @@ ACameraPiPManager* AControlTargetSwitcher::FindPiPManager()
 {
     if (!PiPManagerRef)
     {
-        for (TActorIterator<ACameraPiPManager> It(GetWorld()); It; ++It)
-        {
-            PiPManagerRef = *It;
-            break;
-        }
+        PiPManagerRef = BeimingQuery::FindFirstActor<ACameraPiPManager>(GetWorld());
     }
     return PiPManagerRef.Get();
 }
@@ -611,10 +445,9 @@ void AControlTargetSwitcher::OnMenuToggled(bool bOpen)
     // 菜单收起（Tab 关闭或点击机型后自动收起）时，联动关闭居中的 settings 配置面板
     if (!bOpen)
     {
-        for (TActorIterator<ASimConfigManager> It(GetWorld()); It; ++It)
+        if (ASimConfigManager* ConfigManager = BeimingQuery::FindFirstActor<ASimConfigManager>(GetWorld()))
         {
-            It->CloseSettingsPanel();
-            return;
+            ConfigManager->CloseSettingsPanel();
         }
     }
 }
@@ -677,10 +510,9 @@ void AControlTargetSwitcher::ApplyModel(int32 Index)
         if (SettingsSwitcher.SwitchModelSettings(Name))
         {
             // 重建会卡顿（旧 SimMode 销毁 + 强 GC）：先亮出转圈提示框，重建完成后自动淡出
-            for (TActorIterator<ASimConfigManager> It(GetWorld()); It; ++It)
+            if (ASimConfigManager* ConfigManager = BeimingQuery::FindFirstActor<ASimConfigManager>(GetWorld()))
             {
-                It->BeginRebuildNotify();
-                break;
+                ConfigManager->BeginRebuildNotify();
             }
             // SimHUD 重建第二阶段延迟 0.5s，整体重置延后到 1.0s 确保落在新 SimMode 创建后
             GetWorldTimerManager().SetTimer(ModelSettingsResetTimer,
@@ -792,39 +624,6 @@ void AControlTargetSwitcher::SwitchToCharacter(int32 Index)
     UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 已切换到人物操控：%s"), *Name);
 }
 
-ACarPawn* AControlTargetSwitcher::FindCarPawn() const
-{
-    for (TActorIterator<ACarPawn> It(GetWorld()); It; ++It)
-    {
-        return *It;
-    }
-    return nullptr;
-}
-
-APIPCamera* AControlTargetSwitcher::GetCarViewCamera(ACarPawn* Car) const
-{
-    if (!Car)
-    {
-        return nullptr;
-    }
-    // BEIMING patch: 切上车默认第三人称追尾视角；依次回退驾驶位/前中/后中车载相机
-    const auto Cameras = Car->getCameras();
-    APIPCamera* Cam = Cameras.findOrDefault("third_person", nullptr);
-    if (!Cam)
-    {
-        Cam = Cameras.findOrDefault("driver", nullptr);
-    }
-    if (!Cam)
-    {
-        Cam = Cameras.findOrDefault("front_center", nullptr);
-    }
-    if (!Cam)
-    {
-        Cam = Cameras.findOrDefault("back_center", nullptr);
-    }
-    return Cam;
-}
-
 void AControlTargetSwitcher::OnVehiclePicked(int32 Index)
 {
     // 车辆类别目前只有固定条目（Index 恒 0）；重复点击当前车辆仅重新高亮
@@ -856,103 +655,17 @@ void AControlTargetSwitcher::SwitchToVehicle()
     // settings_car.json 存在时，解析其中的 Vehicles.<VehicleSpawnName> 条目并
     // 注入 AirSim settings 单例，随后 EnsureCarPawn 走 createVehicleAtRuntime
     // 生成（不再被默认配置覆盖），传感器/相机随文件生效。
-    // 注入失败（文件缺载具条目等）时回退默认配置路线，行为与无专属文件一致
-    ApplyCarSettingsFromFile();
+    // 注入失败（文件缺载具条目等）时回退默认配置路线，行为与无专属文件一致。
+    // 解析注入与找车/生成细节见 FVehicleSpawnService
+    FVehicleSpawnService::ApplyCarSettingsFromFile(VehicleSettingsKey, VehicleSpawnName);
 
     // 运行时生成路线：找车（无则现场生成）后立即接管
     ACarPawn* Car = nullptr;
-    if (!EnsureCarPawn(Car))
+    if (!FVehicleSpawnService::EnsureCarPawn(GetWorld(), VehicleSpawnName, Car))
     {
         return;
     }
     PossessVehicle(Car);
-}
-
-bool AControlTargetSwitcher::ApplyCarSettingsFromFile()
-{
-    if (!FSettingsFileSwitcher::ModelSettingsFileExists(VehicleSettingsKey))
-    {
-        return false;
-    }
-    const FString FileName = FString::Printf(TEXT("settings_%s.json"), *VehicleSettingsKey);
-    const std::string FullPath = msr::airlib::Settings::getUserDirectoryFullPath(
-        TCHAR_TO_UTF8(*FileName));
-
-    // 1. 解析车辆专属配置（临时借用 Settings 单例加载文件，解析完自动恢复原 settings）
-    auto& Settings = msr::airlib::AirSimSettings::singleton();
-    auto Parsed = msr::airlib::AirSimSettings::loadVehicleSettingFromFile(
-        FullPath, TCHAR_TO_UTF8(*VehicleSpawnName),
-        Settings.sensor_defaults, Settings.camera_defaults);
-    if (!Parsed)
-    {
-        UE_LOG(LogTemp, Warning,
-            TEXT("ControlSwitcher: 解析 %s 失败（文件不存在或缺少载具 %s），车辆沿用默认配置"),
-            *FileName, *VehicleSpawnName);
-        return false;
-    }
-
-    // 2. 注入 AirSim 插件模块的 settings 单例（必须经插件导出的 installVehicleSetting，
-    //    header-only AirLib 使各模块各有一份单例实例，游戏模块直改对 PawnSimApi 侧不可见）。
-    //    后续 createVehicleAtRuntime 检测到单例已有该载具条目，不再用默认配置覆盖
-    if (!MultirotorPawnSimApi::installVehicleSetting(
-            TCHAR_TO_UTF8(*VehicleSpawnName), std::move(Parsed)))
-    {
-        return false;
-    }
-    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 已注入车辆专属配置（settings=%s，载具 %s）"),
-        *FileName, *VehicleSpawnName);
-    return true;
-}
-
-bool AControlTargetSwitcher::EnsureCarPawn(ACarPawn*& OutCar)
-{
-    OutCar = FindCarPawn();
-    if (OutCar)
-    {
-        return true;
-    }
-    // 场景无车：通过 SimMode 运行时生成一辆 PhysXCar（settings 单例与
-    // ApiProvider 同步登记，RPC API 立即可用，flylab 可直接接管）。
-    // 出生点取无人机位置旁的地面上方一点，避免与障碍重叠；找不到 SimMode
-    // （尚未初始化）时报错返回，下次点击重试
-    ASimModeBase* SimMode = nullptr;
-    for (TActorIterator<ASimModeBase> It(GetWorld()); It; ++It)
-    {
-        SimMode = *It;
-        break;
-    }
-    if (!SimMode)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 SimMode，无法生成车辆，请稍后重试"));
-        return false;
-    }
-    msr::airlib::Pose SpawnPose;
-    if (AFlyingPawn* Drone = FindDronePawn())
-    {
-        const auto& Ned = SimMode->getGlobalNedTransform();
-        // 无人机后方 8m、离地 2m（NED z 向下为正），朝向与无人机一致偏 180°
-        const FVector Back = Drone->GetActorLocation()
-            - Drone->GetActorForwardVector() * 800.f + FVector(0, 0, 200.f);
-        SpawnPose.position = Ned.toGlobalNed(Back);
-        const auto& DronePose = Ned.toGlobalNed(Drone->GetActorTransform());
-        SpawnPose.orientation = DronePose.orientation;
-    }
-    const std::string VehicleName = TCHAR_TO_UTF8(*VehicleSpawnName);
-    if (!SimMode->createVehicleAtRuntime(VehicleName, "physxcar", SpawnPose, ""))
-    {
-        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 车辆 %s 生成失败（查看 AirSim 日志）"),
-            *VehicleSpawnName);
-        return false;
-    }
-    OutCar = FindCarPawn();
-    if (!OutCar)
-    {
-        // createVehicleAtRuntime 同步生成 Pawn，到这里必然存在
-        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 车辆已登记但未找到 ACarPawn"));
-        return false;
-    }
-    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 已生成车辆 %s（physxcar）"), *VehicleSpawnName);
-    return true;
 }
 
 void AControlTargetSwitcher::PossessVehicle(ACarPawn* Car)
@@ -963,22 +676,14 @@ void AControlTargetSwitcher::PossessVehicle(ACarPawn* Car)
         return;
     }
     // 跨类别切换统一走 Possession：车常驻场景，无人机/地面站控制不受影响。
-    // 视图模式记录已在 SwitchToVehicle 入口完成（须先于 ActiveCategory 修改）
+    // 视图模式记录已在 SwitchToVehicle 入口完成（须先于 ActiveCategory 修改）。
+    // 视角用车载相机（第三人称追尾优先）：ViewTarget 指向 APIPCamera 并打开屏幕显示；
+    // 切走时在 SwitchToDrone/SwitchToCharacter 关掉，避免双重渲染。
+    // 车载相机回退链在 FCameraViewService（与 F9 切回车辆共用）
     ABeimingSimPlayerController* MyPC = Cast<ABeimingSimPlayerController>(PC);
     PC->Possess(Car);
-    // 视角用车载相机（驾驶位优先）：ViewTarget 指向 APIPCamera 并打开屏幕显示；
-    // 切走时在 SwitchToDrone/SwitchToCharacter 关掉，避免双重渲染
-    if (APIPCamera* Cam = GetCarViewCamera(Car))
-    {
-        Cam->showToScreen();
-        PC->SetViewTarget(Cam);
-        VehicleViewCamera = Cam;
-    }
-    else
-    {
-        PC->SetViewTarget(Car);
-        VehicleViewCamera = nullptr;
-    }
+    FCameraViewService::RestoreCarView(PC, Car);
+    VehicleViewCamera = FCameraViewService::FindCarViewCamera(Car);
     if (MyPC)
     {
         // 与无人机操控同态：光标可见、可点面板，方向键照常进入车辆输入组件

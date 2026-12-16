@@ -1,6 +1,8 @@
 #include "BeimingSimPlayerController.h"
 #include "BeimingInputModeHelper.h"
 #include "Camera/FreeFlyCameraPawn.h"
+#include "Camera/Services/CameraViewService.h"
+#include "Core/ActorQuery.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
 #include "AirSimCameraDirector.h"
@@ -115,30 +117,9 @@ void ABeimingSimPlayerController::ToggleFreeFlyCamera()
 
             if (SavedCarPawn)
             {
-                // BEIMING patch: 混合载具 —— 恢复车视角（第三人称追尾优先，回退驾驶位/前中/后中）
-                const auto Cameras = SavedCarPawn->getCameras();
-                APIPCamera* Cam = Cameras.findOrDefault("third_person", nullptr);
-                if (!Cam)
-                {
-                    Cam = Cameras.findOrDefault("driver", nullptr);
-                }
-                if (!Cam)
-                {
-                    Cam = Cameras.findOrDefault("front_center", nullptr);
-                }
-                if (!Cam)
-                {
-                    Cam = Cameras.findOrDefault("back_center", nullptr);
-                }
-                if (Cam)
-                {
-                    Cam->showToScreen();
-                    SetViewTarget(Cam);
-                }
-                else
-                {
-                    SetViewTarget(SavedCarPawn);
-                }
+                // BEIMING patch: 混合载具 —— 恢复车视角（第三人称追尾优先，回退驾驶位/前中/后中）。
+                // 回退链在 FCameraViewService（与 Tab 切上车共用同一份）
+                FCameraViewService::RestoreCarView(this, SavedCarPawn);
             }
             else if (bReturnToDrone)
             {
@@ -146,23 +127,22 @@ void ABeimingSimPlayerController::ToggleFreeFlyCamera()
                 // inputEventXxxView 内部会 setMode + showToScreen（SetViewTarget 到对应相机）。
                 // 仅当找不到 Director 或没有记录时，才退回载具默认相机。
                 bool bRestored = false;
-                for (TActorIterator<AAirSimCameraDirector> It(GetWorld()); It; ++It)
+                if (AAirSimCameraDirector* Director = BeimingQuery::FindFirstActor<AAirSimCameraDirector>(GetWorld()))
                 {
                     if (bSavedDirectorModeValid)
                     {
-                        FBeimingInputModeHelper::RestoreCameraDirectorView(*It, SavedDirectorMode);
+                        FBeimingInputModeHelper::RestoreCameraDirectorView(Director, SavedDirectorMode);
                         bRestored = true;
                     }
                     else
                     {
-                        APIPCamera* FpvCam = It->getFpvCamera();
+                        APIPCamera* FpvCam = Director->getFpvCamera();
                         if (FpvCam && FpvCam->IsAttachedTo(SavedVehiclePawn))
                         {
-                            It->inputEventFpvView();
+                            Director->inputEventFpvView();
                             bRestored = true;
                         }
                     }
-                    break;
                 }
                 if (!bRestored)
                 {

@@ -2,7 +2,6 @@
 #include "Config/SimConfigManager.h"
 #include "Config/UI/SimAddDeviceTabWidget.h"
 #include "Config/UI/SimConfirmDialogWidget.h"
-#include "Switch/ControlTargetSwitcher.h"
 #include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
@@ -693,11 +692,8 @@ void USimSettingsWidget::OnSave()
         SetStatusText(TEXT("保存成功，但热生效失败，详见日志"));
     }
     TogglePanel();
-    for (TActorIterator<AControlTargetSwitcher> It(GetWorld()); It; ++It)
-    {
-        It->CloseMenu();
-        return;
-    }
+    // 菜单联动收起收在 SimConfigManager 协调层，Widget 不直接操控 Switch 模块
+    Manager->CloseSwitcherMenu();
 }
 
 // ---- 控件工厂 ----

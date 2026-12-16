@@ -1,6 +1,8 @@
 #include "Switch/UI/ControlTargetEntryWidget.h"
 
 #include "Switch/UI/ControlSwitchStyle.h"
+// 背包图标归属 Character 模块的背包样式
+#include "Character/UI/InventoryStyle.h"
 #include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Styling/CoreStyle.h"
@@ -120,7 +122,7 @@ void UControlTargetEntryWidget::SetupEntry(int32 InIndex, const FString& InLabel
     if (bInShowBackpack)
     {
         // 行尾"背包"按钮：打开该角色的装备/背包面板
-        BackpackButton = MakeIconButton(TEXT("Backpack"), GetBagIconTexture(),
+        BackpackButton = MakeIconButton(TEXT("Backpack"), InventoryStyle::GetBagIconTexture(),
             TEXT("背包：打开该角色的装备与背包"));
         BackpackButton->OnClicked.AddDynamic(this, &UControlTargetEntryWidget::HandleBackpackClicked);
         UHorizontalBoxSlot* BackpackSlot = Row->AddChildToHorizontalBox(BackpackButton);

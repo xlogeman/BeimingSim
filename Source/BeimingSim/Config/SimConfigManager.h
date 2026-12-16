@@ -140,6 +140,13 @@ public:
     /** 收起 settings.json 配置面板（机型菜单关闭时联动调用，面板仅随菜单存在） */
     void CloseSettingsPanel();
 
+    /**
+     * 配置保存落盘并收起面板后的联动收口：收起 Tab 机型菜单（面板与菜单同开同关）。
+     * 与 ApplyPendingModelAppearance 同属配置↔菜单的协调职责，收在管理器层，
+     * UI Widget 不直接操控 Switch 模块的 Actor
+     */
+    void CloseSwitcherMenu();
+
 private:
     void CreateWidgetInternal();
     void BindOpenKey();

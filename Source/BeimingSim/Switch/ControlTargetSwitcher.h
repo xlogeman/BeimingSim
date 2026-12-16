@@ -13,6 +13,7 @@ class APIPCamera;
 class APawn;
 class UCharacterInventoryWidget;
 class UControlTargetSwitchWidget;
+class UMapSwitchService;
 class UTexture;
 class USkeletalMesh;
 class UAnimSequence;
@@ -180,11 +181,7 @@ private:
     void SwitchToCharacter(int32 Index);
     /** 切到车辆操控：settings_car.json 有车条目则注入单例后生成（无重建），否则默认配置生成，再 Possession */
     void SwitchToVehicle();
-    /** 解析 settings_<VehicleSettingsKey>.json 的车辆条目并注入 AirSim settings 单例（文件/条目缺失返回 false） */
-    bool ApplyCarSettingsFromFile();
-    /** 找车（无则通过 SimMode createVehicleAtRuntime 生成），失败返回 false */
-    bool EnsureCarPawn(ACarPawn*& OutCar);
-    /** Possession 接管车辆 + 车载相机 ViewTarget + 输入模式 + 菜单高亮（EnsureCarPawn 成功后调用） */
+    /** Possession 接管车辆 + 车载相机 ViewTarget + 输入模式 + 菜单高亮（车辆生成成功后调用） */
     void PossessVehicle(ACarPawn* Car);
     /** 切回无人机操控：恢复切入前的 CameraDirector 视图模式与载具输入态 */
     void SwitchToDrone();
@@ -193,31 +190,13 @@ private:
     UFUNCTION()
     void OnVehiclePicked(int32 Index);
     /**
-     * 点击某地图条目：流送子关卡切换——卸载当前子关卡、加载目标子关卡，
-     * 主关卡里的 SimMode/飞机/人物/车辆全程不销毁，API 服务不重启
+     * 点击某地图条目：转发给 UMapSwitchService 执行流送子关卡切换——卸载当前
+     * 子关卡、加载目标子关卡，主关卡里的 SimMode/飞机/人物/车辆全程不销毁
      */
     UFUNCTION()
     void OnMapPicked(int32 Index);
-    /** 子关卡异步卸载完成回调（FLatentActionInfo）：继续加载目标子关卡 */
-    UFUNCTION()
-    void OnMapSublevelUnloaded(int32 Linkage, float Unused);
-    /** 子关卡异步加载完成回调（FLatentActionInfo）：收尾（更新跟踪值/高亮/清提示） */
-    UFUNCTION()
-    void OnMapSublevelLoaded(int32 Linkage, float Unused);
-    /** 场景中第一辆 ACarPawn（无则 nullptr）；SimMode 延迟生成时可能尚未就绪 */
-    ACarPawn* FindCarPawn() const;
-    /** 车辆视角相机：优先驾驶位，回退前中/后中；无任何相机返回 nullptr */
-    APIPCamera* GetCarViewCamera(ACarPawn* Car) const;
     /** 同步初始选中态；无人机 Pawn 由 AirSim SimMode 延迟生成，未就绪时定时重试 */
     void SyncInitialSelection();
-    /** 当前所在地图的菜单下标（优先跟踪值，回退扫描已加载子关卡；未命中返回 -1） */
-    int32 GetCurrentMapIndex() const;
-    /** 扫描 MapPackageNames 中当前已加载的子关卡包名；无返回空串 */
-    FString FindLoadedMapPackageName() const;
-    /** 加载 PendingMapIndex 指向的子关卡（异步，完成后回调 OnMapSublevelLoaded） */
-    void LoadPendingMap();
-    /** 把全部 AirSim 载具（无人机/车）复位回各自初始出生点（暂停物理执行，与热换装同套路） */
-    void ResetVehiclesToSpawn();
     /** 按 /Game/Previews/<条目名> 加载编辑器导入的预览截图纹理（缺图返回 nullptr，条目显示占位底色） */
     UTexture* LoadPreviewTexture(const FString& EntryName);
     /** 把全部条目（机型/人物/车辆/地图）的预览截图刷进菜单（BeginPlay 时菜单就绪后调用一次） */
@@ -282,20 +261,13 @@ private:
     UPROPERTY()
     TArray<FString> CharacterNames;
 
-    /** 地图条目：子关卡包名（/Game/Maps/L_S42_Vertical），与 MapDisplayNames 一一对应 */
-    UPROPERTY()
-    TArray<FString> MapPackageNames;
-
-    /** 与 MapPackageNames 一一对应的菜单显示名（取包名末段） */
-    UPROPERTY()
-    TArray<FString> MapDisplayNames;
-
-    /** 当前已加载子关卡的包名（切换成功后更新；与 MapPackageNames 比对得菜单下标） */
-    FString CurrentMapPackageName;
-    /** 切换进行中标记：卸载/加载异步回调未收尾前忽略新的切图请求 */
-    bool bMapSwitchInProgress = false;
-    /** 切换进行中的目标条目下标（卸载→加载两个异步阶段间传递） */
-    int32 PendingMapIndex = INDEX_NONE;
+    /**
+     * 地图切换服务（流送子关卡两阶段状态机，见 MapSwitchService.h）。
+     * 地图条目数组（MapPackageNames/MapDisplayNames）由服务持有，
+     * Switcher 只负责扫描结果注入与菜单绑定。
+     */
+    UPROPERTY(Transient)
+    TObjectPtr<UMapSwitchService> MapService;
 
     /** 与 CharacterClasses 一一对应：已生成并常驻的人物 Pawn（跨类别切换保留，不销毁） */
     UPROPERTY(Transient)
