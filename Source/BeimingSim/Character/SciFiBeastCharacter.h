@@ -29,7 +29,16 @@ public:
     virtual void BeginPlay() override;
     virtual void Tick(float DeltaTime) override;
 
-    /** 预热用：同步加载并钉住全部动画资产（切换器在缩略图阶段调用） */
+    /** 裸动画角色（无 AnimBP、无蒙太奇）：不支持左键近战攻击 */
+    virtual bool SupportsMeleeAttack() const override { return false; }
+
+    /** 预热钩子：钉住基类外观资产 + 本角色的动画序列与混合空间 */
+    virtual void CollectPrewarmAssets(TArray<TObjectPtr<USkeletalMesh>>& OutMeshes,
+        TArray<TObjectPtr<UClass>>& OutAnimClasses,
+        TArray<TObjectPtr<UAnimSequence>>& OutAnims,
+        TArray<TObjectPtr<UBlendSpace>>& OutBlendSpaces) const override;
+
+    /** 预热用：同步加载并钉住全部动画资产（由 CollectPrewarmAssets 调用） */
     void PinAnimationAssets(TArray<TObjectPtr<UAnimSequence>>& OutAssets) const;
 
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "SciFiBeast|动画")

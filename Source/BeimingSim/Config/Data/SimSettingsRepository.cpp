@@ -1,5 +1,6 @@
 #include "Config/Data/SimSettingsRepository.h"
 
+#include "Core/ActorQuery.h"
 #include "EngineUtils.h"
 #include "Misc/FileHelper.h"
 #include "Serialization/JsonReader.h"
@@ -117,15 +118,26 @@ void FSimSettingsRepository::SerializeSettings(const TSharedPtr<FJsonObject>& Ro
     OutText = WriteJsonValue(MakeShared<FJsonValueObject>(Root), 0, true) + TEXT("\n");
 }
 
-FString FSimSettingsRepository::GetSettingsFilePath() const
+ASimHUD* FSimSettingsRepository::FindHUD() const
 {
+    if (ASimHUD* Cached = CachedHUD.Get())
+    {
+        return Cached;
+    }
     if (!World)
     {
-        return FString();
+        return nullptr;
     }
-    for (TActorIterator<ASimHUD> It(World); It; ++It)
+    ASimHUD* HUD = BeimingQuery::FindFirstActor<ASimHUD>(World);
+    CachedHUD = HUD;
+    return HUD;
+}
+
+FString FSimSettingsRepository::GetSettingsFilePath() const
+{
+    if (ASimHUD* HUD = FindHUD())
     {
-        return It->getSettingsFilePath();
+        return HUD->getSettingsFilePath();
     }
     return FString();
 }
@@ -176,9 +188,9 @@ bool FSimSettingsRepository::RecreateSimMode() const
         UE_LOG(LogTemp, Warning, TEXT("SimConfig: 未找到 World，SimMode 未重建"));
         return false;
     }
-    for (TActorIterator<ASimHUD> It(World); It; ++It)
+    if (ASimHUD* HUD = FindHUD())
     {
-        It->RecreateSimMode();
+        HUD->RecreateSimMode();
         return true;
     }
     UE_LOG(LogTemp, Warning, TEXT("SimConfig: 未找到 ASimHUD，SimMode 未重建"));
@@ -193,6 +205,24 @@ TSharedPtr<FJsonObject> FSimSettingsRepository::AsJsonObject(const TSharedPtr<FJ
         return *Obj;
     }
     return nullptr;
+}
+
+void FSimSettingsRepository::ApplyParamToObject(const FSimSettingParam& Param, FJsonObject& Target)
+{
+    switch (Param.Type)
+    {
+    case 0:
+        // "true"/"1" 都算真（不能 Atod，"true" 会解析成 0）
+        Target.SetBoolField(Param.Key,
+            Param.RawValue == TEXT("true") || Param.RawValue == TEXT("1"));
+        break;
+    case 1:
+        Target.SetNumberField(Param.Key, FCString::Atod(*Param.RawValue));
+        break;
+    default:
+        Target.SetStringField(Param.Key, Param.RawValue);
+        break;
+    }
 }
 
 TSharedPtr<FJsonObject> FSimSettingsRepository::NavigateObject(const TSharedPtr<FJsonObject>& Root, const TArray<FString>& Path)

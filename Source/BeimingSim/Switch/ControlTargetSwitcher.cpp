@@ -611,7 +611,7 @@ void AControlTargetSwitcher::SwitchToCharacter(int32 Index)
     ActiveCharIndex = Index;
     if (MenuWidget)
     {
-        MenuWidget->SetCategory(1);
+        MenuWidget->SetCategory(EControlCategory::Character);
         MenuWidget->HighlightCharacter(Index);
     }
 
@@ -693,7 +693,7 @@ void AControlTargetSwitcher::PossessVehicle(ACarPawn* Car)
     ActiveCategory = EControlCategory::Vehicle;
     if (MenuWidget)
     {
-        MenuWidget->SetCategory(2);
+        MenuWidget->SetCategory(EControlCategory::Vehicle);
         MenuWidget->HighlightVehicle(0);
     }
 
@@ -741,7 +741,7 @@ void AControlTargetSwitcher::SwitchToDrone()
     ActiveCategory = EControlCategory::Drone;
     if (MenuWidget)
     {
-        MenuWidget->SetCategory(0);
+        MenuWidget->SetCategory(EControlCategory::Drone);
         MenuWidget->HighlightSelected(GetCurrentModelIndex());
     }
 

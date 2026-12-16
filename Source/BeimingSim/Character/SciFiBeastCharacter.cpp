@@ -58,6 +58,22 @@ void ASciFiBeastCharacter::PinAnimationAssets(TArray<TObjectPtr<UAnimSequence>>&
     }
 }
 
+void ASciFiBeastCharacter::CollectPrewarmAssets(TArray<TObjectPtr<USkeletalMesh>>& OutMeshes,
+    TArray<TObjectPtr<UClass>>& OutAnimClasses,
+    TArray<TObjectPtr<UAnimSequence>>& OutAnims,
+    TArray<TObjectPtr<UBlendSpace>>& OutBlendSpaces) const
+{
+    // 基类外观资产（MeshAsset 为 nullptr、MeshAnimClass 已被置空，加载自然跳过）
+    Super::CollectPrewarmAssets(OutMeshes, OutAnimClasses, OutAnims, OutBlendSpaces);
+    // 裸动画角色的动画序列由 C++ 状态机播放，同样需要钉住，否则缩略图阶段的
+    // 临时实例销毁后首切会卡顿
+    PinAnimationAssets(OutAnims);
+    if (UBlendSpace* BlendSpace = LocomotionAsset.LoadSynchronous())
+    {
+        OutBlendSpaces.Add(BlendSpace);
+    }
+}
+
 void ASciFiBeastCharacter::BeginPlay()
 {
     Super::BeginPlay();

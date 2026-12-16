@@ -3,8 +3,10 @@
 #include "CoreMinimal.h"
 #include "Dom/JsonObject.h"
 #include "Dom/JsonValue.h"
+#include "Config/Types/SimSettingsTypes.h"
 
 class UWorld;
+class ASimHUD;
 
 /**
  * settings.json 文件与 JSON 访问层：定位当前生效文件、解析/写回（
@@ -33,6 +35,12 @@ public:
     static TSharedPtr<FJsonObject> NavigateOrCreateObject(const TSharedPtr<FJsonObject>& Root, const TArray<FString>& Path);
 
     /**
+     * 单个参数写 JSON 字段（DeviceService 新增设备 / EntryService 写回共用）：
+     * Type 0=bool（"true"/"1" 为真），Type 1=number（Atod），其余=字符串原样
+     */
+    static void ApplyParamToObject(const FSimSettingParam& Param, FJsonObject& Target);
+
+    /**
      * 自定义 settings.json 序列化：2 空格缩进（引擎 PrettyJsonPrintPolicy 为 4 空格），
      * 数值以 %.12g 截断（去掉 0.040000000000000001 这类双精度展开尾巴，同时保留
      * 经纬度等需要的 12 位有效数字，%.12g 本身就是最短表示方向）。
@@ -42,5 +50,8 @@ public:
 private:
     static FString WriteJsonValue(const TSharedPtr<FJsonValue>& Value, int32 Depth, bool bPretty);
     static FString JsonEscape(const FString& Str);
+    /** 当前生效 settings 文件与 SimMode 重建都挂在 ASimHUD 上（数据源头），缓存弱引用避免每次全场景扫描 */
+    ASimHUD* FindHUD() const;
+    mutable TWeakObjectPtr<ASimHUD> CachedHUD;
     UWorld* World = nullptr;
 };

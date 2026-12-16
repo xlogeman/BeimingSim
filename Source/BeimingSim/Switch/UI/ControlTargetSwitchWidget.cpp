@@ -175,7 +175,7 @@ void UControlTargetSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, 
         ->SetPadding(FMargin(4, 10, 0, 0));
 
     // 默认显示无人机类别
-    SetCategory(0);
+    SetCategory(EControlCategory::Drone);
 }
 
 void UControlTargetSwitchWidget::SetVehicleEntries(const TArray<FString>& InVehicleNames)
@@ -228,8 +228,10 @@ void UControlTargetSwitchWidget::SetMapEntries(const TArray<FString>& InMapNames
     HighlightMap(SelectedMapIndex);
 }
 
-void UControlTargetSwitchWidget::SetCategory(int32 Index)
+void UControlTargetSwitchWidget::SetCategory(EControlCategory Category)
 {
+    // 枚举值即页签下标（契约见 Core/Types/ControlTypes.h）
+    const int32 Index = static_cast<int32>(Category);
     SelectedCategory = Index;
     for (int32 i = 0; i < CategoryRows.Num(); ++i)
     {
@@ -237,27 +239,27 @@ void UControlTargetSwitchWidget::SetCategory(int32 Index)
     }
     if (DroneListBox)
     {
-        DroneListBox->SetVisibility(Index == 0 ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+        DroneListBox->SetVisibility(Category == EControlCategory::Drone ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     }
     if (CharListBox)
     {
-        CharListBox->SetVisibility(Index == 1 ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+        CharListBox->SetVisibility(Category == EControlCategory::Character ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     }
     if (VehicleListBox)
     {
         // 有车辆条目时显示条目列表，否则显示占位提示
         const bool bHasVehicles = VehicleRows.Num() > 0;
-        VehicleListBox->SetVisibility(Index == 2 && bHasVehicles
+        VehicleListBox->SetVisibility(Category == EControlCategory::Vehicle && bHasVehicles
             ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     }
     if (VehicleHintLabel)
     {
-        VehicleHintLabel->SetVisibility(Index == 2 && VehicleRows.Num() == 0
+        VehicleHintLabel->SetVisibility(Category == EControlCategory::Vehicle && VehicleRows.Num() == 0
             ? ESlateVisibility::HitTestInvisible : ESlateVisibility::Collapsed);
     }
     if (MapListBox)
     {
-        MapListBox->SetVisibility(Index == 3 ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
+        MapListBox->SetVisibility(Category == EControlCategory::Map ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
     }
     HideTooltip();
 }
@@ -553,7 +555,7 @@ void UControlTargetSwitchWidget::HighlightCharacter(int32 Index)
     SelectedCharIndex = Index;
     for (int32 i = 0; i < CharRows.Num(); ++i)
     {
-        CharRows[i]->SetSelected(i == SelectedCharIndex && SelectedCategory == 1);
+        CharRows[i]->SetSelected(i == SelectedCharIndex && SelectedCategory == static_cast<int32>(EControlCategory::Character));
     }
 }
 
@@ -562,7 +564,7 @@ void UControlTargetSwitchWidget::HighlightVehicle(int32 Index)
     SelectedVehicleIndex = Index;
     for (int32 i = 0; i < VehicleRows.Num(); ++i)
     {
-        VehicleRows[i]->SetSelected(i == SelectedVehicleIndex && SelectedCategory == 2);
+        VehicleRows[i]->SetSelected(i == SelectedVehicleIndex && SelectedCategory == static_cast<int32>(EControlCategory::Vehicle));
     }
 }
 
@@ -767,7 +769,8 @@ void UControlTargetSwitchWidget::HandleVehicleUnhovered()
 
 void UControlTargetSwitchWidget::HandleCategoryClicked(int32 Index)
 {
-    SetCategory(Index);
+    // 页签行广播的下标即 EControlCategory 值（契约见 Core/Types/ControlTypes.h）
+    SetCategory(static_cast<EControlCategory>(Index));
 }
 
 UTextBlock* UControlTargetSwitchWidget::MakeLabel(const FString& Text, int32 FontSize, FLinearColor Color) const

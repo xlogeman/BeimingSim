@@ -47,18 +47,7 @@ bool FSimSettingsDeviceService::AddVehicleSensor(const FString& VehicleName,
     const TSharedPtr<FJsonObject> SensorObj = MakeShared<FJsonObject>();
     for (const FSimSettingParam& Param : Template)
     {
-        switch (Param.Type)
-        {
-        case 0:
-            SensorObj->SetBoolField(Param.Key, Param.RawValue == TEXT("true"));
-            break;
-        case 1:
-            SensorObj->SetNumberField(Param.Key, FCString::Atod(*Param.RawValue));
-            break;
-        default:
-            SensorObj->SetStringField(Param.Key, Param.RawValue);
-            break;
-        }
+        FSimSettingsRepository::ApplyParamToObject(Param, *SensorObj);
     }
     Sensors->SetField(SensorName, MakeShared<FJsonValueObject>(SensorObj));
 
@@ -165,19 +154,19 @@ bool FSimSettingsDeviceService::HasVehicleDevice(const FString& VehicleName, con
     {
         return false;
     }
-    const TSharedPtr<FJsonObject>* VehiclesPtr = nullptr;
-    const TSharedPtr<FJsonObject>* VehiclePtr = nullptr;
-    const TSharedPtr<FJsonObject>* GroupPtr = nullptr;
-    if (!Root->TryGetObjectField(TEXT("Vehicles"), VehiclesPtr) ||
-        !(*VehiclesPtr)->TryGetObjectField(VehicleName, VehiclePtr))
+    const TSharedPtr<FJsonObject> Vehicle = FSimSettingsRepository::NavigateObject(Root,
+        { TEXT("Vehicles"), VehicleName });
+    if (!Vehicle.IsValid())
     {
         return false;
     }
-    if ((*VehiclePtr)->TryGetObjectField(TEXT("Sensors"), GroupPtr) && (*GroupPtr)->HasField(DeviceName))
+    if (const TSharedPtr<FJsonObject> Group = FSimSettingsRepository::NavigateObject(Vehicle, { TEXT("Sensors") });
+        Group.IsValid() && Group->HasField(DeviceName))
     {
         return true;
     }
-    return (*VehiclePtr)->TryGetObjectField(TEXT("Cameras"), GroupPtr) && (*GroupPtr)->HasField(DeviceName);
+    const TSharedPtr<FJsonObject> Cameras = FSimSettingsRepository::NavigateObject(Vehicle, { TEXT("Cameras") });
+    return Cameras.IsValid() && Cameras->HasField(DeviceName);
 }
 
 bool FSimSettingsDeviceService::CanRemoveVehicleDevice(const FSimSettingsEntry& Entry) const
@@ -202,26 +191,12 @@ bool FSimSettingsDeviceService::CanRemoveVehicleDevice(const FSimSettingsEntry& 
 
 bool FSimSettingsDeviceService::RemoveVehicleDevice(const FSimSettingsEntry& Entry)
 {
-    // 仅支持载具级设备条目：Vehicles/<载具>/Sensors|Cameras/<设备名>
-    if (Entry.Path.Num() != 4 || Entry.Path[0] != TEXT("Vehicles") ||
-        (Entry.Path[2] != TEXT("Sensors") && Entry.Path[2] != TEXT("Cameras")))
+    // 拒绝规则与 CanRemoveVehicleDevice 同一份（路径形状 / bSynthetic / 必备传感器），
+    // UI 弹确认框前已预检过，这里兜底统一提示
+    if (!CanRemoveVehicleDevice(Entry))
     {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 删除设备仅支持载具级传感器/相机条目（当前选中 %s）"),
-            *Entry.DisplayName);
-        return false;
-    }
-    // bSynthetic 条目是"settings 中无定义、面板展示内置默认"，无对象可删
-    if (Entry.bSynthetic)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 设备 %s 在 settings 中无定义（内置默认展示），不可删除"),
-            *Entry.DisplayName);
-        return false;
-    }
-    // 多旋翼必备传感器（气压计/IMU/GPS/磁力计）不可删，与 Enabled 强约束同一策略
-    if (!Entry.bCamera && FSimSettingsDeviceTemplates::IsEssentialSensorType(Entry.SensorType))
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 设备 %s 为多旋翼必备传感器（气压计/IMU/GPS/磁力计），不可删除"),
-            *Entry.DisplayName);
+        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 设备 %s 不允许删除（仅支持载具级非必备传感器/相机，"
+            "内置默认展示与多旋翼必备传感器除外），详见 CanRemoveVehicleDevice 规则"), *Entry.DisplayName);
         return false;
     }
 

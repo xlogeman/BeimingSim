@@ -90,24 +90,49 @@ void ABeimingCharacter::BeginPlay()
         }
     }
 
-    // 预加载攻击蒙太奇（网格装配后随时可播；资产缺失只跳过该条）
+    // 预加载攻击蒙太奇（网格装配后随时可播；资产缺失只跳过该条）。
+    // 无攻击能力的子类（SupportsMeleeAttack=false，如 SciFiBeast）不再白载资产
     AttackMontages.Reset();
-    for (const TSoftObjectPtr<UAnimMontage>& MontagePtr : AttackMontageAssets)
+    if (SupportsMeleeAttack())
     {
-        if (UAnimMontage* Montage = MontagePtr.LoadSynchronous())
+        for (const TSoftObjectPtr<UAnimMontage>& MontagePtr : AttackMontageAssets)
         {
-            AttackMontages.Add(Montage);
+            if (UAnimMontage* Montage = MontagePtr.LoadSynchronous())
+            {
+                AttackMontages.Add(Montage);
+            }
+            else
+            {
+                UE_LOG(LogTemp, Warning, TEXT("[AtkTrace] BeginPlay: 攻击蒙太奇加载失败：%s"),
+                    *MontagePtr.ToSoftObjectPath().ToString());
+            }
         }
-        else
-        {
-            UE_LOG(LogTemp, Warning, TEXT("[AtkTrace] BeginPlay: 攻击蒙太奇加载失败：%s"),
-                *MontagePtr.ToSoftObjectPath().ToString());
-        }
+    }
+}
+
+void ABeimingCharacter::CollectPrewarmAssets(TArray<TObjectPtr<USkeletalMesh>>& OutMeshes,
+    TArray<TObjectPtr<UClass>>& OutAnimClasses,
+    TArray<TObjectPtr<UAnimSequence>>& /*OutAnims*/,
+    TArray<TObjectPtr<UBlendSpace>>& /*OutBlendSpaces*/) const
+{
+    // 基类外观走 TSoftObjectPtr/TSoftClassPtr 惰性加载，这里读 CDO 默认值一并加载钉住
+    if (USkeletalMesh* LoadedMesh = MeshAsset.LoadSynchronous())
+    {
+        OutMeshes.Add(LoadedMesh);
+    }
+    if (UClass* AnimClass = MeshAnimClass.LoadSynchronous())
+    {
+        OutAnimClasses.Add(AnimClass);
     }
 }
 
 void ABeimingCharacter::OnAttackPressed()
 {
+    // 无攻击能力的子类直接忽略（不绑定输入，正常不会到达）
+    if (!SupportsMeleeAttack())
+    {
+        return;
+    }
     // Alt 按住期间（临时显示光标操作 UI）不响应游戏内攻击
     const ABeimingSimPlayerController* BeimingPC = Cast<ABeimingSimPlayerController>(GetController());
     if (BeimingPC && BeimingPC->IsAltHeld())
@@ -190,8 +215,12 @@ void ABeimingCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
     PlayerInputComponent->BindKey(EKeys::RightShift, IE_Released, this, &ABeimingCharacter::OnSprintReleased);
     PlayerInputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ACharacter::Jump);
     PlayerInputComponent->BindKey(EKeys::SpaceBar, IE_Released, this, &ACharacter::StopJumping);
-    PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ABeimingCharacter::OnAttackPressed);
-    UE_LOG(LogTemp, Log, TEXT("[AtkTrace] SetupPlayerInputComponent: 左键挥拳绑定完成（Possess 时调用，Pawn=%s）"), *GetName());
+    // 左键挥拳仅在支持近战的子类绑定（SciFiBeast 等无蒙太奇角色不绑）
+    if (SupportsMeleeAttack())
+    {
+        PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ABeimingCharacter::OnAttackPressed);
+        UE_LOG(LogTemp, Log, TEXT("[AtkTrace] SetupPlayerInputComponent: 左键挥拳绑定完成（Possess 时调用，Pawn=%s）"), *GetName());
+    }
 }
 
 // ===== BEIMING patch: 载具撞击布娃娃 =====

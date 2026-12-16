@@ -5,7 +5,6 @@
 #include "Animation/BlendSpace.h"
 
 #include "Character/BeimingCharacter.h"
-#include "Character/SciFiBeastCharacter.h"
 
 void FCharacterAssetPrewarmer::Prewarm(const TArray<TSoftClassPtr<APawn>>& CharacterClasses,
     TArray<TObjectPtr<UClass>>& OutClasses,
@@ -31,28 +30,12 @@ void FCharacterAssetPrewarmer::Prewarm(const TArray<TSoftClassPtr<APawn>>& Chara
             continue;
         }
         OutClasses.Add(Loaded);
-        // C++ 默认人物的外观走 TSoftObjectPtr/TSoftClassPtr 惰性加载，
-        // 这里读 CDO 默认值一并加载钉住
-        if (ABeimingCharacter* CDO = Cast<ABeimingCharacter>(Loaded->GetDefaultObject()))
+        // 资产上报由各角色子类通过 CollectPrewarmAssets 虚函数完成
+        //（基类钉住外观，SciFiBeast 等子类补充自己的动画资产）——
+        // 新增角色不再需要改本文件
+        if (const ABeimingCharacter* CDO = Cast<ABeimingCharacter>(Loaded->GetDefaultObject()))
         {
-            if (USkeletalMesh* Mesh = CDO->MeshAsset.LoadSynchronous())
-            {
-                OutMeshes.Add(Mesh);
-            }
-            if (UClass* AnimClass = CDO->MeshAnimClass.LoadSynchronous())
-            {
-                OutAnimClasses.Add(AnimClass);
-            }
-        }
-        // 无 AnimBP 的裸动画角色（SciFi Beast）：动画序列由 C++ 状态机播放，
-        // 同样需要钉住，否则缩略图阶段的临时实例销毁后首切会卡顿
-        if (ASciFiBeastCharacter* BeastCDO = Cast<ASciFiBeastCharacter>(Loaded->GetDefaultObject()))
-        {
-            BeastCDO->PinAnimationAssets(OutAnims);
-            if (UBlendSpace* BlendSpace = BeastCDO->LocomotionAsset.LoadSynchronous())
-            {
-                OutBlendSpaces.Add(BlendSpace);
-            }
+            CDO->CollectPrewarmAssets(OutMeshes, OutAnimClasses, OutAnims, OutBlendSpaces);
         }
     }
 }

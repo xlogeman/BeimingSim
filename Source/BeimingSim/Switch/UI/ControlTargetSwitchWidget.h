@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Drone/Types/DroneTypes.h"
+#include "Core/Types/ControlTypes.h"
 #include "Switch/UI/ControlTargetEntryWidget.h"
 #include "Switch/UI/ControlTargetCategoryWidget.h"
 #include "ControlTargetSwitchWidget.generated.h"
@@ -101,8 +102,8 @@ public:
     /** 设置某个地图条目的预览缩略图（悬停弹窗大图复用同一份） */
     void SetMapThumbnail(int32 Index, UTexture* Thumbnail);
 
-    /** 切换当前显示的类别页（0=无人机 1=人物 2=车辆），不广播委托 */
-    void SetCategory(int32 Index);
+    /** 切换当前显示的类别页，不广播委托（页签下标契约见 Core/Types/ControlTypes.h） */
+    void SetCategory(EControlCategory Category);
 
     /** 展开/收起面板（带滑动动画） */
     void ToggleMenu();
