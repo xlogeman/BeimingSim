@@ -120,7 +120,11 @@ protected:
     UFUNCTION() void HandleEntrySettings(int32 Index);
     UFUNCTION() void HandleCharacterClicked(int32 Index);
     UFUNCTION() void HandleCharacterBackpack(int32 Index);
+    UFUNCTION() void HandleCharHovered(int32 Index);
+    UFUNCTION() void HandleCharUnhovered();
     UFUNCTION() void HandleVehicleClicked(int32 Index);
+    UFUNCTION() void HandleVehicleHovered(int32 Index);
+    UFUNCTION() void HandleVehicleUnhovered();
     UFUNCTION() void HandleMapClicked(int32 Index);
     UFUNCTION() void HandleMapHovered(int32 Index);
     UFUNCTION() void HandleMapUnhovered();
@@ -145,6 +149,12 @@ private:
     void ShowTooltip(int32 Index);
     /** 显示第 Index 个地图条目的悬停弹窗（有预览截图时展示大图） */
     void ShowMapTooltip(int32 Index);
+    /** 人物/车辆条目的悬停弹窗（大图来自对应预览截图，说明文案固定） */
+    void ShowCharTooltip(int32 Index);
+    void ShowVehicleTooltip(int32 Index);
+    /** 悬停弹窗公共绘制：大图（可空，空则隐藏大图区）+ 标题 + 说明，按行定位后显示 */
+    void ShowItemTooltip(UControlTargetEntryWidget* Row, UTexture* Image,
+        const FString& Title, const FString& Desc);
     /** 隐藏悬停预览弹窗 */
     void HideTooltip();
     /** 统一的设置入口：广播机型下标 */
@@ -212,6 +222,10 @@ private:
     UPROPERTY()
     TArray<TObjectPtr<UControlTargetEntryWidget>> VehicleRows;
 
+    /** 与 VehicleRows 一一对应的车辆预览截图（悬停弹窗大图复用） */
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UTexture>> VehicleTextures;
+
     /** 机型行（与 ModelNames / EntryInfos 一一对应） */
     UPROPERTY()
     TArray<TObjectPtr<UControlTargetEntryWidget>> EntryRows;
@@ -219,6 +233,10 @@ private:
     /** 人物行（与 CharacterNames 一一对应） */
     UPROPERTY()
     TArray<TObjectPtr<UControlTargetEntryWidget>> CharRows;
+
+    /** 与 CharRows 一一对应的人物预览截图（悬停弹窗大图复用） */
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UTexture>> CharTextures;
 
     /** 与条目一一对应的机型缩略图纹理（悬停弹窗用大图） */
     UPROPERTY(Transient)

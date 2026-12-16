@@ -140,6 +140,7 @@ void UControlTargetSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, 
     Box->AddChildToVerticalBox(CharListBox);
 
     CharRows.Reset();
+    CharTextures.Reset();
     for (int32 i = 0; i < CharacterNames.Num(); ++i)
     {
         UControlTargetEntryWidget* Row = CreateWidget<UControlTargetEntryWidget>(
@@ -147,10 +148,13 @@ void UControlTargetSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, 
         Row->SetupEntry(i, CharacterNames[i], /*bShowSettings*/ false, /*bShowBackpack*/ true);
         Row->OnEntryClicked.AddDynamic(this, &UControlTargetSwitchWidget::HandleCharacterClicked);
         Row->OnEntryBackpack.AddDynamic(this, &UControlTargetSwitchWidget::HandleCharacterBackpack);
+        Row->OnEntryHovered.AddDynamic(this, &UControlTargetSwitchWidget::HandleCharHovered);
+        Row->OnEntryUnhovered.AddDynamic(this, &UControlTargetSwitchWidget::HandleCharUnhovered);
         UVerticalBoxSlot* RowSlot = CharListBox->AddChildToVerticalBox(Row);
         RowSlot->SetPadding(FMargin(0, 4));
         RowSlot->SetHorizontalAlignment(HAlign_Fill);
         CharRows.Add(Row);
+        CharTextures.Add(nullptr);
     }
 
     // 车辆条目容器 + 占位提示（SetVehicleEntries 有条目时占位提示隐藏）
@@ -182,16 +186,20 @@ void UControlTargetSwitchWidget::SetVehicleEntries(const TArray<FString>& InVehi
         return;
     }
     VehicleRows.Reset();
+    VehicleTextures.Reset();
     for (int32 i = 0; i < VehicleNames.Num(); ++i)
     {
         UControlTargetEntryWidget* Row = CreateWidget<UControlTargetEntryWidget>(
             this, UControlTargetEntryWidget::StaticClass());
         Row->SetupEntry(i, VehicleNames[i], /*bShowSettings*/ false, /*bShowBackpack*/ false);
         Row->OnEntryClicked.AddDynamic(this, &UControlTargetSwitchWidget::HandleVehicleClicked);
+        Row->OnEntryHovered.AddDynamic(this, &UControlTargetSwitchWidget::HandleVehicleHovered);
+        Row->OnEntryUnhovered.AddDynamic(this, &UControlTargetSwitchWidget::HandleVehicleUnhovered);
         UVerticalBoxSlot* RowSlot = VehicleListBox->AddChildToVerticalBox(Row);
         RowSlot->SetPadding(FMargin(0, 4));
         RowSlot->SetHorizontalAlignment(HAlign_Fill);
         VehicleRows.Add(Row);
+        VehicleTextures.Add(nullptr);
     }
 }
 
@@ -281,11 +289,16 @@ void UControlTargetSwitchWidget::SetEntryThumbnail(int32 Index, UTexture* Thumbn
 
 void UControlTargetSwitchWidget::SetCharacterThumbnail(int32 Index, UTexture* Thumbnail)
 {
-    if (!CharRows.IsValidIndex(Index) || !Thumbnail)
+    if (!CharRows.IsValidIndex(Index))
     {
         return;
     }
-    CharRows[Index]->SetThumbnail(Thumbnail);
+    // 缺图（nullptr）时不清空：条目保持占位底色
+    if (Thumbnail && CharRows[Index])
+    {
+        CharRows[Index]->SetThumbnail(Thumbnail);
+    }
+    CharTextures[Index] = Thumbnail;
 }
 
 void UControlTargetSwitchWidget::SetEntryInfo(int32 Index, const FDroneModelInfo& Info)
@@ -437,33 +450,70 @@ void UControlTargetSwitchWidget::ShowMapTooltip(int32 Index)
     {
         return;
     }
+    ShowItemTooltip(MapRows.IsValidIndex(Index) ? MapRows[Index] : nullptr,
+        MapTextures.IsValidIndex(Index) ? MapTextures[Index].Get() : nullptr,
+        MapNames[Index],
+        Index == SelectedMapIndex
+            ? TEXT("当前所在地图，不可切换。")
+            : TEXT("点击切换到该地图。切图前会先关停 AirSim API 服务，"
+                "地面站需在切图完成后重新连接。"));
+}
+
+void UControlTargetSwitchWidget::ShowCharTooltip(int32 Index)
+{
+    if (!TooltipBorder || !CharacterNames.IsValidIndex(Index))
+    {
+        return;
+    }
+    ShowItemTooltip(CharRows.IsValidIndex(Index) ? CharRows[Index] : nullptr,
+        CharTextures.IsValidIndex(Index) ? CharTextures[Index].Get() : nullptr,
+        CharacterNames[Index],
+        TEXT("点击切换到该角色操控（第三人称）。无人机原地待命，地面站控制不受影响。"));
+}
+
+void UControlTargetSwitchWidget::ShowVehicleTooltip(int32 Index)
+{
+    if (!TooltipBorder || !VehicleNames.IsValidIndex(Index))
+    {
+        return;
+    }
+    ShowItemTooltip(VehicleRows.IsValidIndex(Index) ? VehicleRows[Index] : nullptr,
+        VehicleTextures.IsValidIndex(Index) ? VehicleTextures[Index].Get() : nullptr,
+        VehicleNames[Index],
+        TEXT("点击切换到车辆操控（↑油门 ↓倒车 ←/→转向，空格刹车）。无人机原地待命，地面站控制不受影响。"));
+}
+
+void UControlTargetSwitchWidget::ShowItemTooltip(UControlTargetEntryWidget* Row, UTexture* Image,
+    const FString& Title, const FString& Desc)
+{
+    if (!TooltipBorder)
+    {
+        return;
+    }
 
     // 有预览截图时展示大图区，缺图则隐藏大图只留名称与说明
-    const bool bHasMapImage = MapTextures.IsValidIndex(Index) && MapTextures[Index] != nullptr;
     if (TooltipImageBox)
     {
-        TooltipImageBox->SetVisibility(bHasMapImage
+        TooltipImageBox->SetVisibility(Image
             ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
     }
-    if (bHasMapImage && TooltipImage)
+    if (Image && TooltipImage)
     {
         FSlateBrush ImgBrush;
         ImgBrush.DrawAs = ESlateBrushDrawType::Image;
         ImgBrush.ImageSize = TooltipImageSize;
-        ImgBrush.SetResourceObject(MapTextures[Index]);
+        ImgBrush.SetResourceObject(Image);
         TooltipImage->SetBrush(ImgBrush);
     }
     if (TooltipNameLabel)
     {
-        TooltipNameLabel->SetText(FText::FromString(MapNames[Index]));
+        TooltipNameLabel->SetText(FText::FromString(Title));
     }
     if (TooltipDescLabel)
     {
-        TooltipDescLabel->SetText(Index == SelectedMapIndex
-            ? FText::FromString(TEXT("当前所在地图，不可切换。"))
-            : FText::FromString(TEXT("点击切换到该地图。切图前会先关停 AirSim API 服务，"
-                "地面站需在切图完成后重新连接。")));
+        TooltipDescLabel->SetText(FText::FromString(Desc));
     }
+    // 人物/车辆/地图弹窗没有参数区，统一隐藏（机型弹窗不走本函数）
     if (TooltipParamBox)
     {
         TooltipParamBox->ClearChildren();
@@ -474,9 +524,9 @@ void UControlTargetSwitchWidget::ShowMapTooltip(int32 Index)
 
     // 定位逻辑与机型弹窗一致：右缘贴菜单面板左缘，与悬停条目垂直居中
     const FGeometry& RootGeom = GetCachedGeometry();
-    if (TooltipSlot && PanelBorder && MapRows.IsValidIndex(Index) && MapRows[Index])
+    if (TooltipSlot && PanelBorder && Row)
     {
-        UButton* EntryButton = MapRows[Index]->GetEntryButton();
+        UButton* EntryButton = Row->GetEntryButton();
         if (EntryButton)
         {
             const FGeometry& PanelGeom = PanelBorder->GetCachedGeometry();
@@ -529,11 +579,16 @@ void UControlTargetSwitchWidget::HighlightMap(int32 Index)
 
 void UControlTargetSwitchWidget::SetVehicleThumbnail(int32 Index, UTexture* Thumbnail)
 {
-    if (!VehicleRows.IsValidIndex(Index) || !Thumbnail)
+    if (!VehicleRows.IsValidIndex(Index))
     {
         return;
     }
-    VehicleRows[Index]->SetThumbnail(Thumbnail);
+    // 缺图（nullptr）时不清空：条目保持占位底色
+    if (Thumbnail && VehicleRows[Index])
+    {
+        VehicleRows[Index]->SetThumbnail(Thumbnail);
+    }
+    VehicleTextures[Index] = Thumbnail;
 }
 
 void UControlTargetSwitchWidget::SetMapThumbnail(int32 Index, UTexture* Thumbnail)
@@ -686,6 +741,26 @@ void UControlTargetSwitchWidget::HandleMapHovered(int32 Index)
 }
 
 void UControlTargetSwitchWidget::HandleMapUnhovered()
+{
+    HideTooltip();
+}
+
+void UControlTargetSwitchWidget::HandleCharHovered(int32 Index)
+{
+    ShowCharTooltip(Index);
+}
+
+void UControlTargetSwitchWidget::HandleCharUnhovered()
+{
+    HideTooltip();
+}
+
+void UControlTargetSwitchWidget::HandleVehicleHovered(int32 Index)
+{
+    ShowVehicleTooltip(Index);
+}
+
+void UControlTargetSwitchWidget::HandleVehicleUnhovered()
 {
     HideTooltip();
 }

@@ -981,7 +981,7 @@ void AControlTargetSwitcher::PossessVehicle(ACarPawn* Car)
     }
     if (MyPC)
     {
-        // 与无人机操控同态：光标可见、可点面板，WASD 照常进入车辆输入组件
+        // 与无人机操控同态：光标可见、可点面板，方向键照常进入车辆输入组件
         MyPC->ApplyVehicleIdleInputMode();
     }
 
@@ -995,7 +995,7 @@ void AControlTargetSwitcher::PossessVehicle(ACarPawn* Car)
     if (GEngine)
     {
         GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID() + 102, 3.f, FColor::Green,
-            TEXT("已切换到车辆操控（WASD 驾驶；无人机原地待命，地面站控制不受影响）"));
+            TEXT("已切换到车辆操控（↑油门 ↓倒车 ←/→转向，空格刹车；无人机原地待命，地面站控制不受影响）"));
     }
     UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 已切换到车辆操控"));
 }
