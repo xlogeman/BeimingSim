@@ -12,6 +12,8 @@ namespace ControlSwitchStyle
     const FLinearColor EntryPressBg(0.21f, 0.28f, 0.41f, 0.95f);
     // 与快照 RT 的 ClearColor 完全一致且不透明，避免方块内出现深浅不一的边界
     const FLinearColor ThumbBg(0.02f, 0.03f, 0.06f, 1.f);
+    // 预览截图缺失时的占位底色（深灰，替代默认白色空块）
+    const FLinearColor ThumbPlaceholder(0.22f, 0.24f, 0.29f, 1.f);
     const FLinearColor TooltipBg(0.05f, 0.06f, 0.11f, 0.97f);
     // 齿轮按钮专属配色：比条目卡片底色更深一档 + 细描边，与卡片明显区分
     const FLinearColor GearBtnBg(0.02f, 0.03f, 0.06f, 0.95f);

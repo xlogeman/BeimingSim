@@ -44,6 +44,8 @@ void UControlTargetEntryWidget::SetupEntry(int32 InIndex, const FString& InLabel
     ImgBrush.DrawAs = ESlateBrushDrawType::Image;
     ImgBrush.ImageSize = ThumbSize;
     ThumbImage->SetBrush(ImgBrush);
+    // 默认占位底色：预览截图缺失时方块显示深灰而非刺眼白色
+    ThumbImage->SetColorAndOpacity(ThumbPlaceholder);
     ThumbFrame->SetContent(ThumbImage);
 
     USizeBox* ThumbBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(),
@@ -151,6 +153,7 @@ void UControlTargetEntryWidget::SetThumbnail(UTexture* InThumbnail)
     ImgBrush.SetResourceObject(InThumbnail);
     ImgBrush.ImageSize = ThumbSize;
     ThumbImage->SetBrush(ImgBrush);
+    ThumbImage->SetColorAndOpacity(FLinearColor::White);
 }
 
 void UControlTargetEntryWidget::SetSelected(bool bInSelected)

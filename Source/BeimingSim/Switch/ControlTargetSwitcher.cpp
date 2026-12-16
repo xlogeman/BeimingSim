@@ -4,8 +4,6 @@
 #include "Character/UI/CharacterInventoryWidget.h"
 #include "Switch/Services/SwitchTargetDiscovery.h"
 #include "Drone/Services/DroneAppearanceApplier.h"
-#include "Switch/Services/PawnThumbnailLifecycle.h"
-#include "Switch/Services/PawnThumbnailService.h"
 #include "Switch/Services/CharacterSpawnService.h"
 // BEIMING hotswap: 机身热换装路线（beiming.HotSwapEnabled=1 时使用）
 #include "Drone/Services/DroneAirframeHotSwap.h"
@@ -76,6 +74,7 @@ void AControlTargetSwitcher::BeginPlay()
     FCharacterAssetPrewarmer::Prewarm(CharacterClasses, PrewarmedClasses, PrewarmedMeshes,
         PrewarmedAnimClasses, PrewarmedAnims, PrewarmedBlendSpaces);
     CreateWidgetInternal();
+    ApplyPreviewThumbnails();
     BindTabKey();
     SyncInitialSelection();
 
@@ -84,80 +83,50 @@ void AControlTargetSwitcher::BeginPlay()
         GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID(), 10.f, FColor::Cyan,
             TEXT("按 Tab 打开操控对象选择菜单"));
     }
-
-    // 延迟一帧多，等关卡与渲染状态就绪后再生成预览缩略图
-    GetWorldTimerManager().SetTimer(ThumbnailTimer, this,
-        &AControlTargetSwitcher::GenerateThumbnails, 0.25f, false);
 }
 
-void AControlTargetSwitcher::GenerateThumbnails()
+UTexture* AControlTargetSwitcher::LoadPreviewTexture(const FString& EntryName)
 {
-    if (!GetWorld())
+    // 预览图约定：/Game/Previews/<条目名>.png 导入的纹理资产。
+    // 资产名不允许空格（UE 导入 PNG 时自动把空格换成下划线），按同一规则配对
+    const FString AssetName = EntryName.Replace(TEXT(" "), TEXT("_"));
+    const FSoftObjectPath TexturePath(
+        FString::Printf(TEXT("/Game/Previews/%s.%s"), *AssetName, *AssetName));
+    if (UTexture* Texture = Cast<UTexture>(TexturePath.TryLoad()))
+    {
+        return Texture;
+    }
+    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 未找到预览图 /Game/Previews/%s，条目 %s 显示占位底色"),
+        *AssetName, *EntryName);
+    return nullptr;
+}
+
+void AControlTargetSwitcher::ApplyPreviewThumbnails()
+{
+    if (!MenuWidget)
     {
         return;
     }
-    ModelThumbnails.Reset();
-
-    // 阶段 1：先生成全部临时实例（远离场景的高空），等一拍再拍
-    //（实例生成与拍照销毁的纯操作在 FThumbnailLifecycle，时间片编排留在本类）
-    FThumbnailLifecycle::SpawnTempInstances(GetWorld(), DiscoveredClasses, TempInstances);
-    // 人物条目缩略图：同一套拍照流程
-    FThumbnailLifecycle::SpawnTempInstances(GetWorld(), CharacterClasses, CharTempInstances);
-
-    // BEIMING patch: 混合载具 —— 车辆条目缩略图：临时生成一辆 DefaultCar 蓝图实例。
-    // C++ ACarPawn 类本身不带网格资产，BP 与 SimMode createVehiclePawn 同源
-    // （settings pawn_paths["DefaultCar"].pawn_bp，未配置时 AirLib 有代码级默认值）
-    CarTempInstance = nullptr;
-    if (UClass* CarClass = TSoftClassPtr<APawn>(FSoftObjectPath(
-            msr::airlib::AirSimSettings::singleton().pawn_paths.at("DefaultCar").pawn_bp.c_str()))
-            .LoadSynchronous())
+    // 全部条目预览图改为加载编辑器导入的截图（/Game/Previews/<名称>）：
+    // 拍摄角度/光照在编辑器里一次性控制，运行期不再生成临时实例拍照。
+    // 缺图的条目由条目控件显示占位底色，不影响其余条目
+    for (int32 i = 0; i < DisplayNames.Num(); ++i)
     {
-        FActorSpawnParameters Params;
-        Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
-        Params.ObjectFlags |= RF_Transient;
-        CarTempInstance = GetWorld()->SpawnActor<AActor>(CarClass,
-            FTransform(FVector(0.0, 0.0, 5000.0)), Params);
+        MenuWidget->SetEntryThumbnail(i, LoadPreviewTexture(DisplayNames[i]));
     }
-
-    GetWorldTimerManager().SetTimer(ThumbnailTimer, this,
-        &AControlTargetSwitcher::CapturePendingThumbnails, 0.2f, false);
-}
-
-void AControlTargetSwitcher::CapturePendingThumbnails()
-{
-    // 阶段 2：逐个拍照、销毁临时实例，再把结果刷进菜单
-    FThumbnailLifecycle::CaptureAndDestroyAll(TempInstances, ModelThumbnails);
-    for (int32 i = 0; i < ModelThumbnails.Num(); ++i)
+    // 人物缩略图数组保留：装备/背包面板的预览复用同一份
+    CharacterThumbnails.Reset();
+    for (int32 i = 0; i < CharacterNames.Num(); ++i)
     {
-        if (MenuWidget)
-        {
-            MenuWidget->SetEntryThumbnail(i, ModelThumbnails[i]);
-        }
+        UTexture* Texture = LoadPreviewTexture(CharacterNames[i]);
+        CharacterThumbnails.Add(Texture);
+        MenuWidget->SetCharacterThumbnail(i, Texture);
     }
-    TempInstances.Reset();
-
-    // 人物条目缩略图（面板预览复用同一份 RT，菜单条目缩略图与之同源）
-    FThumbnailLifecycle::CaptureAndDestroyAll(CharTempInstances, CharacterThumbnails);
-    for (int32 i = 0; i < CharacterThumbnails.Num(); ++i)
+    // 车辆类别目前固定一条（Index 恒 0）
+    MenuWidget->SetVehicleThumbnail(0, LoadPreviewTexture(VehicleDisplayName));
+    for (int32 i = 0; i < MapDisplayNames.Num(); ++i)
     {
-        if (MenuWidget)
-        {
-            MenuWidget->SetCharacterThumbnail(i, CharacterThumbnails[i]);
-        }
-    }
-    CharTempInstances.Reset();
-
-    // BEIMING patch: 混合载具 —— 车辆条目缩略图：与机型/人物同一拍照流程，拍完即销毁
-    UTexture* VehicleThumbnail = CarTempInstance
-        ? FPawnThumbnailService::CaptureThumbnail(CarTempInstance) : nullptr;
-    if (CarTempInstance)
-    {
-        CarTempInstance->Destroy();
-        CarTempInstance = nullptr;
-    }
-    if (MenuWidget && VehicleThumbnail)
-    {
-        MenuWidget->SetVehicleThumbnail(0, VehicleThumbnail);
+        MenuWidget->SetMapThumbnail(i, LoadPreviewTexture(MapDisplayNames[i]));
     }
 }
 

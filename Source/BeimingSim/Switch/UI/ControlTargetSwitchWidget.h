@@ -98,6 +98,9 @@ public:
     /** 设置车辆条目的预览缩略图（车辆类别目前固定一条，Index 恒 0） */
     void SetVehicleThumbnail(int32 Index, UTexture* Thumbnail);
 
+    /** 设置某个地图条目的预览缩略图（悬停弹窗大图复用同一份） */
+    void SetMapThumbnail(int32 Index, UTexture* Thumbnail);
+
     /** 切换当前显示的类别页（0=无人机 1=人物 2=车辆），不广播委托 */
     void SetCategory(int32 Index);
 
@@ -140,7 +143,7 @@ private:
     void MakeTooltipPanel();
     /** 显示第 Index 个机型的悬停预览弹窗 */
     void ShowTooltip(int32 Index);
-    /** 显示第 Index 个地图条目的悬停弹窗（地图无缩略图，隐藏大图区） */
+    /** 显示第 Index 个地图条目的悬停弹窗（有预览截图时展示大图） */
     void ShowMapTooltip(int32 Index);
     /** 隐藏悬停预览弹窗 */
     void HideTooltip();
@@ -199,6 +202,10 @@ private:
 
     /** 地图条目显示名（与 MapRows 一一对应） */
     TArray<FString> MapNames;
+
+    /** 与 MapRows 一一对应的地图预览截图（悬停弹窗大图复用） */
+    UPROPERTY(Transient)
+    TArray<TObjectPtr<UTexture>> MapTextures;
 
     /** 车辆行（与 VehicleNames 一一对应） */
     TArray<FString> VehicleNames;

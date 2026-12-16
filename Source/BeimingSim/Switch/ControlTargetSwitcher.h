@@ -14,7 +14,6 @@ class APawn;
 class UCharacterInventoryWidget;
 class UControlTargetSwitchWidget;
 class UTexture;
-class UTextureRenderTarget2D;
 class USkeletalMesh;
 class UAnimSequence;
 class UBlendSpace;
@@ -26,10 +25,10 @@ class UBlendSpace;
  *
  * 本类负责状态编排（UPROPERTY 保活、定时器、菜单绑定、Possession）；
  * 纯逻辑已拆到同目录服务：FSwitchTargetDiscovery（扫描、机型类推断）、
- * FDroneAppearanceApplier（换装）、FPawnThumbnailService（拍照）、
- * FThumbnailLifecycle（缩略图临时实例生命周期）、FCharacterSpawnService
+ * FDroneAppearanceApplier（换装）、FCharacterSpawnService
  * （人物 Pawn 生成/出生点）、FSettingsFileSwitcher（配置切换）、
  * FCharacterAssetPrewarmer（人物资产预热）。
+ * 条目预览图为 /Game/Previews/<条目名> 导入的截图纹理（见 LoadPreviewTexture）。
  *
  * 类别切换（BEIMING）：菜单顶部有类别页签（无人机 / 人物 / 车辆占位）。
  * 跨类别切换走 Possession 路线——所有 Pawn 常驻场景，只切换 PlayerController
@@ -219,10 +218,10 @@ private:
     void LoadPendingMap();
     /** 把全部 AirSim 载具（无人机/车）复位回各自初始出生点（暂停物理执行，与热换装同套路） */
     void ResetVehiclesToSpawn();
-    /** 为每个机型生成 3D 预览缩略图并更新菜单（BeginPlay 后延迟调用） */
-    void GenerateThumbnails();
-    /** 缩略图阶段 2：等一拍后逐个拍照并销毁临时实例 */
-    void CapturePendingThumbnails();
+    /** 按 /Game/Previews/<条目名> 加载编辑器导入的预览截图纹理（缺图返回 nullptr，条目显示占位底色） */
+    UTexture* LoadPreviewTexture(const FString& EntryName);
+    /** 把全部条目（机型/人物/车辆/地图）的预览截图刷进菜单（BeginPlay 时菜单就绪后调用一次） */
+    void ApplyPreviewThumbnails();
     AFlyingPawn* FindDronePawn() const;
     /** 获取当前机型对应的菜单下标（显式跟踪 CurrentModelIndex；未同步时返回 -1） */
     int32 GetCurrentModelIndex() const;
@@ -271,14 +270,6 @@ private:
     UPROPERTY()
     TArray<FString> DisplayNames;
 
-    /** 与 DiscoveredClasses 一一对应的 3D 预览缩略图（可能为空） */
-    UPROPERTY(Transient)
-    TArray<TObjectPtr<UTexture>> ModelThumbnails;
-
-    /** 缩略图阶段 1 生成的临时机型实例，阶段 2 拍照后销毁 */
-    UPROPERTY(Transient)
-    TArray<TObjectPtr<AActor>> TempInstances;
-
     /**
      * 人物条目：可切换的人物类（与 CharacterNames / SpawnedCharacters 一一对应）。
      * 第 0 项为 CharacterClassPath 指向的自研 C++ 人物，其后是 ExtraCharacterClasses
@@ -310,11 +301,7 @@ private:
     UPROPERTY(Transient)
     TArray<TObjectPtr<APawn>> SpawnedCharacters;
 
-    /** 缩略图阶段生成的人物临时实例（与 CharacterClasses 一一对应，拍照后销毁） */
-    UPROPERTY(Transient)
-    TArray<TObjectPtr<AActor>> CharTempInstances;
-
-    /** 与 CharacterClasses 一一对应的人物 3D 预览缩略图（背包面板预览复用，可能为空） */
+    /** 与 CharacterClasses 一一对应的人物预览截图（装备/背包面板预览复用，可能为空） */
     UPROPERTY(Transient)
     TArray<TObjectPtr<UTexture>> CharacterThumbnails;
 
@@ -349,12 +336,7 @@ private:
     UPROPERTY(Transient)
     TObjectPtr<APIPCamera> VehicleViewCamera = nullptr;
 
-    /** 车辆条目缩略图拍照用的临时实例（生成→延迟一拍→拍照→销毁） */
-    UPROPERTY(Transient)
-    TObjectPtr<AActor> CarTempInstance = nullptr;
-
     FTimerHandle TabBindRetryTimer;
-    FTimerHandle ThumbnailTimer;
     FTimerHandle SyncSelectionTimer;
     /** 切换机型配置文件重建 SimMode 后，延迟执行整体重置（重建本身延迟一帧完成） */
     FTimerHandle ModelSettingsResetTimer;

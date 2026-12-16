@@ -438,10 +438,20 @@ void UControlTargetSwitchWidget::ShowMapTooltip(int32 Index)
         return;
     }
 
-    // 地图暂无缩略图：隐藏大图区，弹窗只显示名称与说明
+    // 有预览截图时展示大图区，缺图则隐藏大图只留名称与说明
+    const bool bHasMapImage = MapTextures.IsValidIndex(Index) && MapTextures[Index] != nullptr;
     if (TooltipImageBox)
     {
-        TooltipImageBox->SetVisibility(ESlateVisibility::Collapsed);
+        TooltipImageBox->SetVisibility(bHasMapImage
+            ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+    }
+    if (bHasMapImage && TooltipImage)
+    {
+        FSlateBrush ImgBrush;
+        ImgBrush.DrawAs = ESlateBrushDrawType::Image;
+        ImgBrush.ImageSize = TooltipImageSize;
+        ImgBrush.SetResourceObject(MapTextures[Index]);
+        TooltipImage->SetBrush(ImgBrush);
     }
     if (TooltipNameLabel)
     {
@@ -524,6 +534,27 @@ void UControlTargetSwitchWidget::SetVehicleThumbnail(int32 Index, UTexture* Thum
         return;
     }
     VehicleRows[Index]->SetThumbnail(Thumbnail);
+}
+
+void UControlTargetSwitchWidget::SetMapThumbnail(int32 Index, UTexture* Thumbnail)
+{
+    if (!MapRows.IsValidIndex(Index))
+    {
+        return;
+    }
+    // 缺图（nullptr）时不清空：条目保持占位底色
+    if (Thumbnail && MapRows[Index])
+    {
+        MapRows[Index]->SetThumbnail(Thumbnail);
+    }
+    while (MapTextures.Num() < MapRows.Num())
+    {
+        MapTextures.Add(nullptr);
+    }
+    if (MapTextures.IsValidIndex(Index))
+    {
+        MapTextures[Index] = Thumbnail;
+    }
 }
 
 void UControlTargetSwitchWidget::ToggleMenu()
