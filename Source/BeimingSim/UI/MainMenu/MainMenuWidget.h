@@ -1,0 +1,78 @@
+#pragma once
+
+#include "CoreMinimal.h"
+#include "Blueprint/UserWidget.h"
+#include "MainMenuWidget.generated.h"
+
+class UBorder;
+class UButton;
+class UCanvasPanel;
+class UTextBlock;
+class UVerticalBox;
+class UWidgetSwitcher;
+
+/**
+ * 主菜单界面（纯 C++ 构建 UMG，无需 WBP 资产，样式复用 SimPanelStyle）。
+ * 由 AMainMenuGameMode 在 MainMenu 地图 BeginPlay 时创建并加入视口。
+ *
+ * 按钮：进入仿真（OpenLevel 跳转仿真地图）/ 设置 / 开发者信息 / 退出仿真。
+ * 设置与开发者信息暂以说明面板占位（WidgetSwitcher 切换），后续接入正式面板。
+ */
+UCLASS()
+class BEIMINGSIM_API UMainMenuWidget : public UUserWidget
+{
+    GENERATED_BODY()
+
+protected:
+    virtual void NativeConstruct() override;
+
+public:
+    /** 构建整棵控件树，必须在 AddToViewport 之前调用（Slate 构建后再加控件不会上屏） */
+    void BuildUI();
+
+protected:
+
+    // 按钮回调（OnClicked 为动态委托，签名须为 void()）
+    UFUNCTION()
+    void OnEnterSimClicked();
+
+    UFUNCTION()
+    void OnSettingsClicked();
+
+    UFUNCTION()
+    void OnDevInfoClicked();
+
+    UFUNCTION()
+    void OnQuitClicked();
+
+    UFUNCTION()
+    void OnBackClicked();
+
+private:
+    /** 构建主面板（标题 + 四个按钮） */
+    UBorder* BuildMainPanel();
+
+    /** 构建说明面板（设置 / 开发者信息共用，含返回按钮） */
+    UBorder* BuildInfoPanel();
+
+    /** 按钮统一包装：固定宽高、居中、绑回调 */
+    void AddMenuButton(UVerticalBox* Box, UButton*& OutButton,
+        const FString& Text, bool bPrimary);
+
+    /** 切换到主菜单页 */
+    void ShowMain();
+    /** 切换到说明页并填充标题与内容 */
+    void ShowInfo(const FString& Title, const FString& Body);
+
+    UButton* EnterSimButton = nullptr;
+    UButton* SettingsButton = nullptr;
+    UButton* DevInfoButton = nullptr;
+    UButton* QuitButton = nullptr;
+
+    UButton* BackButton = nullptr;
+    UTextBlock* InfoTitle = nullptr;
+    UTextBlock* InfoBody = nullptr;
+
+    /** 页面切换：0=主菜单 1=说明面板 */
+    UWidgetSwitcher* Switcher = nullptr;
+};
