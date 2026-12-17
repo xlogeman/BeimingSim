@@ -14,7 +14,8 @@ public class BeimingSim : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine", "InputCore", "EnhancedInput", "AirSim", "UMG", "Json", "ChaosVehicles" });
 
-		PrivateDependencyModuleNames.AddRange(new string[] { "AIModule", "NavigationSystem", "GameplayTasks", "Slate", "SlateCore" });
+		// CinematicCamera：主菜单使用电影摄像机 Actor（CineCameraActor）作为背景视点
+		PrivateDependencyModuleNames.AddRange(new string[] { "AIModule", "NavigationSystem", "GameplayTasks", "Slate", "SlateCore", "CinematicCamera" });
 
 		// Source 按功能分子目录（Core/Camera/Character/Config/Drone/Switch/Car/Walker），
 		// Drone/Switch/Config 内部再按 Types/Services|Data/UI 细分。
