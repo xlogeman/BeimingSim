@@ -3,6 +3,8 @@
 #include "Components/Button.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
 #include "Components/Overlay.h"
 #include "Components/OverlaySlot.h"
 #include "Components/SizeBox.h"
@@ -15,20 +17,16 @@
 #include "TimerManager.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Styling/CoreStyle.h"
 #include "UI/Common/SimPanelStyle.h"
 
 void UMainMenuWidget::BuildUI()
 {
-    // 根：全屏画布，深色底（封面素材可后续替换 Backdrop 的画刷）
+    // 根：全屏画布，不加任何底色遮罩，直接透出 MainMenu 地图场景作为背景。
     // 注意：纯 C++ 建树必须在 AddToViewport 之前（与 SimRebuildOverlay::BuildOverlay 同理），
     // NativeConstruct 时 Slate 已按空树构建完成，再加控件不会上屏。
     UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>();
     WidgetTree->RootWidget = Root;
-
-    UBorder* Backdrop = WidgetTree->ConstructWidget<UBorder>();
-    Backdrop->SetBrushColor(FLinearColor(0.02f, 0.03f, 0.05f, 1.f));
-    UCanvasPanelSlot* BackdropSlot = Root->AddChildToCanvas(Backdrop);
-    BackdropSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
 
     // 页面切换器：0=主菜单 1=说明面板
     Switcher = WidgetTree->ConstructWidget<UWidgetSwitcher>();
@@ -55,30 +53,47 @@ void UMainMenuWidget::NativeConstruct()
     }
 }
 
-UBorder* UMainMenuWidget::BuildMainPanel()
+UWidget* UMainMenuWidget::BuildMainPanel()
 {
     using namespace SimPanelStyle;
 
-    UBorder* Panel = WidgetTree->ConstructWidget<UBorder>();
-    Panel->SetBrushColor(FLinearColor(0.f, 0.f, 0.f, 0.f));
+    // 画布布局：标题块锚定左上，按钮列锚定左下，中间大面积留空透出场景
+    UCanvasPanel* Panel = WidgetTree->ConstructWidget<UCanvasPanel>();
 
-    UVerticalBox* Box = WidgetTree->ConstructWidget<UVerticalBox>();
-    Panel->SetContent(Box);
+    // 左上角标题块（含主标题、副标题与强调色竖条）
+    UHorizontalBox* TitleRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+    USizeBox* BarBox = WidgetTree->ConstructWidget<USizeBox>();
+    BarBox->SetWidthOverride(6.f);
+    BarBox->SetHeightOverride(56.f);
+    UBorder* Bar = WidgetTree->ConstructWidget<UBorder>();
+    Bar->SetBrush(MakeRoundBrush(Accent, 3.f));
+    BarBox->SetContent(Bar);
+    TitleRow->AddChildToHorizontalBox(BarBox)->SetPadding(FMargin(0, 6, 14, 0));
 
-    // 标题
-    UTextBlock* Title = MakeLabel(WidgetTree, TEXT("北冥仿真"), 46, FLinearColor::White, true);
-    Title->SetJustification(ETextJustify::Center);
-    Box->AddChildToVerticalBox(Title)->SetPadding(FMargin(0, 60, 0, 4));
-
+    UVerticalBox* TitleBox = WidgetTree->ConstructWidget<UVerticalBox>();
+    UTextBlock* Title = MakeLabel(WidgetTree, TEXT("北冥仿真"), 52, FLinearColor::White, true);
+    TitleBox->AddChildToVerticalBox(Title);
     UTextBlock* SubTitle = MakeLabel(WidgetTree, TEXT("BeimingSim · 基于 UE 5.8 与 Cosys-AirSim"),
         14, NoteColor);
-    SubTitle->SetJustification(ETextJustify::Center);
-    Box->AddChildToVerticalBox(SubTitle)->SetPadding(FMargin(0, 0, 0, 40));
+    TitleBox->AddChildToVerticalBox(SubTitle)->SetPadding(FMargin(2, 8, 0, 0));
+    TitleRow->AddChildToHorizontalBox(TitleBox);
 
+    UCanvasPanelSlot* TitleSlot = Panel->AddChildToCanvas(TitleRow);
+    TitleSlot->SetAnchors(FAnchors(0.f, 0.f));
+    TitleSlot->SetPosition(FVector2D(80.f, 64.f));
+    TitleSlot->SetAutoSize(true);
+
+    // 左下角按钮列
+    UVerticalBox* Box = WidgetTree->ConstructWidget<UVerticalBox>();
     AddMenuButton(Box, EnterSimButton, TEXT("进入仿真"), true);
     AddMenuButton(Box, SettingsButton, TEXT("设置"), false);
     AddMenuButton(Box, DevInfoButton, TEXT("开发者信息"), false);
     AddMenuButton(Box, QuitButton, TEXT("退出仿真"), false);
+
+    UCanvasPanelSlot* BoxSlot = Panel->AddChildToCanvas(Box);
+    BoxSlot->SetAnchors(FAnchors(0.f, 1.f));
+    BoxSlot->SetPosition(FVector2D(80.f, -360.f));
+    BoxSlot->SetAutoSize(true);
 
     return Panel;
 }
@@ -98,9 +113,10 @@ UBorder* UMainMenuWidget::BuildInfoPanel()
     TopPad->SetHeightOverride(220.f);
     Box->AddChildToVerticalBox(TopPad);
 
-    // 半透明卡片容器
+    // 半透明卡片容器（较 PanelBg 更透，透出场景）
     UBorder* Card = WidgetTree->ConstructWidget<UBorder>();
-    Card->SetBrush(MakeRoundBrush(PanelBg, PanelRadius));
+    Card->SetBrush(MakeRoundBrush(FLinearColor(0.04f, 0.05f, 0.09f, 0.78f), PanelRadius,
+        FLinearColor(1.f, 1.f, 1.f, 0.12f), 1.f));
     Card->SetPadding(FMargin(28, 20, 28, 20));
     UVerticalBox* CardBox = WidgetTree->ConstructWidget<UVerticalBox>();
     Card->SetContent(CardBox);
@@ -135,13 +151,42 @@ void UMainMenuWidget::AddMenuButton(UVerticalBox* Box, UButton*& OutButton,
     using namespace SimPanelStyle;
 
     UButton* Btn = MakeButton(WidgetTree, Text, bPrimary);
+
+    // 覆盖为半透明底 + 细描边样式，透出背景场景；主按钮保留强调色底
+    const FLinearColor Normal = bPrimary ? FLinearColor(Accent.R, Accent.G, Accent.B, 0.85f)
+                                         : FLinearColor(0.05f, 0.09f, 0.17f, 0.55f);
+    const FLinearColor Hover = bPrimary ? FLinearColor(AccentHover.R, AccentHover.G, AccentHover.B, 0.95f)
+                                        : FLinearColor(0.11f, 0.17f, 0.30f, 0.75f);
+    const FLinearColor Pressed = bPrimary ? FLinearColor(AccentPress.R, AccentPress.G, AccentPress.B, 0.95f)
+                                          : FLinearColor(0.06f, 0.10f, 0.18f, 0.80f);
+    const FLinearColor Outline = bPrimary ? FLinearColor(1.f, 1.f, 1.f, 0.30f)
+                                          : FLinearColor(1.f, 1.f, 1.f, 0.16f);
+    const FLinearColor HoverOutline = FLinearColor(1.f, 1.f, 1.f, 0.40f);
+
+    FButtonStyle Style;
+    Style.SetNormal(MakeRoundBrush(Normal, 8.f, Outline, 1.f));
+    Style.SetHovered(MakeRoundBrush(Hover, 8.f, HoverOutline, 1.f));
+    Style.SetPressed(MakeRoundBrush(Pressed, 8.f, HoverOutline, 1.f));
+    Style.SetNormalPadding(FMargin(12, 4));
+    Style.SetPressedPadding(FMargin(12, 4));
+    Btn->SetStyle(Style);
+
+    // 主按钮文字加大一号突出
+    if (bPrimary && Btn->GetContent())
+    {
+        if (UTextBlock* Label = Cast<UTextBlock>(Btn->GetContent()))
+        {
+            Label->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 16));
+        }
+    }
+
     USizeBox* Wrap = WidgetTree->ConstructWidget<USizeBox>();
-    Wrap->SetWidthOverride(260.f);
-    Wrap->SetHeightOverride(44.f);
+    Wrap->SetWidthOverride(240.f);
+    Wrap->SetHeightOverride(42.f);
     Wrap->SetContent(Btn);
     UVerticalBoxSlot* BtnSlot = Box->AddChildToVerticalBox(Wrap);
-    BtnSlot->SetPadding(FMargin(0, 6));
-    BtnSlot->SetHorizontalAlignment(HAlign_Center);
+    BtnSlot->SetPadding(FMargin(0, 5));
+    BtnSlot->SetHorizontalAlignment(HAlign_Left);
     OutButton = Btn;
 }
 

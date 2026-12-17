@@ -9,6 +9,7 @@ class UButton;
 class UCanvasPanel;
 class UTextBlock;
 class UVerticalBox;
+class UWidget;
 class UWidgetSwitcher;
 
 /**
@@ -49,8 +50,8 @@ protected:
     void OnBackClicked();
 
 private:
-    /** 构建主面板（标题 + 四个按钮） */
-    UBorder* BuildMainPanel();
+    /** 构建主面板（画布布局：左上标题 + 左下按钮列） */
+    UWidget* BuildMainPanel();
 
     /** 构建说明面板（设置 / 开发者信息共用，含返回按钮） */
     UBorder* BuildInfoPanel();
