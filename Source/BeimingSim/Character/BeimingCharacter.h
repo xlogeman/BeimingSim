@@ -7,8 +7,6 @@
 class USpringArmComponent;
 class UCameraComponent;
 class USkeletalMesh;
-class UAnimSequence;
-class UBlendSpace;
 
 /**
  * 自研第三人称行走人物（新角色模板基准）。
@@ -46,20 +44,18 @@ public:
 
     /**
      * 是否支持左键近战攻击（默认 true，由 AttackMontageAssets 驱动）。
-     * 无攻击能力的子类（如裸动画的 SciFiBeast）覆写为 false：
+     * 无攻击能力的子类可覆写为 false：
      * 不绑定左键、不预加载蒙太奇、也不打"无蒙太奇可播"警告
      */
     virtual bool SupportsMeleeAttack() const { return true; }
 
     /**
-     * 预热钩子：把本角色的外观/动画资产同步加载后写入 Out 数组（由
+     * 预热钩子：把本角色的外观/动画类资产同步加载后写入 Out 数组（由
      * FCharacterAssetPrewarmer 对 CDO 调用，数组经调用方 UPROPERTY 钉住防 GC）。
      * 子类覆写时先调 Super 再补自己的资产——新增角色无需改 Prewarmer
      */
     virtual void CollectPrewarmAssets(TArray<TObjectPtr<USkeletalMesh>>& OutMeshes,
-        TArray<TObjectPtr<UClass>>& OutAnimClasses,
-        TArray<TObjectPtr<UAnimSequence>>& OutAnims,
-        TArray<TObjectPtr<UBlendSpace>>& OutBlendSpaces) const;
+        TArray<TObjectPtr<UClass>>& OutAnimClasses) const;
 
     // BEIMING patch: 被载具高速撞击时进入布娃娃（ragdoll），倒地一段时间后自动爬起
     virtual void NotifyHit(class UPrimitiveComponent* MyComp, class AActor* Other,

@@ -91,7 +91,7 @@ void ABeimingCharacter::BeginPlay()
     }
 
     // 预加载攻击蒙太奇（网格装配后随时可播；资产缺失只跳过该条）。
-    // 无攻击能力的子类（SupportsMeleeAttack=false，如 SciFiBeast）不再白载资产
+    // 无攻击能力的子类（SupportsMeleeAttack=false）不再白载资产
     AttackMontages.Reset();
     if (SupportsMeleeAttack())
     {
@@ -111,9 +111,7 @@ void ABeimingCharacter::BeginPlay()
 }
 
 void ABeimingCharacter::CollectPrewarmAssets(TArray<TObjectPtr<USkeletalMesh>>& OutMeshes,
-    TArray<TObjectPtr<UClass>>& OutAnimClasses,
-    TArray<TObjectPtr<UAnimSequence>>& /*OutAnims*/,
-    TArray<TObjectPtr<UBlendSpace>>& /*OutBlendSpaces*/) const
+    TArray<TObjectPtr<UClass>>& OutAnimClasses) const
 {
     // 基类外观走 TSoftObjectPtr/TSoftClassPtr 惰性加载，这里读 CDO 默认值一并加载钉住
     if (USkeletalMesh* LoadedMesh = MeshAsset.LoadSynchronous())
@@ -215,7 +213,7 @@ void ABeimingCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInputCo
     PlayerInputComponent->BindKey(EKeys::RightShift, IE_Released, this, &ABeimingCharacter::OnSprintReleased);
     PlayerInputComponent->BindKey(EKeys::SpaceBar, IE_Pressed, this, &ACharacter::Jump);
     PlayerInputComponent->BindKey(EKeys::SpaceBar, IE_Released, this, &ACharacter::StopJumping);
-    // 左键挥拳仅在支持近战的子类绑定（SciFiBeast 等无蒙太奇角色不绑）
+    // 左键挥拳仅在支持近战的子类绑定（无蒙太奇角色不绑）
     if (SupportsMeleeAttack())
     {
         PlayerInputComponent->BindKey(EKeys::LeftMouseButton, IE_Pressed, this, &ABeimingCharacter::OnAttackPressed);

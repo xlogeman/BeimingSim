@@ -16,8 +16,6 @@ class UControlTargetSwitchWidget;
 class UMapSwitchService;
 class UTexture;
 class USkeletalMesh;
-class UAnimSequence;
-class UBlendSpace;
 
 /**
  * 机型热切换器：运行时按 Tab 呼出侧滑菜单，点击机型即可整体替换
@@ -110,10 +108,10 @@ public:
 
     /** 人物类别第 0 项的显示名 */
     UPROPERTY(EditAnywhere, Category = "DroneSwitch")
-    FString CharacterDisplayName = TEXT("默认人物");
+    FString CharacterDisplayName = TEXT("Quinn");
 
     /**
-     * 额外固定列出的 C++ 角色类（路径格式同 CharacterClassPath，如 /Script/BeimingSim.SciFiBeastCharacter）。
+     * 额外固定列出的 C++ 角色类（路径格式同 CharacterClassPath，如 /Script/BeimingSim.MannyCharacter）。
      * 排在默认人物之后、扫描到的蓝图人物之前；新增纯 C++ 角色在此登记即可，无需改扫描逻辑。
      */
     UPROPERTY(EditAnywhere, Category = "DroneSwitch")
@@ -280,21 +278,12 @@ private:
     // 人物资产预热的硬引用（UPROPERTY 引用阻止 GC）：资产被回收后首次切人物
     // 会整链同步重载（蓝图类/网格/动画），游戏线程卡顿可达数秒，足以令地面站
     // 全体 RPC 同时超时断连 → 云台误复位。蓝图人物的外观由蓝图类硬引用
-    // （钉住类即钉住外观）；C++ 默认人物的外观走软引用，由预热步骤
-    // 单独加载并钉住（与 CharacterClasses 一一对应之外的资产按加载结果平铺）
+    // （钉住类即钉住外观）；C++ 人物的外观走软引用，由预热步骤单独加载并钉住
     UPROPERTY(Transient)
     TArray<TObjectPtr<UClass>> PrewarmedClasses;
 
     UPROPERTY(Transient)
     TArray<TObjectPtr<USkeletalMesh>> PrewarmedMeshes;
-
-    /** 裸动画角色的动画资产硬引用（SciFiBeast 等，无 AnimBP 时由混合空间播放） */
-    UPROPERTY(Transient)
-    TArray<TObjectPtr<UAnimSequence>> PrewarmedAnims;
-
-    /** 移动混合空间资产硬引用，防首次切换时 GC 回收导致卡顿 */
-    UPROPERTY(Transient)
-    TArray<TObjectPtr<UBlendSpace>> PrewarmedBlendSpaces;
 
     UPROPERTY(Transient)
     TArray<TObjectPtr<UClass>> PrewarmedAnimClasses;

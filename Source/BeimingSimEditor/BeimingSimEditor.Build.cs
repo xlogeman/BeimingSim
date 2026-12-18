@@ -10,7 +10,7 @@ public class BeimingSimEditor : ModuleRules
 
 		PublicDependencyModuleNames.AddRange(new string[] { "Core", "CoreUObject", "Engine" });
 
-		// SciFi Beast 混合空间资产生成（AddSample/ResampleData 是 editor-only API）
+		// 编辑器工具依赖（混合空间生成器等 editor-only 代码曾用，保留备用）
 		PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "AssetTools", "EditorScriptingUtilities" });
 	}
 }

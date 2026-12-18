@@ -54,9 +54,9 @@ AControlTargetSwitcher::AControlTargetSwitcher()
 {
     PrimaryActorTick.bCanEverTick = false;
 
-    // 商城角色：纯 C++ 角色（无蓝图），登记后与默认人物一起常驻菜单
-    ExtraCharacterClasses.Add(TEXT("/Script/BeimingSim.SciFiBeastCharacter"));
-    ExtraCharacterDisplayNames.Add(TEXT("SciFi Beast"));
+    // 纯 C++ 角色（无蓝图），登记后与默认人物一起常驻菜单
+    ExtraCharacterClasses.Add(TEXT("/Script/BeimingSim.MannyCharacter"));
+    ExtraCharacterDisplayNames.Add(TEXT("Manny"));
 }
 
 void AControlTargetSwitcher::BeginPlay()
@@ -87,7 +87,7 @@ void AControlTargetSwitcher::BeginPlay()
         });
     SpawnedCharacters.SetNum(CharacterClasses.Num());
     FCharacterAssetPrewarmer::Prewarm(CharacterClasses, PrewarmedClasses, PrewarmedMeshes,
-        PrewarmedAnimClasses, PrewarmedAnims, PrewarmedBlendSpaces);
+        PrewarmedAnimClasses);
     CreateWidgetInternal();
     ApplyPreviewThumbnails();
     BindTabKey();

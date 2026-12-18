@@ -149,7 +149,7 @@ void FSwitchTargetDiscovery::DiscoverCharacters(const FString& ScanPath,
     };
     AddFixedCharacter(DefaultClassPath, DefaultDisplayName);
 
-    // 其它纯 C++ 角色（如商城 SciFi Beast），按登记顺序排在默认人物之后
+    // 其它纯 C++ 角色，按登记顺序排在默认人物之后
     for (int32 i = 0; i < ExtraClassPaths.Num(); ++i)
     {
         AddFixedCharacter(ExtraClassPaths[i],
