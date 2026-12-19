@@ -91,6 +91,9 @@ public class AirSim : ModuleRules
 
         PublicIncludePaths.Add(Path.Combine(AirLibPath, "include"));
         PublicIncludePaths.Add(Path.Combine(AirLibPath, "deps", "eigen3"));
+        // BEIMING patch: UE 5.6+ no longer adds Runtime/Engine/Classes to external
+        // module include paths; expose it so "Particles/..." headers resolve.
+        PublicIncludePaths.Add(Path.Combine(GetModuleDirectory("Engine"), "Classes"));
         AddOSLibDependencies(Target);
 
         PrivateIncludePaths.AddRange(
