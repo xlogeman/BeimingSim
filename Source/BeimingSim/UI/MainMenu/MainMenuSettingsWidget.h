@@ -15,7 +15,7 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnMainMenuSettingsBack);
 
 /**
  * 主菜单程序设置面板（纯 C++ 构建 UMG，样式复用 SimPanelStyle）。
- * 程序级设置：显示模式（独占全屏/无边框/窗口）、分辨率、垂直同步、帧率上限、整体画质。
+ * 程序级设置：显示模式（全屏/无边框/窗口化）、分辨率、垂直同步、帧率上限、整体画质。
  * 数据走引擎 UGameUserSettings（存 GameUserSettings.ini），与仿真 settings.json 无关，
  * 不依赖 AirSim 运行环境，主菜单地图可直接使用。
  */
