@@ -1,0 +1,324 @@
+#include "MainMenuSettingsWidget.h"
+#include "Components/Button.h"
+#include "Components/CanvasPanel.h"
+#include "Components/CanvasPanelSlot.h"
+#include "Components/CheckBox.h"
+#include "Components/ComboBoxString.h"
+#include "Components/HorizontalBox.h"
+#include "Components/HorizontalBoxSlot.h"
+#include "Components/SizeBox.h"
+#include "Components/TextBlock.h"
+#include "Components/VerticalBox.h"
+#include "Components/VerticalBoxSlot.h"
+#include "Blueprint/WidgetTree.h"
+#include "GameFramework/GameUserSettings.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Styling/CoreStyle.h"
+#include "UI/Common/SimPanelStyle.h"
+
+namespace
+{
+    // 显示模式下拉框文本（与 EWindowMode::Type 顺序一致）
+    const FString DisplayModeTexts[] = {
+        TEXT("独占全屏"),
+        TEXT("无边框全屏"),
+        TEXT("窗口化"),
+    };
+
+    // 帧率上限选项（<=0 表示不限制）
+    const int32 FrameLimitValues[] = { 0, 30, 60, 90, 120, 144, 165, 240 };
+
+    // 整体画质预设（对应可扩展性组 0-3）
+    const FString QualityTexts[] = {
+        TEXT("低"),
+        TEXT("中"),
+        TEXT("高"),
+        TEXT("史诗"),
+    };
+
+    FString FrameLimitToText(int32 Value)
+    {
+        return Value <= 0 ? TEXT("无限制") : FString::Printf(TEXT("%d FPS"), Value);
+    }
+}
+
+void UMainMenuSettingsWidget::BuildUI()
+{
+    using namespace SimPanelStyle;
+
+    // 画布根：标题顶部居中，卡片屏幕居中
+    UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>();
+    WidgetTree->RootWidget = Root;
+
+    // 标题
+    UTextBlock* Title = MakeLabel(WidgetTree, TEXT("设置"), 24, FLinearColor::White, true);
+    UCanvasPanelSlot* TitleSlot = Root->AddChildToCanvas(Title);
+    TitleSlot->SetAnchors(FAnchors(0.5f, 0.2f));
+    TitleSlot->SetAutoSize(true);
+    TitleSlot->SetAlignment(FVector2D(0.5f, 1.f));
+
+    // 半透明卡片容器
+    UBorder* Card = WidgetTree->ConstructWidget<UBorder>();
+    Card->SetBrush(MakeRoundBrush(FLinearColor(0.04f, 0.05f, 0.09f, 0.88f), PanelRadius,
+        FLinearColor(1.f, 1.f, 1.f, 0.12f), 1.f));
+    Card->SetPadding(FMargin(28, 20, 28, 20));
+    UVerticalBox* CardBox = WidgetTree->ConstructWidget<UVerticalBox>();
+    Card->SetContent(CardBox);
+
+    // 显示模式
+    DisplayModeCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+    for (const FString& Text : DisplayModeTexts)
+    {
+        DisplayModeCombo->AddOption(Text);
+    }
+    DisplayModeCombo->SetWidgetStyle(MakeComboStyle());
+    SetComboFont(DisplayModeCombo, MakeRowFont());
+    AddOptionRow(CardBox, TEXT("显示模式"), DisplayModeCombo);
+
+    // 分辨率
+    ResolutionCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+    ResolutionCombo->SetWidgetStyle(MakeComboStyle());
+    SetComboFont(ResolutionCombo, MakeRowFont());
+    AddOptionRow(CardBox, TEXT("分辨率"), ResolutionCombo);
+
+    // 垂直同步
+    VSyncCheck = WidgetTree->ConstructWidget<UCheckBox>();
+    VSyncCheck->SetWidgetStyle(MakeCheckBoxStyle());
+    AddOptionRow(CardBox, TEXT("垂直同步"), VSyncCheck);
+
+    // 帧率上限
+    FrameLimitCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+    for (int32 Value : FrameLimitValues)
+    {
+        FrameLimitCombo->AddOption(FrameLimitToText(Value));
+    }
+    FrameLimitCombo->SetWidgetStyle(MakeComboStyle());
+    SetComboFont(FrameLimitCombo, MakeRowFont());
+    AddOptionRow(CardBox, TEXT("帧率上限"), FrameLimitCombo);
+
+    // 整体画质
+    QualityCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+    for (const FString& Text : QualityTexts)
+    {
+        QualityCombo->AddOption(Text);
+    }
+    QualityCombo->SetWidgetStyle(MakeComboStyle());
+    SetComboFont(QualityCombo, MakeRowFont());
+    AddOptionRow(CardBox, TEXT("整体画质"), QualityCombo);
+
+    // 底部按钮列：应用 / 恢复默认 / 返回
+    auto AddBottomButton = [this, &CardBox](UButton*& OutButton, const FString& Text, bool bPrimary)
+    {
+        OutButton = MakeButton(WidgetTree, Text, bPrimary);
+        USizeBox* Wrap = WidgetTree->ConstructWidget<USizeBox>();
+        Wrap->SetWidthOverride(200.f);
+        Wrap->SetHeightOverride(36.f);
+        Wrap->SetContent(OutButton);
+        UVerticalBoxSlot* Slot = CardBox->AddChildToVerticalBox(Wrap);
+        Slot->SetPadding(FMargin(0, 8, 0, 0));
+        Slot->SetHorizontalAlignment(HAlign_Center);
+    };
+    AddBottomButton(ApplyButton, TEXT("应用"), true);
+    AddBottomButton(ResetButton, TEXT("恢复默认"), false);
+    AddBottomButton(BackButton, TEXT("返回"), false);
+
+    USizeBox* CardWrap = WidgetTree->ConstructWidget<USizeBox>();
+    CardWrap->SetWidthOverride(520.f);
+    CardWrap->SetContent(Card);
+    UCanvasPanelSlot* CardSlot = Root->AddChildToCanvas(CardWrap);
+    CardSlot->SetAnchors(FAnchors(0.5f, 0.5f));
+    CardSlot->SetAutoSize(true);
+    CardSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+
+    // 填充当前生效值（须在 Slate 构建前选中下拉项）
+    LoadFromSettings();
+}
+
+void UMainMenuSettingsWidget::NativeConstruct()
+{
+    Super::NativeConstruct();
+
+    DisplayModeCombo->OnSelectionChanged.AddDynamic(this, &UMainMenuSettingsWidget::OnDisplayModeChanged);
+    ApplyButton->OnClicked.AddDynamic(this, &UMainMenuSettingsWidget::OnApplyClicked);
+    ResetButton->OnClicked.AddDynamic(this, &UMainMenuSettingsWidget::OnResetClicked);
+    BackButton->OnClicked.AddDynamic(this, &UMainMenuSettingsWidget::OnBackClicked);
+}
+
+void UMainMenuSettingsWidget::AddOptionRow(UVerticalBox* Parent, const FString& Label, UWidget* Content)
+{
+    using namespace SimPanelStyle;
+
+    UHorizontalBox* Row = WidgetTree->ConstructWidget<UHorizontalBox>();
+
+    UTextBlock* LabelText = MakeLabel(WidgetTree, Label, 14, ParamLabelColor);
+    USizeBox* LabelBox = WidgetTree->ConstructWidget<USizeBox>();
+    LabelBox->SetWidthOverride(130.f);
+    LabelBox->SetContent(LabelText);
+    UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(LabelBox);
+    LabelSlot->SetVerticalAlignment(VAlign_Center);
+
+    USizeBox* ContentBox = WidgetTree->ConstructWidget<USizeBox>();
+    ContentBox->SetWidthOverride(300.f);
+    ContentBox->SetHeightOverride(32.f);
+    ContentBox->SetContent(Content);
+    UHorizontalBoxSlot* ContentSlot = Row->AddChildToHorizontalBox(ContentBox);
+    ContentSlot->SetVerticalAlignment(VAlign_Center);
+    ContentSlot->SetHorizontalAlignment(HAlign_Fill);
+
+    Parent->AddChildToVerticalBox(Row)->SetPadding(FMargin(0, 6));
+}
+
+void UMainMenuSettingsWidget::FillResolutionOptions()
+{
+    using namespace SimPanelStyle;
+
+    ResolutionCombo->ClearOptions();
+    ResolutionList.Reset();
+
+    TArray<FIntPoint> Supported;
+    UKismetSystemLibrary::GetSupportedFullscreenResolutions(Supported);
+    if (Supported.Num() == 0)
+    {
+        // 引擎枚举失败时兜底：桌面分辨率
+        Supported.Add(UGameUserSettings::GetGameUserSettings()->GetDesktopResolution());
+    }
+
+    // 追加常用小分辨率预设档（部分显示器枚举不出这些小档位，手动补齐；
+    // 与已枚举项重复的自动去重）
+    const FIntPoint PresetResolutions[] = {
+        FIntPoint(640, 480),
+        FIntPoint(800, 600),
+        FIntPoint(1024, 768),
+        FIntPoint(1152, 864),
+        FIntPoint(1280, 720),
+        FIntPoint(1280, 960),
+        FIntPoint(1280, 1024),
+        FIntPoint(1366, 768),
+        FIntPoint(1440, 900),
+        FIntPoint(1600, 900),
+        FIntPoint(1680, 1050),
+        FIntPoint(1920, 1080),
+        FIntPoint(2560, 1080),
+        FIntPoint(2560, 1440),
+        FIntPoint(3440, 1440),
+        FIntPoint(3840, 2160),
+    };
+    for (const FIntPoint& Preset : PresetResolutions)
+    {
+        Supported.AddUnique(Preset);
+    }
+
+    // 去重并按宽高升序排
+    Supported.Sort([](const FIntPoint& A, const FIntPoint& B)
+    {
+        return A.X * 10000 + A.Y < B.X * 10000 + B.Y;
+    });
+
+    UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings();
+    const FIntPoint Current = Settings->GetScreenResolution();
+    int32 CurrentIndex = INDEX_NONE;
+
+    for (const FIntPoint& Res : Supported)
+    {
+        const FString Text = FString::Printf(TEXT("%d x %d"), Res.X, Res.Y);
+        ResolutionCombo->AddOption(Text);
+        ResolutionList.Add(Res);
+        if (Res == Current)
+        {
+            CurrentIndex = ResolutionList.Num() - 1;
+        }
+    }
+
+    if (CurrentIndex == INDEX_NONE)
+    {
+        // 当前分辨率不在支持列表中（如窗口模式自定义大小）：补一项当前值，保证回显
+        const FString Text = FString::Printf(TEXT("%d x %d"), Current.X, Current.Y);
+        ResolutionCombo->AddOption(Text);
+        ResolutionList.Add(Current);
+        CurrentIndex = ResolutionList.Num() - 1;
+    }
+
+    ResolutionCombo->SetSelectedIndex(CurrentIndex);
+}
+
+void UMainMenuSettingsWidget::LoadFromSettings()
+{
+    UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings();
+
+    // 显示模式（EWindowMode::Type 与 DisplayModeTexts 下标对应）
+    const EWindowMode::Type Mode = Settings->GetFullscreenMode();
+    DisplayModeCombo->SetSelectedIndex(FMath::Clamp(static_cast<int32>(Mode), 0, 2));
+
+    FillResolutionOptions();
+
+    VSyncCheck->SetCheckedState(Settings->IsVSyncEnabled() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked);
+
+    // 帧率上限：优先匹配预设值，无匹配显示为无限制
+    const float Limit = Settings->GetFrameRateLimit();
+    int32 LimitIndex = 0;
+    for (int32 i = 0; i < UE_ARRAY_COUNT(FrameLimitValues); ++i)
+    {
+        if (Limit > 0 && FMath::Abs(static_cast<float>(FrameLimitValues[i]) - Limit) < 0.5f)
+        {
+            LimitIndex = i;
+            break;
+        }
+    }
+    FrameLimitCombo->SetSelectedIndex(LimitIndex);
+
+    // 整体画质
+    const int32 Level = FMath::Clamp(Settings->GetOverallScalabilityLevel(), 0, 3);
+    QualityCombo->SetSelectedIndex(Level);
+}
+
+void UMainMenuSettingsWidget::OnDisplayModeChanged(FString SelectedItem, ESelectInfo::Type SelectInfo)
+{
+    // 切换显示模式后重刷分辨率候选
+    FillResolutionOptions();
+}
+
+void UMainMenuSettingsWidget::OnApplyClicked()
+{
+    UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings();
+
+    // 显示模式
+    const int32 ModeIndex = FMath::Clamp(DisplayModeCombo->GetSelectedIndex(), 0, 2);
+    Settings->SetFullscreenMode(static_cast<EWindowMode::Type>(ModeIndex));
+
+    // 分辨率
+    const int32 ResIndex = ResolutionCombo->GetSelectedIndex();
+    if (ResolutionList.IsValidIndex(ResIndex))
+    {
+        Settings->SetScreenResolution(ResolutionList[ResIndex]);
+    }
+
+    // 垂直同步
+    Settings->SetVSyncEnabled(VSyncCheck->GetCheckedState() == ECheckBoxState::Checked);
+
+    // 帧率上限
+    const int32 LimitIndex = FMath::Clamp(FrameLimitCombo->GetSelectedIndex(), 0, UE_ARRAY_COUNT(FrameLimitValues) - 1);
+    Settings->SetFrameRateLimit(static_cast<float>(FrameLimitValues[LimitIndex]));
+
+    // 整体画质
+    Settings->SetOverallScalabilityLevel(FMath::Clamp(QualityCombo->GetSelectedIndex(), 0, 3));
+
+    Settings->ApplySettings(false);
+    Settings->SaveSettings();
+
+    // 应用后当前分辨率可能已变，重刷下拉框回显
+    FillResolutionOptions();
+}
+
+void UMainMenuSettingsWidget::OnResetClicked()
+{
+    UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings();
+    Settings->SetToDefaults();
+    Settings->ApplySettings(false);
+    Settings->SaveSettings();
+    LoadFromSettings();
+}
+
+void UMainMenuSettingsWidget::OnBackClicked()
+{
+    OnBackRequested.Broadcast();
+}

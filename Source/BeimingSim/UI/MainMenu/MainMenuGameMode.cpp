@@ -2,6 +2,7 @@
 #include "UI/MainMenu/MainMenuPlayerController.h"
 #include "UI/MainMenu/MainMenuWidget.h"
 #include "CineCameraActor.h"
+#include "CineCameraComponent.h"
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "GameFramework/PlayerController.h"
@@ -50,6 +51,10 @@ void AMainMenuGameMode::BeginPlay()
         }
         if (Camera)
         {
+            // 电影摄像机默认按片门比例锁定宽高比（如 1.85:1，比窗口的 16:9 更宽），
+            // 画面会上下留黑边；作为主菜单背景直接跟随窗口宽高比，关闭约束
+            Camera->GetCineCameraComponent()->bConstrainAspectRatio = false;
+
             PC->SetViewTarget(Camera);
             UE_LOG(LogTemp, Warning, TEXT("[MainMenu] ViewTarget -> CineCamera %s"), *Camera->GetName());
         }

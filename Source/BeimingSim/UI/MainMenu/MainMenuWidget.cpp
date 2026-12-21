@@ -19,6 +19,7 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Styling/CoreStyle.h"
 #include "UI/Common/SimPanelStyle.h"
+#include "UI/MainMenu/MainMenuSettingsWidget.h"
 
 void UMainMenuWidget::BuildUI()
 {
@@ -28,13 +29,18 @@ void UMainMenuWidget::BuildUI()
     UCanvasPanel* Root = WidgetTree->ConstructWidget<UCanvasPanel>();
     WidgetTree->RootWidget = Root;
 
-    // 页面切换器：0=主菜单 1=说明面板
+    // 页面切换器：0=主菜单 1=说明面板 2=设置面板
     Switcher = WidgetTree->ConstructWidget<UWidgetSwitcher>();
     UCanvasPanelSlot* SwitcherSlot = Root->AddChildToCanvas(Switcher);
     SwitcherSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
 
     Switcher->AddChild(BuildMainPanel());
     Switcher->AddChild(BuildInfoPanel());
+
+    // 设置页：子 UserWidget，须在加入 Switcher 前建树（同 BuildUI 前置约束）
+    SettingsPage = WidgetTree->ConstructWidget<UMainMenuSettingsWidget>();
+    SettingsPage->BuildUI();
+    Switcher->AddChild(SettingsPage);
 }
 
 void UMainMenuWidget::NativeConstruct()
@@ -49,6 +55,7 @@ void UMainMenuWidget::NativeConstruct()
         DevInfoButton->OnClicked.AddDynamic(this, &UMainMenuWidget::OnDevInfoClicked);
         QuitButton->OnClicked.AddDynamic(this, &UMainMenuWidget::OnQuitClicked);
         BackButton->OnClicked.AddDynamic(this, &UMainMenuWidget::OnBackClicked);
+        SettingsPage->OnBackRequested.AddDynamic(this, &UMainMenuWidget::OnSettingsBackRequested);
         ShowMain();
     }
 }
@@ -210,10 +217,11 @@ void UMainMenuWidget::OnEnterSimClicked()
 
 void UMainMenuWidget::OnSettingsClicked()
 {
-    ShowInfo(TEXT("设置"),
-        TEXT("仿真设备与参数管理（暂未接入）。\n\n"
-             "现有 SimSettingsWidget 依赖运行中的仿真环境（SimConfigManager），"
-             "后续需将其解耦后接入主菜单。"));
+    // 切换到设置页（程序级设置：显示模式/分辨率/垂直同步/帧率/画质）
+    if (SettingsPage)
+    {
+        Switcher->SetActiveWidget(SettingsPage);
+    }
 }
 
 void UMainMenuWidget::OnDevInfoClicked()
@@ -235,6 +243,11 @@ void UMainMenuWidget::OnQuitClicked()
 }
 
 void UMainMenuWidget::OnBackClicked()
+{
+    ShowMain();
+}
+
+void UMainMenuWidget::OnSettingsBackRequested()
 {
     ShowMain();
 }

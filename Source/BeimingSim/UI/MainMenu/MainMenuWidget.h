@@ -7,6 +7,7 @@
 class UBorder;
 class UButton;
 class UCanvasPanel;
+class UMainMenuSettingsWidget;
 class UTextBlock;
 class UVerticalBox;
 class UWidget;
@@ -17,7 +18,8 @@ class UWidgetSwitcher;
  * 由 AMainMenuGameMode 在 MainMenu 地图 BeginPlay 时创建并加入视口。
  *
  * 按钮：进入仿真（OpenLevel 跳转仿真地图）/ 设置 / 开发者信息 / 退出仿真。
- * 设置与开发者信息暂以说明面板占位（WidgetSwitcher 切换），后续接入正式面板。
+ * 设置页为程序级设置（显示模式/分辨率/垂直同步/帧率/画质，见 MainMenuSettingsWidget，
+ * WidgetSwitcher 第 2 页）；开发者信息为说明面板占位（WidgetSwitcher 第 1 页）。
  */
 UCLASS()
 class BEIMINGSIM_API UMainMenuWidget : public UUserWidget
@@ -49,11 +51,14 @@ protected:
     UFUNCTION()
     void OnBackClicked();
 
+    UFUNCTION()
+    void OnSettingsBackRequested();
+
 private:
     /** 构建主面板（画布布局：左上标题 + 左下按钮列） */
     UWidget* BuildMainPanel();
 
-    /** 构建说明面板（设置 / 开发者信息共用，含返回按钮） */
+    /** 构建说明面板（开发者信息占位，含返回按钮） */
     UBorder* BuildInfoPanel();
 
     /** 按钮统一包装：固定宽高、居中、绑回调 */
@@ -74,6 +79,10 @@ private:
     UTextBlock* InfoTitle = nullptr;
     UTextBlock* InfoBody = nullptr;
 
-    /** 页面切换：0=主菜单 1=说明面板 */
+    /** 设置页（程序级设置，WidgetSwitcher 第 2 页） */
+    UPROPERTY()
+    TObjectPtr<UMainMenuSettingsWidget> SettingsPage = nullptr;
+
+    /** 页面切换：0=主菜单 1=说明面板 2=设置面板 */
     UWidgetSwitcher* Switcher = nullptr;
 };
