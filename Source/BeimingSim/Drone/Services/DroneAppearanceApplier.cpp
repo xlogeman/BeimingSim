@@ -6,6 +6,14 @@
 
 #include "Vehicles/Multirotor/FlyingPawn.h"
 
+namespace
+{
+    // 外设挂载组件名：随机型蓝图同步网格/相对变换/可见性/材质。
+    // 各机型蓝图按这些名字放 StaticMeshComponent（如弹药挂载），
+    // 源蓝图未配置的槽位会在活 Pawn 上清空隐藏；活 Pawn 缺组件则跳过。
+    const FName PayloadComponentNames[] = { TEXT("socket_left"), TEXT("socket_right") };
+}
+
 void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWorld* World)
 {
     if (!Pawn || !SourceClass || !World)
@@ -94,6 +102,49 @@ void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWor
             // 蓝图里该槽位为空：清空并隐藏
             LiveBlade->SetStaticMesh(nullptr);
             LiveBlade->SetVisibility(false, true);
+        }
+    }
+
+    // 3. 外设挂载槽位：按 socket_* 组件名逐个复制网格/相对变换/可见性/材质。
+    //    活 Pawn 与临时实例两侧按名字匹配；根组件缩放已在第 1 步同步，
+    //    且两侧组件同挂在根组件下，直接复制相对变换即对位。
+    //    注意：源蓝图的这些组件须保持 Simulate Physics 关闭（临时实例
+    //    AlwaysSpawn 落场，若开物理会先坠地导致读到错误变换）。
+    for (const FName& SlotName : PayloadComponentNames)
+    {
+        auto FindByName = [](AActor* Actor, const FName& Name) -> UStaticMeshComponent* {
+            TArray<UStaticMeshComponent*> Comps;
+            Actor->GetComponents<UStaticMeshComponent>(Comps);
+            for (UStaticMeshComponent* Comp : Comps)
+            {
+                if (Comp->GetFName() == Name)
+                {
+                    return Comp;
+                }
+            }
+            return nullptr;
+        };
+
+        UStaticMeshComponent* LiveSlot = FindByName(Pawn, SlotName);
+        UStaticMeshComponent* SourceSlot = FindByName(Source, SlotName);
+        if (!LiveSlot)
+        {
+            continue;
+        }
+
+        if (SourceSlot && SourceSlot->GetStaticMesh())
+        {
+            LiveSlot->SetStaticMesh(SourceSlot->GetStaticMesh());
+            LiveSlot->SetRelativeTransform(SourceSlot->GetRelativeTransform());
+            LiveSlot->SetVisibility(SourceSlot->IsVisible(), true);
+            LiveSlot->OverrideMaterials = SourceSlot->OverrideMaterials;
+            LiveSlot->MarkRenderStateDirty();
+        }
+        else
+        {
+            // 源蓝图该槽位为空：清空并隐藏
+            LiveSlot->SetStaticMesh(nullptr);
+            LiveSlot->SetVisibility(false, true);
         }
     }
 
