@@ -159,6 +159,12 @@ void ASimConfigManager::TogglePanel()
     }
 }
 
+bool ASimConfigManager::IsAnyPanelOpen() const
+{
+    return (SettingsWidget && SettingsWidget->IsOpen())
+        || (PanelWidget && PanelWidget->IsOpen());
+}
+
 void ASimConfigManager::OpenSettingsPanel(const FString& PreferEntryName)
 {
     // 记录面板关联机型：写回重建成功后联动把外观切到该机型

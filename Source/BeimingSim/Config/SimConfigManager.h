@@ -131,6 +131,9 @@ public:
     UFUNCTION()
     void TogglePanel();
 
+    /** 环境面板或 settings.json 面板是否任一处于展开态（ESC 主菜单等按键协调用） */
+    bool IsAnyPanelOpen() const;
+
     /**
      * 展开 settings.json 配置面板（机型菜单内各条目"设置"按钮走此入口）。
      * PreferEntryName 非空时面板自动选中同名条目（该机型对应的载具配置）；未命中保持当前选中。

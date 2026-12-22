@@ -2,9 +2,13 @@
 #include "BeimingInputModeHelper.h"
 #include "Camera/FreeFlyCameraPawn.h"
 #include "Camera/Services/CameraViewService.h"
+#include "Camera/PiP/CameraPiPManager.h"
+#include "Config/SimConfigManager.h"
 #include "Core/ActorQuery.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
+#include "Switch/ControlTargetSwitcher.h"
+#include "UI/MainMenu/MainMenuWidget.h"
 #include "AirSimCameraDirector.h"
 #include "PIPCamera.h"
 // AirSim 多旋翼 Pawn：F9 退出时判断切回的是否为无人机，决定恢复哪种输入模式
@@ -38,6 +42,76 @@ void ABeimingSimPlayerController::SetupInputComponent()
     InputComponent->BindKey(EKeys::LeftAlt, IE_Released, this, &ThisClass::HandleAltReleased);
     InputComponent->BindKey(EKeys::RightAlt, IE_Pressed, this, &ThisClass::HandleAltPressed);
     InputComponent->BindKey(EKeys::RightAlt, IE_Released, this, &ThisClass::HandleAltReleased);
+
+    // ESC：呼出/收起主菜单覆盖层（与配置面板、Tab 菜单、PiP 菜单的 ESC 绑定并存，
+    // 由 HandleEscapePressed 内部协调：有面板开着时让给各自的收起绑定）
+    InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ThisClass::HandleEscapePressed);
+}
+
+void ABeimingSimPlayerController::HandleEscapePressed()
+{
+    // 其它面板/菜单开着时 ESC 归它们（各自的 ESC 绑定负责收起），不弹主菜单
+    const ASimConfigManager* ConfigManager = BeimingQuery::FindFirstActor<ASimConfigManager>(GetWorld());
+    if (ConfigManager && ConfigManager->IsAnyPanelOpen())
+    {
+        return;
+    }
+    const AControlTargetSwitcher* Switcher = BeimingQuery::FindFirstActor<AControlTargetSwitcher>(GetWorld());
+    if (Switcher && Switcher->IsMenuOpen())
+    {
+        return;
+    }
+    const ACameraPiPManager* PiPManager = BeimingQuery::FindFirstActor<ACameraPiPManager>(GetWorld());
+    if (PiPManager && PiPManager->IsCameraMenuOpen())
+    {
+        return;
+    }
+
+    ToggleMainMenuOverlay();
+}
+
+void ABeimingSimPlayerController::ToggleMainMenuOverlay()
+{
+    if (!IsValid(MainMenuOverlay))
+    {
+        MainMenuOverlay = CreateWidget<UMainMenuWidget>(this, UMainMenuWidget::StaticClass());
+        if (!MainMenuOverlay)
+        {
+            return;
+        }
+        // 纯 C++ 建树必须在 AddToViewport 之前（同 MainMenuGameMode 的约束）
+        MainMenuOverlay->BuildUI();
+        MainMenuOverlay->AddToViewport(200);
+        MainMenuOverlay->SetVisibility(ESlateVisibility::Hidden);
+    }
+
+    const bool bShow = MainMenuOverlay->GetVisibility() == ESlateVisibility::Hidden;
+    MainMenuOverlay->SetVisibility(bShow ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
+
+    if (bShow)
+    {
+        // 菜单需要鼠标点击：GameAndUI 且强制显示光标（与载具空闲态一致）
+        FInputModeGameAndUI Mode;
+        Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
+        SetInputMode(Mode);
+        bShowMouseCursor = true;
+    }
+    else
+    {
+        // 恢复隐藏前的输入模式（同 ToggleFreeFlyCamera 切回载具时的判定逻辑）
+        if (bFreeFlyActive)
+        {
+            ApplyFreeFlyIdleInputMode();
+        }
+        else if (Cast<AFlyingPawn>(GetPawn()) || Cast<ACarPawn>(GetPawn()))
+        {
+            ApplyVehicleIdleInputMode();
+        }
+        else if (GetPawn())
+        {
+            ApplyCharacterControlInputMode();
+        }
+    }
 }
 
 void ABeimingSimPlayerController::SwitchChaseDirection(int Direction)

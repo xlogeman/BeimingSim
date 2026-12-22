@@ -78,4 +78,15 @@ protected:
 
     /** Alt 物理按住状态（与覆盖标记独立：GameAndUI 态按下 Alt 也算按住） */
     bool bAltHeld = false;
+
+private:
+    /** ESC：无其它面板/菜单打开时切换主菜单覆盖层 */
+    void HandleEscapePressed();
+
+    /** 显隐主菜单覆盖层（显时进入 UI 输入态；隐时按当前操控对象恢复输入模式） */
+    void ToggleMainMenuOverlay();
+
+    /** 主菜单覆盖层（复用 UMainMenuWidget，首次按 ESC 时惰性创建） */
+    UPROPERTY(Transient)
+    TObjectPtr<class UMainMenuWidget> MainMenuOverlay;
 };
