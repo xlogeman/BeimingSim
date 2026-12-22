@@ -461,6 +461,13 @@ unsigned int APIPCamera::cameraCaptureCount()
 
 void APIPCamera::showToScreen()
 {
+    // BEIMING patch: 电影摄像机默认按片门比例锁定宽高比（如 16:9 片门配更宽/更窄的
+    // 窗口会上下/左右留黑边）；作为主视角时跟随窗口宽高比，关闭约束（同主菜单背景摄像机）
+    if (camera_)
+    {
+        camera_->bConstrainAspectRatio = false;
+    }
+
     camera_->SetVisibility(true);
     camera_->Activate();
     APlayerController* controller = this->GetWorld()->GetFirstPlayerController();
