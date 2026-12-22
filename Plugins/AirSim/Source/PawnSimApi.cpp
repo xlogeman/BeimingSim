@@ -153,6 +153,19 @@ void PawnSimApi::setupCamerasFromSettings(const common_utils::UniqueValueMap<std
     //create or replace cameras specified in settings
     createCamerasFromSettings();
 
+    // BEIMING patch: 蓝图 Pawn 相机被删除后, "fpv"/""/数字别名失去指向,
+    // CameraDirector (SimModeBase getCamera("fpv")) 与 HUD 子窗口 (getCamera(""))
+    // 会拿到 nullptr。回退到第一台可用相机, 保持视图模式与子窗口语义可用
+    if (cameras_.findOrDefault("fpv", nullptr) == nullptr && cameras_.mapSize() > 0) {
+        for (const auto& pair : cameras_.getMap()) {
+            if (pair.second != nullptr) {
+                cameras_.insert_or_assign("", pair.second);
+                cameras_.insert_or_assign("fpv", pair.second);
+                break;
+            }
+        }
+    }
+
     //setup individual cameras
     const auto& camera_defaults = AirSimSettings::singleton().camera_defaults;
     for (auto& pair : cameras_.getMap()) {

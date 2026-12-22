@@ -17,17 +17,19 @@ void AFlyingPawn::BeginPlay()
 
 void AFlyingPawn::initializeForBeginPlay()
 {
-    //get references of existing camera
-    camera_front_right_ = Cast<APIPCamera>(
-        (UAirBlueprintLib::GetActorComponent<UChildActorComponent>(this, TEXT("FrontRightCamera")))->GetChildActor());
-    camera_front_left_ = Cast<APIPCamera>(
-        (UAirBlueprintLib::GetActorComponent<UChildActorComponent>(this, TEXT("FrontLeftCamera")))->GetChildActor());
-    camera_front_center_ = Cast<APIPCamera>(
-        (UAirBlueprintLib::GetActorComponent<UChildActorComponent>(this, TEXT("FrontCenterCamera")))->GetChildActor());
-    camera_back_center_ = Cast<APIPCamera>(
-        (UAirBlueprintLib::GetActorComponent<UChildActorComponent>(this, TEXT("BackCenterCamera")))->GetChildActor());
-    camera_bottom_center_ = Cast<APIPCamera>(
-        (UAirBlueprintLib::GetActorComponent<UChildActorComponent>(this, TEXT("BottomCenterCamera")))->GetChildActor());
+    // BEIMING patch: 蓝图中相机子 Actor 组件可被删除, 组件/子 Actor 缺失时保持 nullptr
+    auto bindCamera = [this](APIPCamera*& target, const TCHAR* componentName) {
+        target = nullptr;
+        if (UChildActorComponent* component =
+                UAirBlueprintLib::GetActorComponent<UChildActorComponent>(this, componentName)) {
+            target = Cast<APIPCamera>(component->GetChildActor());
+        }
+    };
+    bindCamera(camera_front_right_, TEXT("FrontRightCamera"));
+    bindCamera(camera_front_left_, TEXT("FrontLeftCamera"));
+    bindCamera(camera_front_center_, TEXT("FrontCenterCamera"));
+    bindCamera(camera_back_center_, TEXT("BackCenterCamera"));
+    bindCamera(camera_bottom_center_, TEXT("BottomCenterCamera"));
 }
 
 void AFlyingPawn::Tick(float DeltaSeconds)
@@ -53,20 +55,29 @@ void AFlyingPawn::EndPlay(const EEndPlayReason::Type EndPlayReason)
 const common_utils::UniqueValueMap<std::string, APIPCamera*> AFlyingPawn::getCameras() const
 {
     common_utils::UniqueValueMap<std::string, APIPCamera*> cameras;
-    cameras.insert_or_assign("front_center", camera_front_center_);
-    cameras.insert_or_assign("front_right", camera_front_right_);
-    cameras.insert_or_assign("front_left", camera_front_left_);
-    cameras.insert_or_assign("bottom_center", camera_bottom_center_);
-    cameras.insert_or_assign("back_center", camera_back_center_);
-
-    cameras.insert_or_assign("0", camera_front_center_);
-    cameras.insert_or_assign("1", camera_front_right_);
-    cameras.insert_or_assign("2", camera_front_left_);
-    cameras.insert_or_assign("3", camera_bottom_center_);
-    cameras.insert_or_assign("4", camera_back_center_);
-
-    cameras.insert_or_assign("", camera_front_center_);
-    cameras.insert_or_assign("fpv", camera_front_center_);
+    // BEIMING patch: 蓝图相机可被删除, 空指针不入表, 避免 PawnSimApi 遍历时解引用 nullptr
+    if (camera_front_center_) {
+        cameras.insert_or_assign("front_center", camera_front_center_);
+        cameras.insert_or_assign("0", camera_front_center_);
+        cameras.insert_or_assign("", camera_front_center_);
+        cameras.insert_or_assign("fpv", camera_front_center_);
+    }
+    if (camera_front_right_) {
+        cameras.insert_or_assign("front_right", camera_front_right_);
+        cameras.insert_or_assign("1", camera_front_right_);
+    }
+    if (camera_front_left_) {
+        cameras.insert_or_assign("front_left", camera_front_left_);
+        cameras.insert_or_assign("2", camera_front_left_);
+    }
+    if (camera_bottom_center_) {
+        cameras.insert_or_assign("bottom_center", camera_bottom_center_);
+        cameras.insert_or_assign("3", camera_bottom_center_);
+    }
+    if (camera_back_center_) {
+        cameras.insert_or_assign("back_center", camera_back_center_);
+        cameras.insert_or_assign("4", camera_back_center_);
+    }
 
     return cameras;
 }

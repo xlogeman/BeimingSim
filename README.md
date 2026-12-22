@@ -9,15 +9,6 @@
 - Visual Studio 2022（含"使用 C++ 的游戏开发"工作负载）
 - [Git](https://git-scm.com/) 与 [Git LFS](https://git-lfs.com/)
 
-## 克隆仓库
-
-本仓库使用 Git LFS 存储二进制资产，克隆前请先安装并初始化 LFS：
-
-```powershell
-git lfs install
-git clone https://github.com/<你的用户名>/BeimingSim.git
-```
-
 ## 打开与编译
 
 1. 将 `Content/` 同步到项目根目录（游戏资产不入库，体积过大，需另行同步）
