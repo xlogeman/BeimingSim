@@ -85,20 +85,19 @@ void ABeimingSimPlayerController::ToggleMainMenuOverlay()
         MainMenuOverlay->SetVisibility(ESlateVisibility::Hidden);
     }
 
-    const bool bShow = MainMenuOverlay->GetVisibility() == ESlateVisibility::Hidden;
-    MainMenuOverlay->SetVisibility(bShow ? ESlateVisibility::Visible : ESlateVisibility::Hidden);
-
-    if (bShow)
+    if (!MainMenuOverlay->IsOverlayShownOrFading())
     {
-        // 菜单需要鼠标点击：GameAndUI 且强制显示光标（与载具空闲态一致）
+        // 呼出：带 0.1s 渐显；菜单需要鼠标点击，GameAndUI 且强制显示光标（与载具空闲态一致）
         FInputModeGameAndUI Mode;
         Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
         SetInputMode(Mode);
         bShowMouseCursor = true;
+        MainMenuOverlay->ShowOverlay();
     }
     else
     {
-        // 恢复隐藏前的输入模式（同 ToggleFreeFlyCamera 切回载具时的判定逻辑）
+        // 收起：带 0.1s 渐隐；输入模式立即恢复（按当前操控对象，同 F9 切回载具的判定）
+        MainMenuOverlay->HideOverlay();
         if (bFreeFlyActive)
         {
             ApplyFreeFlyIdleInputMode();

@@ -215,6 +215,7 @@ void UMainMenuWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
 
     if (FadePhase == EFadePhase::None)
     {
+        AdvanceOverlayFade(InDeltaTime);
         return;
     }
 
@@ -260,6 +261,59 @@ void UMainMenuWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
             FadePhase = EFadePhase::None;
         }
     }
+}
+
+void UMainMenuWidget::AdvanceOverlayFade(float InDeltaTime)
+{
+    // 覆盖层渐显/渐隐（ESC 呼出/收起），与页面切换过渡相互独立
+    if (OverlayFade == EOverlayFade::None)
+    {
+        return;
+    }
+
+    OverlayElapsed += InDeltaTime;
+    const float T = FMath::SmoothStep(0.f, FadeDuration, OverlayElapsed);
+    if (OverlayFade == EOverlayFade::In)
+    {
+        SetRenderOpacity(T);
+    }
+    else
+    {
+        SetRenderOpacity(OverlayStartOpacity * (1.f - T));
+    }
+    if (OverlayElapsed >= FadeDuration)
+    {
+        if (OverlayFade == EOverlayFade::Out)
+        {
+            SetVisibility(ESlateVisibility::Hidden);
+            SetRenderOpacity(1.f);
+        }
+        OverlayFade = EOverlayFade::None;
+    }
+}
+
+void UMainMenuWidget::ShowOverlay()
+{
+    SetVisibility(ESlateVisibility::Visible);
+    SetRenderOpacity(0.f);
+    OverlayFade = EOverlayFade::In;
+    OverlayElapsed = 0.f;
+}
+
+void UMainMenuWidget::HideOverlay()
+{
+    if (OverlayFade != EOverlayFade::Out)
+    {
+        OverlayStartOpacity = GetRenderOpacity();
+        OverlayFade = EOverlayFade::Out;
+        OverlayElapsed = 0.f;
+    }
+}
+
+bool UMainMenuWidget::IsOverlayShownOrFading() const
+{
+    return OverlayFade != EOverlayFade::None
+        || (GetVisibility() != ESlateVisibility::Hidden && GetRenderOpacity() > 0.f);
 }
 
 void UMainMenuWidget::StartPageFade(UWidget* OutWidget, UWidget* InWidget)

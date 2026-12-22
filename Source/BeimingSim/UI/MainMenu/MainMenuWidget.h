@@ -34,6 +34,13 @@ public:
     /** 构建整棵控件树，必须在 AddToViewport 之前调用（Slate 构建后再加控件不会上屏） */
     void BuildUI();
 
+    /** 覆盖层用途（仿真中 ESC 呼出）：带 0.1s 渐显/渐隐的显隐切换 */
+    void ShowOverlay();
+    void HideOverlay();
+
+    /** 当前是否可见或正在渐显/渐隐（决定 ESC 应呼出还是收起） */
+    bool IsOverlayShownOrFading() const;
+
 protected:
 
     // 按钮回调（OnClicked 为动态委托，签名须为 void()）
@@ -68,6 +75,16 @@ private:
 
     /** 每段渐变时长（秒） */
     static constexpr float FadeDuration = 0.1f;
+
+    /** 覆盖层渐显/渐隐状态（与页面切换过渡相互独立） */
+    enum class EOverlayFade { None, In, Out };
+    EOverlayFade OverlayFade = EOverlayFade::None;
+    float OverlayElapsed = 0.f;
+    /** 渐隐起点透明度（渐显中被 ESC 打断收起时，从当前透明度继续） */
+    float OverlayStartOpacity = 1.f;
+
+    /** 推进覆盖层渐显/渐隐动画（NativeTick 每帧调用） */
+    void AdvanceOverlayFade(float InDeltaTime);
     /** 构建主面板（画布布局：左上标题 + 左下按钮列） */
     UWidget* BuildMainPanel();
 
