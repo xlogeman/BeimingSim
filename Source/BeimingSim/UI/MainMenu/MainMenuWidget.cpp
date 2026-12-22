@@ -245,9 +245,9 @@ void UMainMenuWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
         }
         else
         {
-            // 整体退出：切换到仿真地图（该地图走 BeimingSimGameMode → SimHUD → 正常启动仿真）
+            // 整体退出：切换到目标地图（主菜单"进入仿真"→仿真地图；覆盖层"返回菜单"→主菜单）
             FadePhase = EFadePhase::None;
-            UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/Maps/Main")));
+            UGameplayStatics::OpenLevel(this, ExitTargetLevel);
         }
     }
     else // In
@@ -330,7 +330,19 @@ void UMainMenuWidget::StartPageFade(UWidget* OutWidget, UWidget* InWidget)
 
 void UMainMenuWidget::OnEnterSimClicked()
 {
+    // 覆盖层模式下按钮是"返回菜单"：渐隐后切回主菜单地图
+    ExitTargetLevel = bOverlayMode ? TEXT("/Game/Maps/MainMenu") : TEXT("/Game/Maps/Main");
     StartPageFade(this, nullptr);
+}
+
+void UMainMenuWidget::SetOverlayMode()
+{
+    bOverlayMode = true;
+
+    if (UTextBlock* Label = Cast<UTextBlock>(EnterSimButton ? EnterSimButton->GetContent() : nullptr))
+    {
+        Label->SetText(FText::FromString(TEXT("返回菜单")));
+    }
 }
 
 void UMainMenuWidget::OnSettingsClicked()

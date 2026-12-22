@@ -81,6 +81,8 @@ void ABeimingSimPlayerController::ToggleMainMenuOverlay()
         }
         // 纯 C++ 建树必须在 AddToViewport 之前（同 MainMenuGameMode 的约束）
         MainMenuOverlay->BuildUI();
+        // 覆盖层模式："进入仿真"按钮变为"返回菜单"（切回主菜单地图）
+        MainMenuOverlay->SetOverlayMode();
         MainMenuOverlay->AddToViewport(200);
         MainMenuOverlay->SetVisibility(ESlateVisibility::Hidden);
     }

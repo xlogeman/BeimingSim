@@ -41,6 +41,9 @@ public:
     /** 当前是否可见或正在渐显/渐隐（决定 ESC 应呼出还是收起） */
     bool IsOverlayShownOrFading() const;
 
+    /** 覆盖层模式（仿真中 ESC 呼出）："进入仿真"按钮改为"返回菜单"（切回主菜单地图） */
+    void SetOverlayMode();
+
 protected:
 
     // 按钮回调（OnClicked 为动态委托，签名须为 void()）
@@ -82,6 +85,12 @@ private:
     float OverlayElapsed = 0.f;
     /** 渐隐起点透明度（渐显中被 ESC 打断收起时，从当前透明度继续） */
     float OverlayStartOpacity = 1.f;
+
+    /** 覆盖层模式标记（影响"进入仿真"按钮的文案与行为） */
+    bool bOverlayMode = false;
+
+    /** 整体渐隐退出（StartPageFade(this, nullptr)）完成后要切换的目标地图 */
+    FName ExitTargetLevel = TEXT("/Game/Maps/Main");
 
     /** 推进覆盖层渐显/渐隐动画（NativeTick 每帧调用） */
     void AdvanceOverlayFade(float InDeltaTime);
