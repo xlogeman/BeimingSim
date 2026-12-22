@@ -1,0 +1,340 @@
+#include "VideoSettingsPage.h"
+#include "Components/CheckBox.h"
+#include "Components/ComboBoxString.h"
+#include "Components/VerticalBox.h"
+#include "Blueprint/WidgetTree.h"
+#include "Engine/GameViewportClient.h"
+#include "GameFramework/GameUserSettings.h"
+#include "Kismet/KismetSystemLibrary.h"
+#include "Widgets/SWindow.h"
+#include "UI/Common/SimPanelStyle.h"
+#ifdef _WIN32
+#include "Windows/AllowWindowsPlatformTypes.h"
+#include <windows.h>
+#include "Windows/HideWindowsPlatformTypes.h"
+#endif
+
+namespace
+{
+    // 显示模式下拉框文本（与 EWindowMode::Type 顺序一致：全屏=独占，无边框=无标题栏窗口）
+    const FString DisplayModeTexts[] = {
+        TEXT("全屏"),
+        TEXT("无边框"),
+        TEXT("窗口化"),
+    };
+
+    // 帧率上限选项（<=0 表示不限制）
+    const int32 FrameLimitValues[] = { 0, 30, 60, 90, 120, 144, 165, 240 };
+
+    // 整体画质预设（对应可扩展性组 0-3）
+    const FString QualityTexts[] = {
+        TEXT("低"),
+        TEXT("中"),
+        TEXT("高"),
+        TEXT("史诗"),
+    };
+
+    FString FrameLimitToText(int32 Value)
+    {
+        return Value <= 0 ? TEXT("无限制") : FString::Printf(TEXT("%d FPS"), Value);
+    }
+
+    // GameUserSettings.ini 里记录无边框状态的键（引擎的 EWindowMode 只有
+    // 全屏/伪全屏/窗口三种，"任意大小的无边框窗口"不在其中，需自行持久化）
+    const TCHAR* BorderlessIniKey = TEXT("bBorderlessWindow");
+    const TCHAR* BorderlessIniSection = TEXT("/Script/Engine.GameUserSettings");
+
+    bool LoadBorderlessFlag()
+    {
+        bool bBorderless = false;
+        GConfig->GetBool(BorderlessIniSection, BorderlessIniKey, bBorderless, GEngineIni);
+        return bBorderless;
+    }
+
+    void SaveBorderlessFlag(bool bBorderless)
+    {
+        GConfig->SetBool(BorderlessIniSection, BorderlessIniKey, bBorderless, GEngineIni);
+        GConfig->Flush(0, GEngineIni);
+    }
+
+#ifdef _WIN32
+    HWND GetGameWindowHandle()
+    {
+        if (!GEngine || !GEngine->GameViewport)
+        {
+            return nullptr;
+        }
+        TSharedPtr<SWindow> Window = GEngine->GameViewport->GetWindow();
+        if (!Window.IsValid() || !Window->GetNativeWindow().IsValid())
+        {
+            return nullptr;
+        }
+        return static_cast<HWND>(Window->GetNativeWindow()->GetOSWindowHandle());
+    }
+
+    /**
+     * 运行时改窗口边框。无边框用 WS_POPUP（Win32 下引擎的 WindowedFullscreen
+     * 会强制铺满显示器，无法表达"任意大小的无边框窗口"，只能手动改样式）；
+     * 恢复时回写标准带边框样式。
+     */
+    void SetGameWindowBorder(HWND HWnd, bool bBorderless, const FIntPoint* NewSize = nullptr)
+    {
+        if (!HWnd)
+        {
+            return;
+        }
+        const LONG CurrentStyle = static_cast<LONG>(GetWindowLongPtr(HWnd, GWL_STYLE));
+        LONG NewStyle;
+        if (bBorderless)
+        {
+            NewStyle = WS_POPUP | (CurrentStyle & WS_VISIBLE);
+        }
+        else
+        {
+            NewStyle = WS_OVERLAPPEDWINDOW | (CurrentStyle & WS_VISIBLE);
+        }
+        SetWindowLongPtr(HWnd, GWL_STYLE, NewStyle);
+
+        if (NewSize)
+        {
+            SetWindowPos(HWnd, nullptr, 0, 0, NewSize->X, NewSize->Y,
+                SWP_NOMOVE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
+        else
+        {
+            SetWindowPos(HWnd, nullptr, 0, 0, 0, 0,
+                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_FRAMECHANGED);
+        }
+    }
+#endif
+}
+
+void UVideoSettingsPage::NativeConstruct()
+{
+    Super::NativeConstruct();
+
+    DisplayModeCombo->OnSelectionChanged.AddDynamic(this, &UVideoSettingsPage::OnDisplayModeChanged);
+}
+
+UWidget* UVideoSettingsPage::BuildContent()
+{
+    using namespace SimPanelStyle;
+
+    UVerticalBox* PageBox = WidgetTree->ConstructWidget<UVerticalBox>();
+
+    // 显示模式
+    DisplayModeCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+    for (const FString& Text : DisplayModeTexts)
+    {
+        DisplayModeCombo->AddOption(Text);
+    }
+    DisplayModeCombo->SetWidgetStyle(MakeComboStyle());
+    SetComboFont(DisplayModeCombo, MakeRowFont());
+    AddOptionRow(PageBox, TEXT("显示模式"), DisplayModeCombo);
+
+    // 分辨率
+    ResolutionCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+    ResolutionCombo->SetWidgetStyle(MakeComboStyle());
+    SetComboFont(ResolutionCombo, MakeRowFont());
+    AddOptionRow(PageBox, TEXT("分辨率"), ResolutionCombo);
+
+    // 垂直同步
+    VSyncCheck = WidgetTree->ConstructWidget<UCheckBox>();
+    VSyncCheck->SetWidgetStyle(MakeCheckBoxStyle());
+    AddOptionRow(PageBox, TEXT("垂直同步"), VSyncCheck);
+
+    // 帧率上限
+    FrameLimitCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+    for (int32 Value : FrameLimitValues)
+    {
+        FrameLimitCombo->AddOption(FrameLimitToText(Value));
+    }
+    FrameLimitCombo->SetWidgetStyle(MakeComboStyle());
+    SetComboFont(FrameLimitCombo, MakeRowFont());
+    AddOptionRow(PageBox, TEXT("帧率上限"), FrameLimitCombo);
+
+    // 整体画质
+    QualityCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+    for (const FString& Text : QualityTexts)
+    {
+        QualityCombo->AddOption(Text);
+    }
+    QualityCombo->SetWidgetStyle(MakeComboStyle());
+    SetComboFont(QualityCombo, MakeRowFont());
+    AddOptionRow(PageBox, TEXT("整体画质"), QualityCombo);
+
+    return PageBox;
+}
+
+void UVideoSettingsPage::FillResolutionOptions()
+{
+    using namespace SimPanelStyle;
+
+    ResolutionCombo->ClearOptions();
+    ResolutionList.Reset();
+
+    TArray<FIntPoint> Supported;
+    UKismetSystemLibrary::GetSupportedFullscreenResolutions(Supported);
+    if (Supported.Num() == 0)
+    {
+        // 引擎枚举失败时兜底：桌面分辨率
+        Supported.Add(UGameUserSettings::GetGameUserSettings()->GetDesktopResolution());
+    }
+
+    // 追加常用小分辨率预设档（部分显示器枚举不出这些小档位，手动补齐；
+    // 与已枚举项重复的自动去重）
+    const FIntPoint PresetResolutions[] = {
+        FIntPoint(640, 480),
+        FIntPoint(800, 600),
+        FIntPoint(1024, 768),
+        FIntPoint(1152, 864),
+        FIntPoint(1280, 720),
+        FIntPoint(1280, 960),
+        FIntPoint(1280, 1024),
+        FIntPoint(1366, 768),
+        FIntPoint(1440, 900),
+        FIntPoint(1600, 900),
+        FIntPoint(1680, 1050),
+        FIntPoint(1920, 1080),
+        FIntPoint(2560, 1080),
+        FIntPoint(2560, 1440),
+        FIntPoint(3440, 1440),
+        FIntPoint(3840, 2160),
+    };
+    for (const FIntPoint& Preset : PresetResolutions)
+    {
+        Supported.AddUnique(Preset);
+    }
+
+    // 去重并按宽高升序排
+    Supported.Sort([](const FIntPoint& A, const FIntPoint& B)
+    {
+        return A.X * 10000 + A.Y < B.X * 10000 + B.Y;
+    });
+
+    UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings();
+    const FIntPoint Current = Settings->GetScreenResolution();
+    int32 CurrentIndex = INDEX_NONE;
+
+    for (const FIntPoint& Res : Supported)
+    {
+        const FString Text = FString::Printf(TEXT("%d x %d"), Res.X, Res.Y);
+        ResolutionCombo->AddOption(Text);
+        ResolutionList.Add(Res);
+        if (Res == Current)
+        {
+            CurrentIndex = ResolutionList.Num() - 1;
+        }
+    }
+
+    if (CurrentIndex == INDEX_NONE)
+    {
+        // 当前分辨率不在支持列表中（如窗口模式自定义大小）：补一项当前值，保证回显
+        const FString Text = FString::Printf(TEXT("%d x %d"), Current.X, Current.Y);
+        ResolutionCombo->AddOption(Text);
+        ResolutionList.Add(Current);
+        CurrentIndex = ResolutionList.Num() - 1;
+    }
+
+    ResolutionCombo->SetSelectedIndex(CurrentIndex);
+}
+
+void UVideoSettingsPage::LoadFromSettings()
+{
+    using namespace SimPanelStyle;
+
+    UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings();
+
+    // 显示模式（0=全屏 1=无边框 2=窗口化；无边框以引擎 Windowed + 自存标记表达）
+    const EWindowMode::Type Mode = Settings->GetFullscreenMode();
+    const int32 ComboIndex = Mode == EWindowMode::Fullscreen ? 0 : (LoadBorderlessFlag() ? 1 : 2);
+    DisplayModeCombo->SetSelectedIndex(FMath::Clamp(ComboIndex, 0, 2));
+
+    FillResolutionOptions();
+
+    VSyncCheck->SetCheckedState(Settings->IsVSyncEnabled() ? ECheckBoxState::Checked : ECheckBoxState::Unchecked);
+
+    // 帧率上限：优先匹配预设值，无匹配显示为无限制
+    const float Limit = Settings->GetFrameRateLimit();
+    int32 LimitIndex = 0;
+    for (int32 i = 0; i < UE_ARRAY_COUNT(FrameLimitValues); ++i)
+    {
+        if (Limit > 0 && FMath::Abs(static_cast<float>(FrameLimitValues[i]) - Limit) < 0.5f)
+        {
+            LimitIndex = i;
+            break;
+        }
+    }
+    FrameLimitCombo->SetSelectedIndex(LimitIndex);
+
+    // 整体画质
+    const int32 Level = FMath::Clamp(Settings->GetOverallScalabilityLevel(), 0, 3);
+    QualityCombo->SetSelectedIndex(Level);
+}
+
+void UVideoSettingsPage::OnDisplayModeChanged(FString SelectedItem, ESelectInfo::Type SelectInfo)
+{
+    // 三种模式下分辨率均可选（无边框只是去标题栏的窗口，大小自选），无需额外处理
+}
+
+void UVideoSettingsPage::ApplySettings()
+{
+    UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings();
+
+    // 显示模式：0=全屏 1=无边框 2=窗口化；无边框按窗口模式应用，随后手动去边框
+    const int32 ModeIndex = FMath::Clamp(DisplayModeCombo->GetSelectedIndex(), 0, 2);
+    const bool bBorderless = ModeIndex == 1;
+
+    // 分辨率
+    const int32 ResIndex = ResolutionCombo->GetSelectedIndex();
+    if (ResolutionList.IsValidIndex(ResIndex))
+    {
+        Settings->SetScreenResolution(ResolutionList[ResIndex]);
+    }
+
+    // 垂直同步
+    Settings->SetVSyncEnabled(VSyncCheck->GetCheckedState() == ECheckBoxState::Checked);
+
+    // 帧率上限
+    const int32 LimitIndex = FMath::Clamp(FrameLimitCombo->GetSelectedIndex(), 0, UE_ARRAY_COUNT(FrameLimitValues) - 1);
+    Settings->SetFrameRateLimit(static_cast<float>(FrameLimitValues[LimitIndex]));
+
+    // 整体画质
+    Settings->SetOverallScalabilityLevel(FMath::Clamp(QualityCombo->GetSelectedIndex(), 0, 3));
+
+    Settings->SetFullscreenMode(bBorderless || ModeIndex == 2
+        ? EWindowMode::Windowed
+        : EWindowMode::Fullscreen);
+
+    Settings->ApplySettings(false);
+    Settings->SaveSettings();
+    SaveBorderlessFlag(bBorderless);
+
+#ifdef _WIN32
+    // 窗口样式补丁仅限窗口类模式：无边框剥边框（WS_POPUP），窗口化还原边框
+    // （引擎侧模式同为 Windowed 时不会自己改样式）；全屏模式引擎会设 WS_POPUP，
+    // 再补样式会把标题栏加回全屏画面顶部
+    if (ModeIndex != 0)
+    {
+        const int32 StyleResIndex = FMath::Clamp(ResIndex, 0, ResolutionList.Num() - 1);
+        SetGameWindowBorder(GetGameWindowHandle(), bBorderless,
+            bBorderless && ResolutionList.IsValidIndex(StyleResIndex) ? &ResolutionList[StyleResIndex] : nullptr);
+    }
+#endif
+
+    // 应用后当前分辨率可能已变，重刷下拉框回显
+    FillResolutionOptions();
+}
+
+void UVideoSettingsPage::ApplyDefaults()
+{
+    UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings();
+    Settings->SetToDefaults();
+    Settings->ApplySettings(false);
+    Settings->SaveSettings();
+    SaveBorderlessFlag(false);
+#ifdef _WIN32
+    SetGameWindowBorder(GetGameWindowHandle(), false);
+#endif
+    LoadFromSettings();
+}
