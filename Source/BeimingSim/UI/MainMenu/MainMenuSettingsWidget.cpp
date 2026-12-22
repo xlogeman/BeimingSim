@@ -144,21 +144,33 @@ void UMainMenuSettingsWidget::BuildUI()
     UVerticalBox* CardBox = WidgetTree->ConstructWidget<UVerticalBox>();
     Card->SetContent(CardBox);
 
-    // 顶部选项卡：视频设置 / 音频设置 / 操作设置
+    // 外层列容器：页签行 + 卡片，整体屏幕居中
+    UVerticalBox* OuterColumn = WidgetTree->ConstructWidget<UVerticalBox>();
+
+    // 顶部选项卡：视频设置 / 音频设置 / 操作设置（在卡片外，独立一行）
     UHorizontalBox* TabRow = WidgetTree->ConstructWidget<UHorizontalBox>();
     const FString TabTexts[] = { TEXT("视频设置"), TEXT("音频设置"), TEXT("操作设置") };
     for (int32 i = 0; i < UE_ARRAY_COUNT(TabTexts); ++i)
     {
         UButton* TabButton = MakeButton(WidgetTree, TabTexts[i], false);
         USizeBox* TabWrap = WidgetTree->ConstructWidget<USizeBox>();
-        TabWrap->SetWidthOverride(150.f);
-        TabWrap->SetHeightOverride(32.f);
+        TabWrap->SetHeightOverride(40.f);
         TabWrap->SetContent(TabButton);
         UHorizontalBoxSlot* TabSlot = TabRow->AddChildToHorizontalBox(TabWrap);
-        TabSlot->SetPadding(i == 0 ? FMargin(0, 0, 8, 0) : FMargin(8, 0, 8, 0));
+        // 三等分铺满卡片宽度，与下方设置卡片左右边缘对齐
+        TabSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+        if (i > 0)
+        {
+            TabSlot->SetPadding(FMargin(8, 0, 0, 0));
+        }
         TabButtons.Add(TabButton);
     }
-    CardBox->AddChildToVerticalBox(TabRow);
+    USizeBox* TabRowWrap = WidgetTree->ConstructWidget<USizeBox>();
+    TabRowWrap->SetWidthOverride(520.f);
+    TabRowWrap->SetContent(TabRow);
+    UVerticalBoxSlot* TabRowSlot = OuterColumn->AddChildToVerticalBox(TabRowWrap);
+    TabRowSlot->SetHorizontalAlignment(HAlign_Center);
+    TabRowSlot->SetPadding(FMargin(0, 0, 0, 12));
 
     // 三页内容，页签切换
     PageSwitcher = WidgetTree->ConstructWidget<UWidgetSwitcher>();
@@ -177,7 +189,7 @@ void UMainMenuSettingsWidget::BuildUI()
         Wrap->SetHeightOverride(36.f);
         Wrap->SetContent(OutButton);
         UHorizontalBoxSlot* Slot = ButtonRow->AddChildToHorizontalBox(Wrap);
-        Slot->SetPadding(FMargin(LeftGap, 8, 0, 0));
+        Slot->SetPadding(FMargin(LeftGap, 20, 0, 0));
     };
     AddBottomButton(ApplyButton, TEXT("应用"), true, 96.f);
     AddBottomButton(ResetButton, TEXT("恢复默认"), false, 120.f, 16.f);
@@ -191,10 +203,11 @@ void UMainMenuSettingsWidget::BuildUI()
     USizeBox* CardWrap = WidgetTree->ConstructWidget<USizeBox>();
     CardWrap->SetWidthOverride(520.f);
     CardWrap->SetContent(Card);
-    UCanvasPanelSlot* CardSlot = Root->AddChildToCanvas(CardWrap);
-    CardSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-    CardSlot->SetAutoSize(true);
-    CardSlot->SetAlignment(FVector2D(0.5f, 0.5f));
+    OuterColumn->AddChildToVerticalBox(CardWrap);
+    UCanvasPanelSlot* ColumnSlot = Root->AddChildToCanvas(OuterColumn);
+    ColumnSlot->SetAnchors(FAnchors(0.5f, 0.5f));
+    ColumnSlot->SetAutoSize(true);
+    ColumnSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 
     // 初始页签高亮与选中页
     SelectTab(0);

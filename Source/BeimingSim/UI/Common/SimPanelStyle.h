@@ -130,7 +130,8 @@ namespace SimPanelStyle
         {
             ContentSlot->SetPadding(FMargin(0.f));
             ContentSlot->SetHorizontalAlignment(HAlign_Fill);
-            ContentSlot->SetVerticalAlignment(VAlign_Fill);
+            // 文字块垂直居中：Fill 会撑满高度导致文字贴顶
+            ContentSlot->SetVerticalAlignment(VAlign_Center);
         }
         return Btn;
     }
