@@ -1,0 +1,118 @@
+# AirSim 插件补丁登记表（BEIMING patch）
+
+本插件基于 Cosys-AirSim v3.5.0，所有本地改动以 `BEIMING` 注释标记。
+**本文件是全部补丁点的登记表与维护规则**——同步上游版本时按此表逐项迁移，
+新人接手时按此表理解插件结构。
+
+- 统计：44 个文件、约 210 处标记（登记快照 2026-12-22，行号会随改动漂移，以注释文本为准）
+- 搜索命令：`grep -rn "BEIMING" Plugins/AirSim/Source`
+- 游戏模块（`Source/BeimingSim/`）的自有代码不在此表范围内，该模块整体是自有的
+
+## 维护规则
+
+1. **分层原则**：上游原版文件只做"最小侵入插入点"（一行调用、一个 override 声明、一段带标记的逻辑块）；
+   自有功能的新逻辑放独立文件（现有先例：`SimMode/BeimingCombinedRpcLibServer.*`、`PayloadSlots.h`），
+   不在上游文件里新增整段功能。
+2. **命名**：自有代码一律带 `BEIMING` 注释标记；自有文件名以 `Beiming` 开头。
+3. **AirLib 约束**：`AirLib/` 是预编译静态库（UBT 不会重编它），改动仅限
+   协议声明（Base 虚函数、RPC bind/stub），逻辑下沉到 AirSim 模块。
+   改了 AirLib 后必须重编（见项目 README「修改 AirLib 源码后必须重编 AirLib.lib」）。
+4. **新协议 checklist**：
+   ① 上游文件 `WorldSimApiBase.hpp` 加虚函数（默认实现抛 logic_error）
+   → ② `RpcLibServerBase.cpp` 加 `server.bind`
+   → ③ `RpcLibClientBase.hpp/.cpp` 加客户端 stub
+   → ④ UE 侧实现（`WorldSimApi.*` 或未来 Beiming/ 域文件，游戏线程操作用
+   `RunCommandOnGameThread` + out-flag，异常只在 RPC 线程抛）
+   → ⑤ AirLib 三步重编 + UBT
+   → ⑥ 本文件登记 + 更新行号快照。
+
+## 补丁点分布（按功能域）
+
+### 1. 机型热切换 / SimMode 运行时重建
+
+机型热切换（Tab 菜单）、配置面板保存后的原地重建 SimMode（重读 settings、
+重启 API server、传送载具回起飞点）。最重的一块，牵动线程安全。
+
+| 文件 | 位置 | 内容 |
+|---|---|---|
+| `SimMode/SimModeBase.cpp/.h` | 24 处 | 初始位姿记录/恢复、按 Tag 清理世界级 Actor（灯/信标）、重建完成事件广播、waitForPhysicsDrain、settings 生效文件名 |
+| `SimHUD/SimHUD.cpp/.h` | 28 处 | ActiveSettingsFileName 机制、RecreateSimMode 防重入、按生效文件名查 settings 路径、F10 菜单移除 |
+| `PawnSimApi.cpp/.h` | 25 处 | refreshCamerasAndLightsFromSettings、相机/灯光热刷新、api_provider_ 关停窗口期防护 |
+| `Vehicles/Multirotor/MultirotorPawnSimApi.*` | 6 处 | swapAirframe 热换装、installVehicleSetting（跨模块 AirSimSettings 单例）、传感器热插拔 |
+| `Vehicles/Multirotor/SimModeWorldMultiRotor.cpp` | 7 处 | 混合载具、按 settings 重建传感器 |
+| `UnrealImageCapture.*` / `PIPCamera.*` | 15 处 | 热换装销毁相机 vs RPC 取图的互斥锁（CameraAccessMutex）、相机失活请求回占位错误 |
+| `AirBlueprintLib.h` | 2 处 | InputMapping 纯 append 语义防重复追加（重建多次） |
+| `FlyingPawn.cpp` | 2 处 | 蓝图相机子组件可删除的容错 |
+
+### 2. RPC server 异步安全关停
+
+同步关停 RPC server 在客户端在线时存在竞态崩溃/死锁，整个关停序列移交辅助线程。
+
+| 文件 | 位置 | 内容 |
+|---|---|---|
+| `AirLib/src/api/RpcLibServerBase.cpp/.hpp` | 10 处 | stopAndDestroyAsync（pimpl 移交辅助线程、绝不 close_sessions、worker join） |
+| `AirLib/deps/rpclib/.../async_writer.h` | 3 处 | 已关闭 socket 上 async_write 的异常防护 |
+| `SimMode/BeimingCombinedRpcLibServer.*` | 自有文件 | 混合载具的合并 RPC server |
+| `AirLib/include/api/ApiServerBase.hpp` | 1 处 | 异步关停接口 |
+
+### 3. 混合载具（多旋翼 SimMode 下同时跑无人机与车）
+
+| 文件 | 位置 | 内容 |
+|---|---|---|
+| `Vehicles/Car/CarPawn.*` | 9 处 | 第三人称追尾视角、轴绑定挂 PlayerController、DefaultCar 蓝图默认 |
+| `SimMode/SimModeBase.*` / `SimModeWorldBase.cpp` | 5 处 | 混合载具生成与遍历支持 |
+| `AirSimCameraDirector.*` | 4 处 | 追拍方位设置、相机平滑 |
+
+### 4. 传感器（自研碰撞射线雷达 + 物理修正）
+
+| 文件 | 位置 | 内容 |
+|---|---|---|
+| `UnrealSensors/UnrealRaycastLidarSensor.*` | 自研 | SensorType 12，UE SceneQuery 射线路线雷达（AIRSIM_API 导出） |
+| `UnrealSensors/UnrealGPULidarSensor.*` | 3 处 | GPULidar 时间戳/LidarCamera 生命周期修正 |
+| `AirLib/include/sensors/...`（lidar/imu/SensorCollection 等） | 10 处 | RaycastLidar 参数链路、IMU 安装位置换算（X/Y/Z 米，FRD）、传感器热插拔 getByType |
+| `AirLib/include/common/AirSimSettings.hpp` | 8 处 | PhysicsParams 解析、settings 未加载防护、IMU 安装位读取 |
+| `AirLib/include/vehicles/multirotor/...`（MultiRotorParams/PhysicsBody/RotorActuator/MavLinkMultirotorApi） | 7 处 | coax 机型反扭矩沿堆叠轴、热换装 setupFrame 语义、PX4 actuator 换算注记 |
+| `AirLib/include/common/DelayLine.hpp` | 1 处 | 物理线程/游戏线程并发访问防护 |
+| `AirLib/include/physics/PhysicsBody.hpp` | 1 处 | 配套 reset 防护 |
+
+### 5. 相机系统
+
+| 文件 | 位置 | 内容 |
+|---|---|---|
+| `PIPCamera.*` | 9 处 | settings `Enabled:false` 禁用相机（隐藏 + 不注册） |
+| `SimHUD/SimHUD.*`（§1 重叠） | — | 相机复用/FOV 重置 |
+| `WorldSimApi.*`（§6 重叠） | — | getCameraChecked 带校验查找 |
+
+### 6. 外设挂载与自有 RPC 协议（最新，试点域）
+
+| 文件 | 位置 | 内容 |
+|---|---|---|
+| `PayloadSlots.h` | 自有文件 | 挂载槽位名单真源（socket_left/right），热切换与 RPC 共用 |
+| `WorldSimApi.*` | 7 处 | getVehicleConfig/resetCameraToSettings（机型同步）、getPayloadStatus/dropPayload（外设面板/投放） |
+| `AirLib/include/api/WorldSimApiBase.hpp` | 3 处 | 上述协议的虚函数声明 |
+| `AirLib/src/api/RpcLibServerBase.cpp` | §1 处 | simGetPayloadStatus/simDropPayload bind（另有机型同步协议 bind） |
+| `AirLib/src/api/RpcLibClientBase.*` | 4 处 | 客户端 stub |
+
+### 7. 天气 / UI 清理
+
+| 文件 | 位置 | 内容 |
+|---|---|---|
+| `Weather/WeatherLib.*` | 5 处 | 天气 Actor 按 Tag 清理防重建残留 |
+| `SimHUD/SimHUD.cpp` | §1 重叠 | F10 天气菜单移除（由项目内 O 键配置面板取代） |
+| `Annotation/AnnotationComponent.cpp` | 1 处 | 兼容性修正 |
+
+### 8. 其他稳定性修正（杂项）
+
+| 文件 | 位置 | 内容 |
+|---|---|---|
+| `AirLib/deps/rpclib/.../async_writer.h`（§2 重叠） | — | 异常不逃逸 |
+| `Vehicles/Multirotor/SimModeWorldMultiRotor.cpp` | §3 重叠 | 同名 Actor 已存在加后缀（重建后旧信标残留），不再 fatal |
+| `UnrealImageCapture.cpp` | §1 重叠 | 关停窗口期取图防护 |
+
+## 同步上游版本的流程
+
+1. `grep -rn "BEIMING" Plugins/AirSim/Source > old_patches.txt` 存底；
+2. 覆盖/合并上游新代码；
+3. 按本表逐域迁移补丁（表内每个条目都要确认"已迁移"或"上游已等价实现"）；
+4. 重新 grep 比对 `old_patches.txt`，数量与文本对得上才算迁移完；
+5. AirLib 三步重编 + 全量编译 + 按域手工回归（热切换、取图、投弹、传感器开关）。

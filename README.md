@@ -59,6 +59,7 @@ BeimingSim/
 并做了本地补丁（源码内搜索 "BEIMING patch"），**修改会直接提交在本仓库，请勿直接用原版覆盖**。
 补丁内容：UE 5.8 兼容与功能增强（相机 `Enabled:false`、机型热切换重建 SimMode、
 同名 Actor 冲突加后缀、F10 天气菜单移除、`AnnotationComponent` 兼容、`SimHUD` 控制台变量优先级等）。
+**全部补丁点的登记表与维护规则见 `Plugins/AirSim/PATCHES.md`**（新增补丁/协议须同步登记）。
 
 ## 修改 AirLib 源码后必须重编 AirLib.lib
 
