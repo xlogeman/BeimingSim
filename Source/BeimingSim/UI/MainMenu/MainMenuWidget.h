@@ -28,6 +28,7 @@ class BEIMINGSIM_API UMainMenuWidget : public UUserWidget
 
 protected:
     virtual void NativeConstruct() override;
+    virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
 
 public:
     /** 构建整棵控件树，必须在 AddToViewport 之前调用（Slate 构建后再加控件不会上屏） */
@@ -54,7 +55,19 @@ protected:
     UFUNCTION()
     void OnSettingsBackRequested();
 
+    /** 启动页面切换过渡：Out 渐隐，随后 In 渐显（In 为空时整体退出切仿真地图） */
+    void StartPageFade(UWidget* OutWidget, UWidget* InWidget);
+
 private:
+    /** 过渡状态：Out 旧页渐隐 → 换页 → In 新页渐显；切换进行中忽略新的切换请求 */
+    enum class EFadePhase { None, Out, In };
+    EFadePhase FadePhase = EFadePhase::None;
+    float FadeElapsed = 0.f;
+    TWeakObjectPtr<UWidget> FadeOutWidget;
+    TWeakObjectPtr<UWidget> FadeInWidget;
+
+    /** 每段渐变时长（秒） */
+    static constexpr float FadeDuration = 0.1f;
     /** 构建主面板（画布布局：左上标题 + 左下按钮列） */
     UWidget* BuildMainPanel();
 

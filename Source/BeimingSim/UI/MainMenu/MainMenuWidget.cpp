@@ -209,18 +209,82 @@ void UMainMenuWidget::ShowInfo(const FString& Title, const FString& Body)
     Switcher->SetActiveWidgetIndex(1);
 }
 
+void UMainMenuWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+    Super::NativeTick(MyGeometry, InDeltaTime);
+
+    if (FadePhase == EFadePhase::None)
+    {
+        return;
+    }
+
+    FadeElapsed += InDeltaTime;
+    // smoothstep 缓动，收尾比线性更柔和
+    const float Alpha = FMath::SmoothStep(0.f, FadeDuration, FadeElapsed);
+
+    if (FadePhase == EFadePhase::Out)
+    {
+        // 旧页渐隐；OutWidget 为 this 时即整个主菜单渐隐退出
+        if (UWidget* Out = FadeOutWidget.Get())
+        {
+            Out->SetRenderOpacity(1.f - Alpha);
+        }
+        if (FadeElapsed < FadeDuration)
+        {
+            return;
+        }
+
+        FadeElapsed = 0.f;
+        if (FadeInWidget.IsValid())
+        {
+            // 换页并从全透明开始渐显新页
+            Switcher->SetActiveWidget(FadeInWidget.Get());
+            FadeInWidget->SetRenderOpacity(0.f);
+            FadePhase = EFadePhase::In;
+        }
+        else
+        {
+            // 整体退出：切换到仿真地图（该地图走 BeimingSimGameMode → SimHUD → 正常启动仿真）
+            FadePhase = EFadePhase::None;
+            UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/Maps/Main")));
+        }
+    }
+    else // In
+    {
+        if (UWidget* In = FadeInWidget.Get())
+        {
+            In->SetRenderOpacity(Alpha);
+        }
+        if (FadeElapsed >= FadeDuration)
+        {
+            FadePhase = EFadePhase::None;
+        }
+    }
+}
+
+void UMainMenuWidget::StartPageFade(UWidget* OutWidget, UWidget* InWidget)
+{
+    if (FadePhase != EFadePhase::None)
+    {
+        return;
+    }
+    FadePhase = EFadePhase::Out;
+    FadeElapsed = 0.f;
+    FadeOutWidget = OutWidget;
+    FadeInWidget = InWidget;
+}
+
 void UMainMenuWidget::OnEnterSimClicked()
 {
-    // 切换到仿真地图：该地图走 BeimingSimGameMode → SimHUD → 正常启动仿真
-    UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/Maps/Main")));
+    StartPageFade(this, nullptr);
 }
 
 void UMainMenuWidget::OnSettingsClicked()
 {
-    // 切换到设置页（程序级设置：显示模式/分辨率/垂直同步/帧率/画质）
+    // 切换到设置页（程序级设置：显示模式/分辨率/垂直同步/帧率/画质），旧页渐隐新页渐显
     if (SettingsPage)
     {
-        Switcher->SetActiveWidget(SettingsPage);
+        StartPageFade(Switcher->GetActiveWidget(), SettingsPage);
     }
 }
 
@@ -244,10 +308,10 @@ void UMainMenuWidget::OnQuitClicked()
 
 void UMainMenuWidget::OnBackClicked()
 {
-    ShowMain();
+    StartPageFade(Switcher->GetActiveWidget(), Switcher->GetChildAt(0));
 }
 
 void UMainMenuWidget::OnSettingsBackRequested()
 {
-    ShowMain();
+    StartPageFade(Switcher->GetActiveWidget(), Switcher->GetChildAt(0));
 }
