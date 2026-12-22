@@ -5,14 +5,7 @@
 #include "GameFramework/RotatingMovementComponent.h"
 
 #include "Vehicles/Multirotor/FlyingPawn.h"
-
-namespace
-{
-    // 外设挂载组件名：随机型蓝图同步网格/相对变换/可见性/材质。
-    // 各机型蓝图按这些名字放 StaticMeshComponent（如弹药挂载），
-    // 源蓝图未配置的槽位会在活 Pawn 上清空隐藏；活 Pawn 缺组件则跳过。
-    const FName PayloadComponentNames[] = { TEXT("socket_left"), TEXT("socket_right") };
-}
+#include "PayloadSlots.h" // BEIMING patch: 外设挂载槽位名单 (与 payload RPC 共用真源)
 
 void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWorld* World)
 {
@@ -105,13 +98,14 @@ void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWor
         }
     }
 
-    // 3. 外设挂载槽位：按 socket_* 组件名逐个复制网格/相对变换/可见性/材质。
+    // 3. 外设挂载槽位：按 PayloadSlots.h 名单逐个复制网格/相对变换/可见性/材质。
     //    活 Pawn 与临时实例两侧按名字匹配；根组件缩放已在第 1 步同步，
     //    且两侧组件同挂在根组件下，直接复制相对变换即对位。
     //    注意：源蓝图的这些组件须保持 Simulate Physics 关闭（临时实例
     //    AlwaysSpawn 落场，若开物理会先坠地导致读到错误变换）。
-    for (const FName& SlotName : PayloadComponentNames)
+    for (int32 SlotIndex = 0; SlotIndex < AirSimPayload::kSlotCount; ++SlotIndex)
     {
+        const FName SlotName = FName(AirSimPayload::kSlotNames[SlotIndex]);
         auto FindByName = [](AActor* Actor, const FName& Name) -> UStaticMeshComponent* {
             TArray<UStaticMeshComponent*> Comps;
             Actor->GetComponents<UStaticMeshComponent>(Comps);

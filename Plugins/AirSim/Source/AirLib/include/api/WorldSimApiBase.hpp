@@ -137,6 +137,24 @@ namespace airlib
             throw std::logic_error("resetCameraToSettings not supported by this WorldSimApi");
         }
 
+        // BEIMING patch: 外设挂载槽位 (地面站外设面板/投放)。
+        // getPayloadStatus 返回 JSON 字符串 (槽位名/挂载状态/网格资产/质量/已投),
+        // 地面站据此渲染外设操作; dropPayload 投放单个槽位 (socket_name 为
+        // PayloadSlots.h 中的槽位名, mass>0 覆盖蓝图质量, <=0 用蓝图配置值),
+        // 槽位未挂载/已投过/名字非法时抛 invalid_argument
+        virtual std::string getPayloadStatus(const std::string& vehicle_name) const
+        {
+            static_cast<void>(vehicle_name);
+            throw std::logic_error("getPayloadStatus not supported by this WorldSimApi");
+        }
+        virtual bool dropPayload(const std::string& vehicle_name, const std::string& socket_name, float mass)
+        {
+            static_cast<void>(vehicle_name);
+            static_cast<void>(socket_name);
+            static_cast<void>(mass);
+            throw std::logic_error("dropPayload not supported by this WorldSimApi");
+        }
+
         virtual std::vector<ImageCaptureBase::ImageResponse> getImages(const std::vector<ImageCaptureBase::ImageRequest>& requests,
                                                                        const std::string& vehicle_name) const = 0;
         virtual std::vector<uint8_t> getImage(ImageCaptureBase::ImageType image_type, const CameraDetails& camera_details, const std::string& annotation_name) const = 0;

@@ -2,7 +2,9 @@
 #include "common/common_utils/Utils.hpp"
 #include "AirBlueprintLib.h"
 #include "PawnSimApi.h"   // BEIMING patch: getVehicleConfig/resetCameraToSettings 经 PawnSimApi
+#include "PayloadSlots.h" // BEIMING patch: 外设挂载槽位名单
 #include <stdexcept>   // BEIMING patch: 机体不存在时抛 std::invalid_argument
+#include <sstream>     // BEIMING patch: getPayloadStatus 手工拼 JSON
 #include "TextureShuffleActor.h"
 #include "common/common_utils/Utils.hpp"
 #include "Weather/WeatherLib.h"
@@ -1009,6 +1011,128 @@ void WorldSimApi::resetCameraToSettings(const std::string& camera_name, const st
         vehicle_sim_api->resetCameraToSettings(camera_name);
     },
                                              true);
+}
+
+// BEIMING patch: 外设挂载槽位查询 (地面站外设面板)。遍历 PayloadSlots.h
+// 槽位名单, 按组件名在活 Pawn 上查 StaticMeshComponent, 纯读状态可在
+// RPC 线程直接调用 (与 getVehicleConfig 同理)。挂载判定 = 网格非空且
+// 仍挂接在 Pawn 上 (投放后网格保留、挂接解除 → mounted=false)。
+std::string WorldSimApi::getPayloadStatus(const std::string& vehicle_name) const
+{
+    PawnSimApi* vehicle_sim_api = simmode_->getVehicleSimApi(vehicle_name);
+    if (!vehicle_sim_api)
+        throw std::invalid_argument("Vehicle '" + vehicle_name + "' is not available");
+
+    APawn* pawn = vehicle_sim_api->getPawn();
+    if (!pawn)
+        throw std::invalid_argument("Vehicle '" + vehicle_name + "' has no pawn");
+
+    std::ostringstream json;
+    json << "{\"vehicle\":\"" << vehicle_name << "\",\"slots\":[";
+    bool first_slot = true;
+    for (int32 i = 0; i < AirSimPayload::kSlotCount; ++i) {
+        UStaticMeshComponent* slot = nullptr;
+        TArray<UStaticMeshComponent*> comps;
+        pawn->GetComponents<UStaticMeshComponent>(comps);
+        const FName slot_name = FName(AirSimPayload::kSlotNames[i]);
+        for (UStaticMeshComponent* comp : comps) {
+            if (comp->GetFName() == slot_name) {
+                slot = comp;
+                break;
+            }
+        }
+
+        const UStaticMesh* mesh = slot ? slot->GetStaticMesh() : nullptr;
+        const bool mounted = mesh != nullptr && slot->GetAttachParent() != nullptr;
+        // GetMass 在物理关闭时返回 BodyInstance 的配置/推算质量
+        const float mass = mounted && slot ? slot->GetMass() : 0.0f;
+
+        if (!first_slot)
+            json << ",";
+        first_slot = false;
+        json << "{\"name\":\"" << TCHAR_TO_UTF8(*slot_name.ToString()) << "\","
+             << "\"mounted\":" << (mounted ? "true" : "false") << ","
+             << "\"asset\":\"" << (mesh ? TCHAR_TO_UTF8(*mesh->GetName()) : "") << "\","
+             << "\"mass\":" << mass << ","
+             << "\"dropped\":" << ((mesh != nullptr && !mounted) ? "true" : "false") << "}";
+    }
+    json << "]}";
+    return json.str();
+}
+
+// BEIMING patch: 投放单个挂载槽位。速度继承是抛物线真实感的关键:
+// AirSim 运动学驱动 Pawn (GetVelocity 不可靠), 须取 ground truth
+// kinematics 的 NED 线速度换算到 UE (fromGlobalNed(zero+vel) 与
+// fromGlobalNed(zero) 之差即纯速度向量变换, 含轴翻转与米→厘米)。
+// 质量/脱落等组件操作须在游戏线程执行。
+bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string& socket_name, float mass)
+{
+    PawnSimApi* vehicle_sim_api = simmode_->getVehicleSimApi(vehicle_name);
+    if (!vehicle_sim_api)
+        throw std::invalid_argument("Vehicle '" + vehicle_name + "' is not available");
+
+    // 槽位名必须来自 PayloadSlots.h 名单 (防手滑传 "left" 之类)
+    bool name_valid = false;
+    for (int32 i = 0; i < AirSimPayload::kSlotCount; ++i) {
+        if (socket_name == TCHAR_TO_UTF8(AirSimPayload::kSlotNames[i])) {
+            name_valid = true;
+            break;
+        }
+    }
+    if (!name_valid)
+        throw std::invalid_argument("Unknown payload slot '" + socket_name + "'");
+
+    const APawn* pawn = vehicle_sim_api->getPawn();
+    if (!pawn)
+        throw std::invalid_argument("Vehicle '" + vehicle_name + "' has no pawn");
+
+    // NED m/s → UE cm/s 的速度向量 (RPC 线程纯读换算)
+    const Vector3r ned_velocity = vehicle_sim_api->getGroundTruthKinematics()->twist.linear;
+    const NedTransform& ned_transform = vehicle_sim_api->getNedTransform();
+    const FVector ue_velocity = ned_transform.fromGlobalNed(ned_velocity)
+                              - ned_transform.fromGlobalNed(Vector3r::Zero());
+
+    const FName slot_name = FName(socket_name.c_str());
+    bool dropped = false;
+    // BEIMING patch: 异常只能在 RPC 线程抛 (跨线程调度中游戏线程抛异常
+    // 可能崩溃 UE), lambda 内记错误消息, 调用返回后在 RPC 线程抛出
+    std::string error;
+
+    UAirBlueprintLib::RunCommandOnGameThread([pawn, socket_name, slot_name, mass, ue_velocity, &dropped, &error]() {
+        TArray<UStaticMeshComponent*> comps;
+        pawn->GetComponents<UStaticMeshComponent>(comps);
+        UStaticMeshComponent* slot = nullptr;
+        for (UStaticMeshComponent* comp : comps) {
+            if (comp->GetFName() == slot_name) {
+                slot = comp;
+                break;
+            }
+        }
+        if (!slot || !slot->GetStaticMesh()) {
+            error = "Payload slot '" + socket_name + "' has nothing mounted";
+            return;
+        }
+        if (slot->GetAttachParent() == nullptr) {
+            error = "Payload slot '" + socket_name + "' was already dropped";
+            return;
+        }
+
+        // 先设质量再开物理: 开物理瞬间质量即生效, 避免用默认密度算碰撞冲量
+        if (mass > 0)
+            slot->SetMassOverrideInKg(NAME_None, mass, true);
+        slot->DetachFromComponent(FDetachmentTransformRules(
+            EDetachmentRule::KeepWorld, EDetachmentRule::KeepWorld, EDetachmentRule::KeepWorld, true));
+        slot->SetSimulatePhysics(true);
+        slot->SetPhysicsLinearVelocity(ue_velocity, false);
+        slot->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector, false);
+        slot->MarkRenderStateDirty();
+        dropped = true;
+    },
+                                             true);
+
+    if (!error.empty())
+        throw std::invalid_argument(error);
+    return dropped;
 }
 
 void WorldSimApi::setDistortionParam(const std::string& param_name, float value, const CameraDetails& camera_details)

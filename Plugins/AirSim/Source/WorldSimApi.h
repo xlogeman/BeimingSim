@@ -122,6 +122,10 @@ public:
     virtual std::string getVehicleConfig(const std::string& vehicle_name) const override;
     virtual void resetCameraToSettings(const std::string& camera_name, const std::string& vehicle_name) override;
 
+    // BEIMING patch: 外设挂载槽位 (地面站外设面板/投放)
+    virtual std::string getPayloadStatus(const std::string& vehicle_name) const override;
+    virtual bool dropPayload(const std::string& vehicle_name, const std::string& socket_name, float mass) override;
+
     virtual std::vector<ImageCaptureBase::ImageResponse> getImages(const std::vector<ImageCaptureBase::ImageRequest>& requests, const std::string& vehicle_name) const override;
     virtual std::vector<uint8_t> getImage(ImageCaptureBase::ImageType image_type, const CameraDetails& camera_details, const std::string& annotation_name) const override;
 

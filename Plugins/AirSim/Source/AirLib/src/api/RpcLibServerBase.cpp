@@ -496,6 +496,15 @@ namespace airlib
             getWorldSimApi()->resetCameraToSettings(camera_name, vehicle_name);
         });
 
+        // BEIMING patch: 外设挂载槽位 (地面站外设面板/投放)。
+        // getPayloadStatus 纯读状态不走游戏线程; dropPayload 内部自行调度游戏线程
+        pimpl_->server.bind("simGetPayloadStatus", [&](const std::string& vehicle_name) -> std::string {
+            return getWorldSimApi()->getPayloadStatus(vehicle_name);
+        });
+        pimpl_->server.bind("simDropPayload", [&](const std::string& vehicle_name, const std::string& socket_name, float mass) -> bool {
+            return getWorldSimApi()->dropPayload(vehicle_name, socket_name, mass);
+        });
+
         pimpl_->server.bind("simGetCollisionInfo", [&](const std::string& vehicle_name) -> RpcLibAdaptorsBase::CollisionInfo {
             const auto& collision_info = getVehicleSimApi(vehicle_name)->getCollisionInfoAndReset();
             return RpcLibAdaptorsBase::CollisionInfo(collision_info);
