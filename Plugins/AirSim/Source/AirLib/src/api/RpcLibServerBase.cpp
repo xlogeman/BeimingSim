@@ -29,6 +29,7 @@ STRICT_MODE_OFF
 #include "common/common_utils/WindowsApisCommonPost.hpp"
 
 #include "api/RpcLibAdaptorsBase.hpp"
+#include "api/BeimingRpcBinder.hpp" // BEIMING patch: 自有协议绑定收拢入口
 #include <functional>
 #include <thread>
 #include <memory>
@@ -40,6 +41,9 @@ namespace msr
 {
 namespace airlib
 {
+    // BEIMING patch: 自有协议绑定器注册槽（实例定义）。AirSim 模块启动时
+    // 经 BeimingRpc::RegisterRpcBinder 装入绑定函数，构造 server 时分发
+    std::function<void(rpc::server&, std::function<WorldSimApiBase*()>)> beiming_rpc_binder;
 
     struct RpcLibServerBase::impl
     {
@@ -485,25 +489,12 @@ namespace airlib
             getWorldSimApi()->setCameraFoV(fov_degrees, CameraDetails(camera_name, vehicle_name));
         });
 
-        // BEIMING patch: 机型身份与相机 settings 参数 (地面站机型同步)。
-        // getVehicleConfig 返回 JSON 字符串 (model + 相机安装位姿/FOV/
-        // enabled), 纯读配置不走游戏线程; resetCameraToSettings 须游戏线程
-        pimpl_->server.bind("simGetVehicleConfig", [&](const std::string& vehicle_name) -> std::string {
-            return getWorldSimApi()->getVehicleConfig(vehicle_name);
-        });
-
-        pimpl_->server.bind("simResetCameraToSettings", [&](const std::string& camera_name, const std::string& vehicle_name) -> void {
-            getWorldSimApi()->resetCameraToSettings(camera_name, vehicle_name);
-        });
-
-        // BEIMING patch: 外设挂载槽位 (地面站外设面板/投放)。
-        // getPayloadStatus 纯读状态不走游戏线程; dropPayload 内部自行调度游戏线程
-        pimpl_->server.bind("simGetPayloadStatus", [&](const std::string& vehicle_name) -> std::string {
-            return getWorldSimApi()->getPayloadStatus(vehicle_name);
-        });
-        pimpl_->server.bind("simDropPayload", [&](const std::string& vehicle_name, const std::string& socket_name, float mass) -> bool {
-            return getWorldSimApi()->dropPayload(vehicle_name, socket_name, mass);
-        });
+        // BEIMING patch: 机型同步/外设挂载等自有协议绑定收拢至统一入口——
+        // 各协议的 server.bind 集中在 AirSim 模块 Source/Beiming/BeimingRpc.cpp，
+        // 经 BeimingRpcBinder.hpp 的注册槽在模块启动时装入，此处一行分发。
+        // getter 捕获 this：bind 的调用期 = server 运行期 = 本对象存活期
+        if (beiming_rpc_binder)
+            beiming_rpc_binder(pimpl_->server, [this]() -> WorldSimApiBase* { return getWorldSimApi(); });
 
         pimpl_->server.bind("simGetCollisionInfo", [&](const std::string& vehicle_name) -> RpcLibAdaptorsBase::CollisionInfo {
             const auto& collision_info = getVehicleSimApi(vehicle_name)->getCollisionInfoAndReset();

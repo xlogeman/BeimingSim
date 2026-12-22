@@ -19,7 +19,7 @@
    改了 AirLib 后必须重编（见项目 README「修改 AirLib 源码后必须重编 AirLib.lib」）。
 4. **新协议 checklist**：
    ① 上游文件 `WorldSimApiBase.hpp` 加虚函数（默认实现抛 logic_error）
-   → ② `RpcLibServerBase.cpp` 加 `server.bind`
+   → ② `Beiming/BeimingRpc.cpp` 加 `server.bind`（统一入口，不再进上游文件）
    → ③ `RpcLibClientBase.hpp/.cpp` 加客户端 stub
    → ④ UE 侧实现（`WorldSimApi.*` 或未来 Beiming/ 域文件，游戏线程操作用
    `RunCommandOnGameThread` + out-flag，异常只在 RPC 线程抛）
@@ -85,13 +85,24 @@
 
 ### 6. 外设挂载与自有 RPC 协议（最新，试点域）
 
+**绑定收拢**：BEIMING 自有 World 级协议的 `server.bind` 已从上游
+`RpcLibServerBase.cpp` 收拢到统一入口——`Source/Beiming/BeimingRpc.cpp`（UE 侧
+自有文件），上游文件内只留一行分发（`BeimingRpcBinder.hpp` 注册槽，
+`FAirSim::StartupModule` 时装入）。**新协议的 bind 一律写在 BeimingRpc.cpp**，
+不再进上游文件。rpclib 头在 UBT 中须按 BeimingCombinedRpcLibServer.cpp 的
+宏包裹手法引入。自研碰撞射线雷达等 Vehicle 级协议 bind（走 getVehicleApi +
+RaycastLidarData 适配器）暂留原地，待 rpclib 升级后再收拢。
+
 | 文件 | 位置 | 内容 |
 |---|---|---|
+| `Beiming/BeimingRpc.h/.cpp` | 自有文件 | 自有 World 级协议绑定收拢入口（当前 4 条：机型同步 2 条 + 外设挂载 2 条） |
+| `AirLib/include/api/BeimingRpcBinder.hpp` | 自有文件 | 绑定器注册槽声明（AirLib 侧只加声明） |
 | `PayloadSlots.h` | 自有文件 | 挂载槽位名单真源（socket_left/right），热切换与 RPC 共用 |
 | `WorldSimApi.*` | 7 处 | getVehicleConfig/resetCameraToSettings（机型同步）、getPayloadStatus/dropPayload（外设面板/投放） |
 | `AirLib/include/api/WorldSimApiBase.hpp` | 3 处 | 上述协议的虚函数声明 |
-| `AirLib/src/api/RpcLibServerBase.cpp` | §1 处 | simGetPayloadStatus/simDropPayload bind（另有机型同步协议 bind） |
+| `AirLib/src/api/RpcLibServerBase.cpp` | 1 处 | 一行分发 `beiming_rpc_binder(...)` |
 | `AirLib/src/api/RpcLibClientBase.*` | 4 处 | 客户端 stub |
+| `AirSim.cpp` | 1 处 | StartupModule 调 RegisterRpcBinder |
 
 ### 7. 天气 / UI 清理
 
