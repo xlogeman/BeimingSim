@@ -10,6 +10,8 @@
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
 #include "Components/VerticalBoxSlot.h"
+#include "Components/Spacer.h"
+#include "Components/WidgetSwitcher.h"
 #include "Blueprint/WidgetTree.h"
 #include "Engine/Engine.h"
 #include "Engine/GameViewportClient.h"
@@ -142,62 +144,49 @@ void UMainMenuSettingsWidget::BuildUI()
     UVerticalBox* CardBox = WidgetTree->ConstructWidget<UVerticalBox>();
     Card->SetContent(CardBox);
 
-    // 显示模式
-    DisplayModeCombo = WidgetTree->ConstructWidget<UComboBoxString>();
-    for (const FString& Text : DisplayModeTexts)
+    // 顶部选项卡：视频设置 / 音频设置 / 操作设置
+    UHorizontalBox* TabRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+    const FString TabTexts[] = { TEXT("视频设置"), TEXT("音频设置"), TEXT("操作设置") };
+    for (int32 i = 0; i < UE_ARRAY_COUNT(TabTexts); ++i)
     {
-        DisplayModeCombo->AddOption(Text);
+        UButton* TabButton = MakeButton(WidgetTree, TabTexts[i], false);
+        USizeBox* TabWrap = WidgetTree->ConstructWidget<USizeBox>();
+        TabWrap->SetWidthOverride(150.f);
+        TabWrap->SetHeightOverride(32.f);
+        TabWrap->SetContent(TabButton);
+        UHorizontalBoxSlot* TabSlot = TabRow->AddChildToHorizontalBox(TabWrap);
+        TabSlot->SetPadding(i == 0 ? FMargin(0, 0, 8, 0) : FMargin(8, 0, 8, 0));
+        TabButtons.Add(TabButton);
     }
-    DisplayModeCombo->SetWidgetStyle(MakeComboStyle());
-    SetComboFont(DisplayModeCombo, MakeRowFont());
-    AddOptionRow(CardBox, TEXT("显示模式"), DisplayModeCombo);
+    CardBox->AddChildToVerticalBox(TabRow);
 
-    // 分辨率
-    ResolutionCombo = WidgetTree->ConstructWidget<UComboBoxString>();
-    ResolutionCombo->SetWidgetStyle(MakeComboStyle());
-    SetComboFont(ResolutionCombo, MakeRowFont());
-    AddOptionRow(CardBox, TEXT("分辨率"), ResolutionCombo);
+    // 三页内容，页签切换
+    PageSwitcher = WidgetTree->ConstructWidget<UWidgetSwitcher>();
+    PageSwitcher->AddChild(BuildVideoPage());
+    PageSwitcher->AddChild(BuildPlaceholderPage(TEXT("音频设置功能开发中")));
+    PageSwitcher->AddChild(BuildPlaceholderPage(TEXT("操作设置功能开发中")));
+    CardBox->AddChildToVerticalBox(PageSwitcher);
 
-    // 垂直同步
-    VSyncCheck = WidgetTree->ConstructWidget<UCheckBox>();
-    VSyncCheck->SetWidgetStyle(MakeCheckBoxStyle());
-    AddOptionRow(CardBox, TEXT("垂直同步"), VSyncCheck);
-
-    // 帧率上限
-    FrameLimitCombo = WidgetTree->ConstructWidget<UComboBoxString>();
-    for (int32 Value : FrameLimitValues)
-    {
-        FrameLimitCombo->AddOption(FrameLimitToText(Value));
-    }
-    FrameLimitCombo->SetWidgetStyle(MakeComboStyle());
-    SetComboFont(FrameLimitCombo, MakeRowFont());
-    AddOptionRow(CardBox, TEXT("帧率上限"), FrameLimitCombo);
-
-    // 整体画质
-    QualityCombo = WidgetTree->ConstructWidget<UComboBoxString>();
-    for (const FString& Text : QualityTexts)
-    {
-        QualityCombo->AddOption(Text);
-    }
-    QualityCombo->SetWidgetStyle(MakeComboStyle());
-    SetComboFont(QualityCombo, MakeRowFont());
-    AddOptionRow(CardBox, TEXT("整体画质"), QualityCombo);
-
-    // 底部按钮列：应用 / 恢复默认 / 返回
-    auto AddBottomButton = [this, &CardBox](UButton*& OutButton, const FString& Text, bool bPrimary)
+    // 底部按钮行：应用 / 恢复默认 / 返回
+    UHorizontalBox* ButtonRow = WidgetTree->ConstructWidget<UHorizontalBox>();
+    auto AddBottomButton = [&ButtonRow, this](UButton*& OutButton, const FString& Text, bool bPrimary, float Width = 120.f, float LeftGap = 0.f)
     {
         OutButton = MakeButton(WidgetTree, Text, bPrimary);
         USizeBox* Wrap = WidgetTree->ConstructWidget<USizeBox>();
-        Wrap->SetWidthOverride(200.f);
+        Wrap->SetWidthOverride(Width);
         Wrap->SetHeightOverride(36.f);
         Wrap->SetContent(OutButton);
-        UVerticalBoxSlot* Slot = CardBox->AddChildToVerticalBox(Wrap);
-        Slot->SetPadding(FMargin(0, 8, 0, 0));
-        Slot->SetHorizontalAlignment(HAlign_Center);
+        UHorizontalBoxSlot* Slot = ButtonRow->AddChildToHorizontalBox(Wrap);
+        Slot->SetPadding(FMargin(LeftGap, 8, 0, 0));
     };
-    AddBottomButton(ApplyButton, TEXT("应用"), true);
-    AddBottomButton(ResetButton, TEXT("恢复默认"), false);
-    AddBottomButton(BackButton, TEXT("返回"), false);
+    AddBottomButton(ApplyButton, TEXT("应用"), true, 96.f);
+    AddBottomButton(ResetButton, TEXT("恢复默认"), false, 120.f, 16.f);
+    // 弹性占位：把返回按钮推到行最右端
+    UWidget* Spring = WidgetTree->ConstructWidget<USpacer>();
+    UHorizontalBoxSlot* SpringSlot = ButtonRow->AddChildToHorizontalBox(Spring);
+    SpringSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+    AddBottomButton(BackButton, TEXT("返回"), false, 96.f);
+    CardBox->AddChildToVerticalBox(ButtonRow);
 
     USizeBox* CardWrap = WidgetTree->ConstructWidget<USizeBox>();
     CardWrap->SetWidthOverride(520.f);
@@ -207,8 +196,88 @@ void UMainMenuSettingsWidget::BuildUI()
     CardSlot->SetAutoSize(true);
     CardSlot->SetAlignment(FVector2D(0.5f, 0.5f));
 
+    // 初始页签高亮与选中页
+    SelectTab(0);
+
     // 填充当前生效值（须在 Slate 构建前选中下拉项）
     LoadFromSettings();
+}
+
+UVerticalBox* UMainMenuSettingsWidget::BuildVideoPage()
+{
+    using namespace SimPanelStyle;
+
+    UVerticalBox* PageBox = WidgetTree->ConstructWidget<UVerticalBox>();
+
+    // 显示模式
+    DisplayModeCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+    for (const FString& Text : DisplayModeTexts)
+    {
+        DisplayModeCombo->AddOption(Text);
+    }
+    DisplayModeCombo->SetWidgetStyle(MakeComboStyle());
+    SetComboFont(DisplayModeCombo, MakeRowFont());
+    AddOptionRow(PageBox, TEXT("显示模式"), DisplayModeCombo);
+
+    // 分辨率
+    ResolutionCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+    ResolutionCombo->SetWidgetStyle(MakeComboStyle());
+    SetComboFont(ResolutionCombo, MakeRowFont());
+    AddOptionRow(PageBox, TEXT("分辨率"), ResolutionCombo);
+
+    // 垂直同步
+    VSyncCheck = WidgetTree->ConstructWidget<UCheckBox>();
+    VSyncCheck->SetWidgetStyle(MakeCheckBoxStyle());
+    AddOptionRow(PageBox, TEXT("垂直同步"), VSyncCheck);
+
+    // 帧率上限
+    FrameLimitCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+    for (int32 Value : FrameLimitValues)
+    {
+        FrameLimitCombo->AddOption(FrameLimitToText(Value));
+    }
+    FrameLimitCombo->SetWidgetStyle(MakeComboStyle());
+    SetComboFont(FrameLimitCombo, MakeRowFont());
+    AddOptionRow(PageBox, TEXT("帧率上限"), FrameLimitCombo);
+
+    // 整体画质
+    QualityCombo = WidgetTree->ConstructWidget<UComboBoxString>();
+    for (const FString& Text : QualityTexts)
+    {
+        QualityCombo->AddOption(Text);
+    }
+    QualityCombo->SetWidgetStyle(MakeComboStyle());
+    SetComboFont(QualityCombo, MakeRowFont());
+    AddOptionRow(PageBox, TEXT("整体画质"), QualityCombo);
+
+    return PageBox;
+}
+
+UVerticalBox* UMainMenuSettingsWidget::BuildPlaceholderPage(const FString& HintText)
+{
+    using namespace SimPanelStyle;
+
+    UVerticalBox* PageBox = WidgetTree->ConstructWidget<UVerticalBox>();
+    UVerticalBoxSlot* HintSlot = PageBox->AddChildToVerticalBox(
+        MakeLabel(WidgetTree, HintText, 14, ParamLabelColor));
+    HintSlot->SetPadding(FMargin(0, 24, 0, 0));
+    HintSlot->SetHorizontalAlignment(HAlign_Center);
+    return PageBox;
+}
+
+void UMainMenuSettingsWidget::SelectTab(int32 Index)
+{
+    using namespace SimPanelStyle;
+
+    if (!PageSwitcher || !TabButtons.IsValidIndex(Index))
+    {
+        return;
+    }
+    PageSwitcher->SetActiveWidgetIndex(Index);
+    for (int32 i = 0; i < TabButtons.Num(); ++i)
+    {
+        TabButtons[i]->SetStyle(MakeButtonStyle(i == Index));
+    }
 }
 
 void UMainMenuSettingsWidget::NativeConstruct()
@@ -219,6 +288,24 @@ void UMainMenuSettingsWidget::NativeConstruct()
     ApplyButton->OnClicked.AddDynamic(this, &UMainMenuSettingsWidget::OnApplyClicked);
     ResetButton->OnClicked.AddDynamic(this, &UMainMenuSettingsWidget::OnResetClicked);
     BackButton->OnClicked.AddDynamic(this, &UMainMenuSettingsWidget::OnBackClicked);
+    TabButtons[0]->OnClicked.AddDynamic(this, &UMainMenuSettingsWidget::OnVideoTabClicked);
+    TabButtons[1]->OnClicked.AddDynamic(this, &UMainMenuSettingsWidget::OnAudioTabClicked);
+    TabButtons[2]->OnClicked.AddDynamic(this, &UMainMenuSettingsWidget::OnControlsTabClicked);
+}
+
+void UMainMenuSettingsWidget::OnVideoTabClicked()
+{
+    SelectTab(0);
+}
+
+void UMainMenuSettingsWidget::OnAudioTabClicked()
+{
+    SelectTab(1);
+}
+
+void UMainMenuSettingsWidget::OnControlsTabClicked()
+{
+    SelectTab(2);
 }
 
 void UMainMenuSettingsWidget::AddOptionRow(UVerticalBox* Parent, const FString& Label, UWidget* Content)

@@ -123,6 +123,8 @@ namespace SimPanelStyle
         Btn->SetStyle(MakeButtonStyle(bPrimary, bDanger));
         Btn->SetCursor(EMouseCursor::Hand);
         UTextBlock* Label = MakeLabel(Tree, Text, 14, FLinearColor::White, true);
+        // 文字块横向 Fill 撑满按钮后默认靠左，需显式居中
+        Label->SetJustification(ETextJustify::Center);
         Btn->AddChild(Label);
         if (UButtonSlot* ContentSlot = Cast<UButtonSlot>(Btn->GetContent()->Slot))
         {
