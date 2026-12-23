@@ -5,6 +5,7 @@
 #include "Drone/UI/DroneEquipWidget.h"
 // 外设挂载服务（游戏侧直调 BeimingPayload 共享核心）
 #include "Drone/Services/DronePayloadService.h"
+#include "Beiming/BeimingPayload.h" // 订阅挂载状态变更广播（RPC 抛投/挂载时自动刷新）
 #include "Core/ActorQuery.h"
 #include "Vehicles/Multirotor/FlyingPawn.h" // FindFirstActor 与服务调用需完整类型
 #include "Engine/StaticMesh.h"
@@ -46,6 +47,13 @@ void UPayloadPanelController::OpenPanel(const FString& PanelTitle)
         Widget->OnDropRequested.AddDynamic(this, &UPayloadPanelController::HandleDrop);
         Widget->OnMountRequested.AddDynamic(this, &UPayloadPanelController::HandleMount);
         Widget->OnCloseRequested.AddDynamic(this, &UPayloadPanelController::HandleClose);
+    }
+    if (!bPayloadChangeBound)
+    {
+        // 订阅共享核心的状态变更广播：外部 RPC 抛投/挂载时面板自动刷新，
+        // 无需重开面板。AddUObject 走弱引用（GC 安全），仅绑一次。
+        FBeimingPayload::OnPayloadChanged.AddUObject(this, &UPayloadPanelController::HandlePayloadChanged);
+        bPayloadChangeBound = true;
     }
     Widget->OpenPanel(PanelTitle);
     RefreshPanel();
@@ -151,7 +159,23 @@ void UPayloadPanelController::HandleMount(int32 ItemIndex, int32 SlotIndex)
     RefreshPanel();
 }
 
+void UPayloadPanelController::BeginDestroy()
+{
+    if (bPayloadChangeBound)
+    {
+        FBeimingPayload::OnPayloadChanged.RemoveAll(this);
+        bPayloadChangeBound = false;
+    }
+    Super::BeginDestroy();
+}
+
 void UPayloadPanelController::HandleClose()
 {
     ClosePanel();
+}
+
+void UPayloadPanelController::HandlePayloadChanged()
+{
+    // RPC 抛投/挂载等外部路径改变了槽位状态：面板开着就立即刷新，关着无操作
+    RefreshPanel();
 }

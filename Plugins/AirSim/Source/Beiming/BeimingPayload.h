@@ -19,9 +19,16 @@
 class APawn;
 class UStaticMesh;
 
+// BEIMING patch: 挂载状态变更广播——任一槽位卸下/抛投/装入成功后触发，
+// 供游戏侧 UI（如外设挂载面板）订阅刷新，外部 RPC 改变状态时界面无需重开。
+DECLARE_MULTICAST_DELEGATE(FOnBeimingPayloadChanged);
+
 // BEIMING patch: AIRSIM_API 导出——BeimingSim 模块的游戏侧服务直接调用
 struct AIRSIM_API FBeimingPayload
 {
+    /** 挂载状态变更通知（游戏线程内触发；广播时槽位已是新状态） */
+    static FOnBeimingPayloadChanged OnPayloadChanged;
+
     /** 单槽位卸下（外设从场景消失）：清空槽位网格体/材质/可见性并清除质量覆盖。
      *  槽位无网格体时返回 false 并记 Error。 */
     static bool DismountSlot(const APawn* Pawn, const FName& SlotName, const FString& SocketName, FString& Error);

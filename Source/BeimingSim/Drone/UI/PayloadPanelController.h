@@ -28,6 +28,9 @@ public:
     /** 关闭面板（已关闭时无操作） */
     void ClosePanel();
 
+    /** 析构前解绑 FBeimingPayload::OnPayloadChanged 裸指针委托，防止悬垂 */
+    virtual void BeginDestroy() override;
+
 private:
     /** 从 FDronePayloadService 读取挂架状态与可装清单并刷新面板显示 */
     void RefreshPanel();
@@ -38,8 +41,13 @@ private:
     void HandleMount(int32 ItemIndex, int32 SlotIndex);
     UFUNCTION()
     void HandleClose();
+    /** 订阅 FBeimingPayload::OnPayloadChanged：外部 RPC 改变槽位状态时刷新面板 */
+    void HandlePayloadChanged();
 
     /** 面板（首次打开时创建，之后复用） */
     UPROPERTY()
     TObjectPtr<UDroneEquipWidget> Widget = nullptr;
+
+    /** 是否已订阅 FBeimingPayload::OnPayloadChanged（面板关闭时也保持订阅，刷新内部有开态守卫） */
+    bool bPayloadChangeBound = false;
 };

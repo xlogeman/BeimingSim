@@ -11,6 +11,9 @@
 #include "Engine/StaticMeshActor.h"
 #include <sstream>
 
+// BEIMING patch: 挂载状态变更广播（定义见 BeimingPayload.h）
+FOnBeimingPayloadChanged FBeimingPayload::OnPayloadChanged;
+
 namespace
 {
     // 按组件名在 Pawn 上查找挂载槽位（与 WorldSimApi/DroneAppearanceApplier 同一匹配规则）
@@ -73,6 +76,7 @@ bool FBeimingPayload::DismountSlot(const APawn* Pawn, const FName& SlotName, con
         return false;
     }
     ClearSlot(Slot);
+    OnPayloadChanged.Broadcast(); // BEIMING patch: 通知 UI 等订阅方槽位已变化
     return true;
 }
 
@@ -144,6 +148,7 @@ bool FBeimingPayload::JettisonSlot(const APawn* Pawn, const FName& SlotName, con
 
     // 落体已独立存在, 槽位清空（同卸下: 外设不再属于飞机）
     ClearSlot(Slot);
+    OnPayloadChanged.Broadcast(); // BEIMING patch: 通知 UI 等订阅方槽位已变化
     return true;
 }
 
@@ -189,6 +194,7 @@ bool FBeimingPayload::MountOneSlot(APawn* Pawn, const FName& SlotName, const FSt
         Slot->SetMassOverrideInKg(NAME_None, ResolveMeshMass(EffectiveMesh), true);
     }
     Slot->MarkRenderStateDirty();
+    OnPayloadChanged.Broadcast(); // BEIMING patch: 通知 UI 等订阅方槽位已变化
     return true;
 }
 
