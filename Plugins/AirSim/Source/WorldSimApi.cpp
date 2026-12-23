@@ -3,6 +3,7 @@
 #include "AirBlueprintLib.h"
 #include "PawnSimApi.h"   // BEIMING patch: getVehicleConfig/resetCameraToSettings 经 PawnSimApi
 #include "PayloadSlots.h" // BEIMING patch: 外设挂载槽位名单
+#include "Beiming/BeimingPayload.h" // BEIMING patch: 挂载/投放/状态共享核心
 #include <stdexcept>   // BEIMING patch: 机体不存在时抛 std::invalid_argument
 #include <sstream>     // BEIMING patch: getPayloadStatus 手工拼 JSON
 #include "TextureShuffleActor.h"
@@ -1027,80 +1028,10 @@ std::string WorldSimApi::getPayloadStatus(const std::string& vehicle_name) const
     if (!pawn)
         throw std::invalid_argument("Vehicle '" + vehicle_name + "' has no pawn");
 
-    std::ostringstream json;
-    json << "{\"vehicle\":\"" << vehicle_name << "\",\"slots\":[";
-    bool first_slot = true;
-    for (int32 i = 0; i < AirSimPayload::kSlotCount; ++i) {
-        UStaticMeshComponent* slot = nullptr;
-        TArray<UStaticMeshComponent*> comps;
-        pawn->GetComponents<UStaticMeshComponent>(comps);
-        const FName slot_name = FName(AirSimPayload::kSlotNames[i]);
-        for (UStaticMeshComponent* comp : comps) {
-            if (comp->GetFName() == slot_name) {
-                slot = comp;
-                break;
-            }
-        }
-
-        const UStaticMesh* mesh = slot ? slot->GetStaticMesh() : nullptr;
-        const bool mounted = mesh != nullptr && slot->GetAttachParent() != nullptr;
-        // GetMass 在物理关闭时返回 BodyInstance 的配置/推算质量
-        const float mass = mounted && slot ? slot->GetMass() : 0.0f;
-
-        if (!first_slot)
-            json << ",";
-        first_slot = false;
-        json << "{\"name\":\"" << TCHAR_TO_UTF8(*slot_name.ToString()) << "\","
-             << "\"mounted\":" << (mounted ? "true" : "false") << ","
-             << "\"asset\":\"" << (mesh ? TCHAR_TO_UTF8(*mesh->GetName()) : "") << "\","
-             << "\"mass\":" << mass << ","
-             << "\"dropped\":" << ((mesh != nullptr && !mounted) ? "true" : "false") << "}";
-    }
-    json << "]}";
-    return json.str();
-}
-
-// BEIMING patch: 单槽位投放核心 (须在游戏线程内调用, 供单投/全投共用)。
-// 槽位无网格体/已投放时记 error 返回 false; 否则按挂载网格体查
-// PayloadSlots.h 映射表赋质量 (kg, 未登记默认 1) 并脱离机体开物理。
-// 先设质量再开物理: 开物理瞬间质量即生效, 避免用默认密度算碰撞冲量。
-static bool DropOneSlot(const APawn* pawn, const FName& slot_name, const std::string& socket_name,
-                        const FVector& ue_velocity, std::string& error)
-{
-    TArray<UStaticMeshComponent*> comps;
-    pawn->GetComponents<UStaticMeshComponent>(comps);
-    UStaticMeshComponent* slot = nullptr;
-    for (UStaticMeshComponent* comp : comps) {
-        if (comp->GetFName() == slot_name) {
-            slot = comp;
-            break;
-        }
-    }
-    if (!slot || !slot->GetStaticMesh()) {
-        error = "Payload slot '" + socket_name + "' has nothing mounted";
-        return false;
-    }
-    if (slot->GetAttachParent() == nullptr) {
-        error = "Payload slot '" + socket_name + "' was already dropped";
-        return false;
-    }
-
-    float mass = 1.0f;
-    const FString mesh_name = slot->GetStaticMesh()->GetName();
-    for (int32 i = 0; i < AirSimPayload::kMeshMassCount; ++i) {
-        if (mesh_name == AirSimPayload::kMeshMasses[i].mesh_name) {
-            mass = AirSimPayload::kMeshMasses[i].mass_kg;
-            break;
-        }
-    }
-    slot->SetMassOverrideInKg(NAME_None, mass, true);
-    slot->DetachFromComponent(FDetachmentTransformRules(
-        EDetachmentRule::KeepWorld, EDetachmentRule::KeepWorld, EDetachmentRule::KeepWorld, true));
-    slot->SetSimulatePhysics(true);
-    slot->SetPhysicsLinearVelocity(ue_velocity, false);
-    slot->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector, false);
-    slot->MarkRenderStateDirty();
-    return true;
+    // BEIMING patch: JSON 拼装收敛到共享核心 BeimingPayload（RPC 与游戏侧 UI 共用）
+    std::string json;
+    FBeimingPayload::BuildSlotStatusJson(pawn, UTF8_TO_TCHAR(vehicle_name.c_str()), json);
+    return json;
 }
 
 // BEIMING patch: 投放单个挂载槽位。速度继承是抛物线真实感的关键:
@@ -1108,7 +1039,7 @@ static bool DropOneSlot(const APawn* pawn, const FName& slot_name, const std::st
 // kinematics 的 NED 线速度换算到 UE (fromGlobalNed(zero+vel) 与
 // fromGlobalNed(zero) 之差即纯速度向量变换, 含轴翻转与米→厘米)。
 // 投放质量由服务端按挂载网格体查 PayloadSlots.h 映射表, 客户端不指定。
-// 质量/脱落等组件操作须在游戏线程执行。
+// 质量/脱落等组件操作须在游戏线程执行; 投放/状态/挂载核心在 BeimingPayload 共享。
 bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string& socket_name)
 {
     PawnSimApi* vehicle_sim_api = simmode_->getVehicleSimApi(vehicle_name);
@@ -1140,15 +1071,16 @@ bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string
     bool dropped = false;
     // BEIMING patch: 异常只能在 RPC 线程抛 (跨线程调度中游戏线程抛异常
     // 可能崩溃 UE), lambda 内记错误消息, 调用返回后在 RPC 线程抛出
-    std::string error;
+    FString error;
 
     UAirBlueprintLib::RunCommandOnGameThread([pawn, slot_name, socket_name, ue_velocity, &dropped, &error]() {
-        dropped = DropOneSlot(pawn, slot_name, socket_name, ue_velocity, error);
+        dropped = FBeimingPayload::DropOneSlot(pawn, slot_name, UTF8_TO_TCHAR(socket_name.c_str()),
+                                               ue_velocity, error);
     },
                                              true);
 
-    if (!error.empty())
-        throw std::invalid_argument(error);
+    if (!error.IsEmpty())
+        throw std::invalid_argument(TCHAR_TO_UTF8(*error));
     return dropped;
 }
 
@@ -1173,9 +1105,9 @@ int WorldSimApi::dropAllPayloads(const std::string& vehicle_name)
     int dropped_count = 0;
     UAirBlueprintLib::RunCommandOnGameThread([pawn, ue_velocity, &dropped_count]() {
         for (int32 i = 0; i < AirSimPayload::kSlotCount; ++i) {
-            std::string slot_error;
-            if (DropOneSlot(pawn, FName(AirSimPayload::kSlotNames[i]),
-                            TCHAR_TO_UTF8(AirSimPayload::kSlotNames[i]), ue_velocity, slot_error)) {
+            FString slot_error;
+            if (FBeimingPayload::DropOneSlot(pawn, FName(AirSimPayload::kSlotNames[i]),
+                            AirSimPayload::kSlotNames[i], ue_velocity, slot_error)) {
                 ++dropped_count;
             }
         }

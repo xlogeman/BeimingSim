@@ -4,7 +4,7 @@
 **本文件是全部补丁点的登记表与维护规则**——同步上游版本时按此表逐项迁移，
 新人接手时按此表理解插件结构。
 
-- 统计：44 个文件、约 210 处标记（登记快照 2026-12-22，行号会随改动漂移，以注释文本为准）
+- 统计：46 个文件、约 214 处标记（登记快照 2026-12-23，行号会随改动漂移，以注释文本为准）
 - 搜索命令：`grep -rn "BEIMING" Plugins/AirSim/Source`
 - 游戏模块（`Source/BeimingSim/`）的自有代码不在此表范围内，该模块整体是自有的
 
@@ -96,6 +96,7 @@ RaycastLidarData 适配器）暂留原地，待 rpclib 升级后再收拢。
 | 文件 | 位置 | 内容 |
 |---|---|---|
 | `Beiming/BeimingRpc.h/.cpp` | 自有文件 | 自有 World 级协议绑定收拢入口（当前 5 条：机型同步 2 条 + 外设挂载 3 条） |
+| `Beiming/BeimingPayload.h/.cpp` | 自有文件 | 外设挂载/投放/状态共享核心（`DropOneSlot`/`MountOneSlot`/`BuildSlotStatusJson`，AIRSIM_API 导出）：WorldSimApi 的 drop/status 改为一行调用；`MountOneSlot`（重新生成语义：reattach 根组件 + 按传入相对变换复位 + 装入网格体 + 关物理 + 按真源表恢复质量）供 mountPayload 协议与游戏侧 DronePayloadService 复用 |
 | `AirLib/include/api/BeimingRpcBinder.hpp` | 自有文件 | 绑定器注册槽声明（AirLib 侧只加声明） |
 | `PayloadSlots.h` | 自有文件 | 挂载槽位名单真源（socket_left/right）+ 网格体→投放质量(kg)映射表，热切换与 RPC 共用 |
 | `WorldSimApi.*` | 8 处 | getVehicleConfig/resetCameraToSettings（机型同步）、getPayloadStatus/dropPayload/dropAllPayloads（外设面板/单投/全投） |
