@@ -52,9 +52,6 @@ void FDronePayloadService::GetSlotStatuses(const AFlyingPawn* Pawn, TArray<FDron
         const UStaticMesh* Mesh = Slot ? Slot->GetStaticMesh() : nullptr;
         // 槽位组件恒挂接（卸下/抛投只清网格体不解除挂接）：mounted 即"有网格体"
         Status.bMounted = Mesh != nullptr;
-        // 有当前网格体（蓝图挂载态）或卸下前登记过默认缓存 → 可"恢复默认"
-        Status.bCanRestore = Slot && FBeimingPayload::HasDefaultMesh(
-            Pawn, FName(AirSimPayload::kSlotNames[i]));
         Status.AssetName = Mesh ? Mesh->GetName() : FString();
         Status.MassKg = Status.bMounted && Slot ? Slot->GetMass() : 0.f;
         OutStatuses.Add(Status);

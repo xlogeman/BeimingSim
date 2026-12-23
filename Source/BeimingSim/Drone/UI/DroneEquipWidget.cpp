@@ -152,6 +152,8 @@ UBorder* UDroneEquipWidget::MakeSlotCard(const FString& Title, int32 SlotIndex)
         ->SetPadding(FMargin(0, 0, 0, 6));
 
     UTextBlock* StatusLabel = MakeLabel(WidgetTree, TEXT("读取中…"), 13, ParamLabelColor, true);
+    // 资产名可能很长, 自动换行兜底避免溢出卡片边界
+    StatusLabel->SetAutoWrapText(true);
     Col->AddChildToVerticalBox(StatusLabel)->SetPadding(FMargin(0, 0, 0, 10));
     SlotStatusLabels.SetNum(SlotIndex + 1);
     SlotStatusLabels[SlotIndex] = StatusLabel;
@@ -168,17 +170,6 @@ UBorder* UDroneEquipWidget::MakeSlotCard(const FString& Title, int32 SlotIndex)
         DropSlot->SetPadding(FMargin(0, 0, 8, 0));
         SlotDropActions.SetNum(SlotIndex + 1);
         SlotDropActions[SlotIndex] = DropAction;
-    }
-    {
-        // "恢复默认"：装入缓存过的默认外设（重新生成语义，不回收卸下的实体）
-        auto RestoreAction = CreateWidget<UDroneEquipActionWidget>(this, UDroneEquipActionWidget::StaticClass());
-        RestoreAction->SetupAction(SlotIndex, INDEX_NONE, TEXT("恢复默认"),
-            TEXT("装入蓝图默认外设（全新生成一件）"), /*bPrimary*/ false);
-        RestoreAction->OnAction.AddDynamic(this, &UDroneEquipWidget::HandleRestoreAction);
-        UHorizontalBoxSlot* RestoreSlot = BtnRow->AddChildToHorizontalBox(RestoreAction);
-        RestoreSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-        SlotRestoreActions.SetNum(SlotIndex + 1);
-        SlotRestoreActions[SlotIndex] = RestoreAction;
     }
     Col->AddChildToVerticalBox(BtnRow);
 
@@ -204,16 +195,12 @@ void UDroneEquipWidget::OpenPanel(const FString& InModelName)
     bOpen = true;
 }
 
-void UDroneEquipWidget::RefreshStatus(const TArray<FString>& InStatusTexts, const TArray<bool>& InMountedFlags,
-    const TArray<bool>& InRestoreFlags)
+void UDroneEquipWidget::RefreshStatus(const TArray<FString>& InStatusTexts, const TArray<bool>& InMountedFlags)
 {
     for (int32 i = 0; i < kSlotCount; ++i)
     {
         const FString Text = InStatusTexts.IsValidIndex(i) ? InStatusTexts[i] : TEXT("槽位不存在");
         const bool bMounted = InMountedFlags.IsValidIndex(i) && InMountedFlags[i];
-        // "恢复默认"可用性由服务侧给出（有当前网格体或卸下前登记过默认缓存）；
-        // 从未挂载过的槽位恢复无意义
-        const bool bCanRestore = InRestoreFlags.IsValidIndex(i) && InRestoreFlags[i];
 
         if (SlotStatusLabels.IsValidIndex(i) && SlotStatusLabels[i])
         {
@@ -225,13 +212,6 @@ void UDroneEquipWidget::RefreshStatus(const TArray<FString>& InStatusTexts, cons
             if (UButton* RootBtn = Cast<UButton>(SlotDropActions[i]->GetRootWidget()))
             {
                 RootBtn->SetIsEnabled(bMounted);
-            }
-        }
-        if (SlotRestoreActions.IsValidIndex(i) && SlotRestoreActions[i])
-        {
-            if (UButton* RootBtn = Cast<UButton>(SlotRestoreActions[i]->GetRootWidget()))
-            {
-                RootBtn->SetIsEnabled(bCanRestore);
             }
         }
     }
@@ -298,11 +278,6 @@ void UDroneEquipWidget::HandleDimClicked()
 void UDroneEquipWidget::HandleDropAction(int32 ParamA, int32 ParamB)
 {
     OnDropRequested.Broadcast(ParamA);
-}
-
-void UDroneEquipWidget::HandleRestoreAction(int32 ParamA, int32 ParamB)
-{
-    OnRestoreRequested.Broadcast(ParamA);
 }
 
 void UDroneEquipWidget::HandleMountAction(int32 ParamA, int32 ParamB)

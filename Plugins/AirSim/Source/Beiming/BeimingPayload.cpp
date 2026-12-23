@@ -13,28 +13,6 @@
 
 namespace
 {
-    // 槽位默认网格体缓存: 卸下/抛投清槽前登记 (每槽位只记首次观察到的),
-    // 装入传 nullptr 网格体时回退 (恢复出厂挂载)。键用弱指针随 Pawn 重建失效。
-    // 注: 槽位相对变换不再缓存——槽位组件恒挂接且由 DroneAppearanceApplier
-    // 按当前机型蓝图同步, 装入传 Identity 直接沿用组件当前相对变换,
-    // 缓存会跨机型串位 (旧机型坐标套到新机型上)。
-    TMap<TWeakObjectPtr<const UStaticMeshComponent>, TObjectPtr<UStaticMesh>> GDefaultMeshes;
-
-    void RememberDefaultMesh(const UStaticMeshComponent* Slot)
-    {
-        for (auto It = GDefaultMeshes.CreateIterator(); It; ++It)
-        {
-            if (It.Key().IsStale())
-            {
-                It.RemoveCurrent();
-            }
-        }
-        if (!GDefaultMeshes.Contains(Slot))
-        {
-            GDefaultMeshes.Add(Slot, Slot->GetStaticMesh());
-        }
-    }
-
     // 按组件名在 Pawn 上查找挂载槽位（与 WorldSimApi/DroneAppearanceApplier 同一匹配规则）
     UStaticMeshComponent* FindSlotByName(const APawn* Pawn, const FName& SlotName)
     {
@@ -72,37 +50,17 @@ namespace
         return 1.0f;
     }
 
-    // 清空槽位（卸下/抛投共用）：外设从飞机上消失。清槽前登记默认网格体缓存。
+    // 清空槽位（卸下/抛投共用）：外设从飞机上消失。
     // 槽位组件本身保持挂接在机体上，仅清网格体/材质/可见性并清除质量覆盖；
     // 相对变换不动（始终是当前机型蓝图同步的挂载位）。
     void ClearSlot(UStaticMeshComponent* Slot)
     {
-        RememberDefaultMesh(Slot);
         Slot->SetStaticMesh(nullptr);
         Slot->OverrideMaterials.Reset();
         Slot->SetVisibility(false, true);
         Slot->SetMassOverrideInKg(NAME_None, 1.0f, false); // 清除质量覆盖
         Slot->MarkRenderStateDirty();
     }
-}
-
-bool FBeimingPayload::HasDefaultMesh(const APawn* Pawn, const FName& SlotName)
-{
-    const UStaticMeshComponent* Slot = FindSlotByName(Pawn, SlotName);
-    if (!Slot)
-    {
-        return false;
-    }
-    // 未清过槽的槽位其当前网格体即默认（蓝图挂载态）
-    if (Slot->GetStaticMesh())
-    {
-        return true;
-    }
-    if (const TObjectPtr<UStaticMesh>* Default = GDefaultMeshes.Find(Slot))
-    {
-        return *Default != nullptr;
-    }
-    return false;
 }
 
 bool FBeimingPayload::DismountSlot(const APawn* Pawn, const FName& SlotName, const FString& SocketName,
@@ -218,20 +176,9 @@ bool FBeimingPayload::MountOneSlot(APawn* Pawn, const FName& SlotName, const FSt
     {
         Slot->SetRelativeTransform(RelativeTransform);
     }
-    // 装入网格体优先级: 显式 NewMesh > 默认网格体缓存（恢复出厂挂载）> 槽位现有网格体。
     // 装入永远是重新生成语义: 绝不回收卸下/抛出的旧实体。
-    UStaticMesh* EffectiveMesh = NewMesh;
-    if (!EffectiveMesh)
-    {
-        if (const TObjectPtr<UStaticMesh>* Default = GDefaultMeshes.Find(Slot))
-        {
-            EffectiveMesh = *Default;
-        }
-        else
-        {
-            EffectiveMesh = Slot->GetStaticMesh().Get();
-        }
-    }
+    // NewMesh 为 nullptr 时保留槽位当前网格体（防御性容错, 调用方正常都传显式网格体）。
+    UStaticMesh* EffectiveMesh = NewMesh ? NewMesh : Slot->GetStaticMesh().Get();
     Slot->SetStaticMesh(EffectiveMesh);
     Slot->OverrideMaterials.Reset();
     Slot->SetVisibility(EffectiveMesh != nullptr, true);

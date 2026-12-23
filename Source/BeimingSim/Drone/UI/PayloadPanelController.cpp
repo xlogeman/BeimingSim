@@ -44,7 +44,6 @@ void UPayloadPanelController::OpenPanel(const FString& PanelTitle)
     if (!Widget->OnDropRequested.IsAlreadyBound(this, &UPayloadPanelController::HandleDrop))
     {
         Widget->OnDropRequested.AddDynamic(this, &UPayloadPanelController::HandleDrop);
-        Widget->OnRestoreRequested.AddDynamic(this, &UPayloadPanelController::HandleRestore);
         Widget->OnMountRequested.AddDynamic(this, &UPayloadPanelController::HandleMount);
         Widget->OnCloseRequested.AddDynamic(this, &UPayloadPanelController::HandleClose);
     }
@@ -74,7 +73,6 @@ void UPayloadPanelController::RefreshPanel()
 
     TArray<FString> StatusTexts;
     TArray<bool> MountedFlags;
-    TArray<bool> RestoreFlags;
     for (const FDronePayloadService::FDroneSlotStatus& Status : Statuses)
     {
         FString Text;
@@ -84,7 +82,8 @@ void UPayloadPanelController::RefreshPanel()
         }
         else if (Status.bMounted)
         {
-            Text = FString::Printf(TEXT("已挂载: %s (%.1f kg)"), *Status.AssetName, Status.MassKg);
+            // 质量在可装清单里已有展示, 卡片上只留资产名避免超宽溢出
+            Text = FString::Printf(TEXT("已挂载: %s"), *Status.AssetName);
         }
         else
         {
@@ -93,9 +92,8 @@ void UPayloadPanelController::RefreshPanel()
         }
         StatusTexts.Add(Text);
         MountedFlags.Add(Status.bMounted);
-        RestoreFlags.Add(Status.bCanRestore);
     }
-    Widget->RefreshStatus(StatusTexts, MountedFlags, RestoreFlags);
+    Widget->RefreshStatus(StatusTexts, MountedFlags);
 
     // 可装外设清单（来自 PayloadSlots.h 真源，质量一并展示）
     TArray<FDronePayloadService::FDronePayloadItem> Items;
@@ -121,21 +119,6 @@ void UPayloadPanelController::HandleDrop(int32 SlotIndex)
     else
     {
         UE_LOG(LogTemp, Warning, TEXT("PayloadPanel: 挂架 %d 卸下失败: %s"), SlotIndex, *Error);
-    }
-    RefreshPanel();
-}
-
-void UPayloadPanelController::HandleRestore(int32 SlotIndex)
-{
-    FString Error;
-    // 恢复默认 = 装入缓存过的默认网格体（重新生成语义）
-    if (FDronePayloadService::MountSlot(FindDronePawn(this), SlotIndex, nullptr, Error))
-    {
-        UE_LOG(LogTemp, Log, TEXT("PayloadPanel: 挂架 %d 已装入默认外设"), SlotIndex);
-    }
-    else
-    {
-        UE_LOG(LogTemp, Warning, TEXT("PayloadPanel: 挂架 %d 恢复默认失败: %s"), SlotIndex, *Error);
     }
     RefreshPanel();
 }
