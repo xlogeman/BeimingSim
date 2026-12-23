@@ -1117,6 +1117,57 @@ int WorldSimApi::dropAllPayloads(const std::string& vehicle_name)
     return dropped_count;
 }
 
+// BEIMING patch: 挂载外设到槽位 (重新生成语义)。asset_path 为 /Game/...
+// 网格体资产路径, 空串 = 保留槽位当前网格体并复位挂接 (投弹后即恢复原挂载物);
+// 槽位挂接与相对变换由 BeimingPayload 复位 (缓存回退路径, 见其头文件注释),
+// 质量按 PayloadSlots.h 映射表恢复, 客户端不指定。
+bool WorldSimApi::mountPayload(const std::string& vehicle_name, const std::string& socket_name,
+                               const std::string& asset_path)
+{
+    PawnSimApi* vehicle_sim_api = simmode_->getVehicleSimApi(vehicle_name);
+    if (!vehicle_sim_api)
+        throw std::invalid_argument("Vehicle '" + vehicle_name + "' is not available");
+
+    // 槽位名必须来自 PayloadSlots.h 名单 (与 dropPayload 同规则)
+    bool name_valid = false;
+    for (int32 i = 0; i < AirSimPayload::kSlotCount; ++i) {
+        if (socket_name == TCHAR_TO_UTF8(AirSimPayload::kSlotNames[i])) {
+            name_valid = true;
+            break;
+        }
+    }
+    if (!name_valid)
+        throw std::invalid_argument("Unknown payload slot '" + socket_name + "'");
+
+    APawn* pawn = vehicle_sim_api->getPawn();
+    if (!pawn)
+        throw std::invalid_argument("Vehicle '" + vehicle_name + "' has no pawn");
+
+    const FName slot_name = FName(socket_name.c_str());
+    bool mounted = false;
+    FString error;
+
+    UAirBlueprintLib::RunCommandOnGameThread([pawn, slot_name, socket_name, asset_path, &mounted, &error]() {
+        // 资产解析放游戏线程 (LoadObject 涉及包加载, 不宜在 RPC 线程做)
+        UStaticMesh* new_mesh = nullptr;
+        if (!asset_path.empty()) {
+            new_mesh = LoadObject<UStaticMesh>(nullptr, UTF8_TO_TCHAR(asset_path.c_str()));
+            if (!new_mesh) {
+                error = FString::Printf(TEXT("Payload asset not found: '%s'"),
+                                        UTF8_TO_TCHAR(asset_path.c_str()));
+                return;
+            }
+        }
+        mounted = FBeimingPayload::MountOneSlot(pawn, slot_name, UTF8_TO_TCHAR(socket_name.c_str()),
+                                                new_mesh, FTransform::Identity, error);
+    },
+                                             true);
+
+    if (!error.IsEmpty())
+        throw std::invalid_argument(TCHAR_TO_UTF8(*error));
+    return mounted;
+}
+
 void WorldSimApi::setDistortionParam(const std::string& param_name, float value, const CameraDetails& camera_details)
 {
     APIPCamera* camera = getCameraChecked(camera_details);

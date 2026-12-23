@@ -160,6 +160,19 @@ namespace airlib
             static_cast<void>(vehicle_name);
             throw std::logic_error("dropAllPayloads not supported by this WorldSimApi");
         }
+        // BEIMING patch: 挂载外设到槽位 (重新生成语义)。asset_path 为
+        // /Game/... 网格体资产路径, 空串表示按机型蓝图默认恢复该槽位;
+        // 槽位挂接与相对变换由服务端按蓝图 CDO 复位 (BP 里怎么设就什么样),
+        // 质量按 PayloadSlots.h 映射表恢复, 客户端不指定; 槽位名非法或
+        // 资产不存在时抛 invalid_argument
+        virtual bool mountPayload(const std::string& vehicle_name, const std::string& socket_name,
+                                  const std::string& asset_path)
+        {
+            static_cast<void>(vehicle_name);
+            static_cast<void>(socket_name);
+            static_cast<void>(asset_path);
+            throw std::logic_error("mountPayload not supported by this WorldSimApi");
+        }
 
         virtual std::vector<ImageCaptureBase::ImageResponse> getImages(const std::vector<ImageCaptureBase::ImageRequest>& requests,
                                                                        const std::string& vehicle_name) const = 0;

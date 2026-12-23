@@ -73,10 +73,12 @@ namespace airlib
                                    const Vector3r& scale, bool physics_enabled);
         bool simDestroyObject(const std::string& object_name);
 
-        // BEIMING patch: 外设挂载槽位 (地面站外设面板/投放)
+        // BEIMING patch: 外设挂载槽位 (地面站外设面板/投放/挂载)
         std::string simGetPayloadStatus(const std::string& vehicle_name = "") const;
         bool simDropPayload(const std::string& vehicle_name, const std::string& socket_name);
         int simDropAllPayloads(const std::string& vehicle_name);
+        bool simMountPayload(const std::string& vehicle_name, const std::string& socket_name,
+                             const std::string& asset_path);
 
         //task management APIs
         void cancelLastTask(const std::string& vehicle_name = "");

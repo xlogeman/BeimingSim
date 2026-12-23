@@ -63,6 +63,12 @@ namespace
         server.bind("simDropAllPayloads", [get_world_api](const std::string& vehicle_name) -> int {
             return get_world_api()->dropAllPayloads(vehicle_name);
         });
+
+        // BEIMING patch: 挂载外设到槽位 (重新生成语义; asset_path 空串=按机型蓝图默认恢复)
+        server.bind("simMountPayload", [get_world_api](const std::string& vehicle_name, const std::string& socket_name,
+                                                       const std::string& asset_path) -> bool {
+            return get_world_api()->mountPayload(vehicle_name, socket_name, asset_path);
+        });
     }
 }
 

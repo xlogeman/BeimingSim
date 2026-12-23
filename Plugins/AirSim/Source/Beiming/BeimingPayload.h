@@ -23,8 +23,9 @@ struct AIRSIM_API FBeimingPayload
                             const FVector& UeVelocity, FString& Error);
 
     /** 单槽位挂载（重新生成语义）：把槽位组件挂回机体根组件、按 RelativeTransform
-     *  复位（传源蓝图槽位的相对变换即"BP 里怎么设就什么样"）、装入 NewMesh 并关物理。
-     *  NewMesh 为 nullptr 时仅复位挂接关系并清空槽位（空挂架）。
+     *  复位、装入 NewMesh 并关物理。RelativeTransform 传源蓝图槽位的相对变换
+     *  即"BP 里怎么设就什么样"；传 Identity 则回退投放时记录的挂载态缓存。
+     *  NewMesh 为 nullptr 时保留槽位当前网格体并复位挂接（投弹后即恢复原挂载）。
      *  质量按挂载网格体查 PayloadSlots.h 映射表恢复（kg, 未登记默认 1）。
      *  槽位不存在时返回 false 并记 Error；已挂载时视为"换装"继续执行。
      *  掉落在外的旧实体不回收（重新生成语义，现场遗留）。 */
