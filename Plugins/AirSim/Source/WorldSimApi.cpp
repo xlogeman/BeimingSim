@@ -1060,6 +1060,49 @@ std::string WorldSimApi::getPayloadStatus(const std::string& vehicle_name) const
     return json.str();
 }
 
+// BEIMING patch: 单槽位投放核心 (须在游戏线程内调用, 供单投/全投共用)。
+// 槽位无网格体/已投放时记 error 返回 false; 否则按挂载网格体查
+// PayloadSlots.h 映射表赋质量 (kg, 未登记默认 1) 并脱离机体开物理。
+// 先设质量再开物理: 开物理瞬间质量即生效, 避免用默认密度算碰撞冲量。
+static bool DropOneSlot(const APawn* pawn, const FName& slot_name, const std::string& socket_name,
+                        const FVector& ue_velocity, std::string& error)
+{
+    TArray<UStaticMeshComponent*> comps;
+    pawn->GetComponents<UStaticMeshComponent>(comps);
+    UStaticMeshComponent* slot = nullptr;
+    for (UStaticMeshComponent* comp : comps) {
+        if (comp->GetFName() == slot_name) {
+            slot = comp;
+            break;
+        }
+    }
+    if (!slot || !slot->GetStaticMesh()) {
+        error = "Payload slot '" + socket_name + "' has nothing mounted";
+        return false;
+    }
+    if (slot->GetAttachParent() == nullptr) {
+        error = "Payload slot '" + socket_name + "' was already dropped";
+        return false;
+    }
+
+    float mass = 1.0f;
+    const FString mesh_name = slot->GetStaticMesh()->GetName();
+    for (int32 i = 0; i < AirSimPayload::kMeshMassCount; ++i) {
+        if (mesh_name == AirSimPayload::kMeshMasses[i].mesh_name) {
+            mass = AirSimPayload::kMeshMasses[i].mass_kg;
+            break;
+        }
+    }
+    slot->SetMassOverrideInKg(NAME_None, mass, true);
+    slot->DetachFromComponent(FDetachmentTransformRules(
+        EDetachmentRule::KeepWorld, EDetachmentRule::KeepWorld, EDetachmentRule::KeepWorld, true));
+    slot->SetSimulatePhysics(true);
+    slot->SetPhysicsLinearVelocity(ue_velocity, false);
+    slot->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector, false);
+    slot->MarkRenderStateDirty();
+    return true;
+}
+
 // BEIMING patch: 投放单个挂载槽位。速度继承是抛物线真实感的关键:
 // AirSim 运动学驱动 Pawn (GetVelocity 不可靠), 须取 ground truth
 // kinematics 的 NED 线速度换算到 UE (fromGlobalNed(zero+vel) 与
@@ -1099,49 +1142,47 @@ bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string
     // 可能崩溃 UE), lambda 内记错误消息, 调用返回后在 RPC 线程抛出
     std::string error;
 
-    UAirBlueprintLib::RunCommandOnGameThread([pawn, socket_name, slot_name, ue_velocity, &dropped, &error]() {
-        TArray<UStaticMeshComponent*> comps;
-        pawn->GetComponents<UStaticMeshComponent>(comps);
-        UStaticMeshComponent* slot = nullptr;
-        for (UStaticMeshComponent* comp : comps) {
-            if (comp->GetFName() == slot_name) {
-                slot = comp;
-                break;
-            }
-        }
-        if (!slot || !slot->GetStaticMesh()) {
-            error = "Payload slot '" + socket_name + "' has nothing mounted";
-            return;
-        }
-        if (slot->GetAttachParent() == nullptr) {
-            error = "Payload slot '" + socket_name + "' was already dropped";
-            return;
-        }
-
-        // 投放质量按挂载网格体查 PayloadSlots.h 映射表 (kg), 未登记默认 1 kg;
-        // 先设质量再开物理: 开物理瞬间质量即生效, 避免用默认密度算碰撞冲量
-        float mass = AirSimPayload::kMeshMasses[0].mass_kg;
-        const FString mesh_name = slot->GetStaticMesh()->GetName();
-        for (int32 i = 0; i < AirSimPayload::kMeshMassCount; ++i) {
-            if (mesh_name == AirSimPayload::kMeshMasses[i].mesh_name) {
-                mass = AirSimPayload::kMeshMasses[i].mass_kg;
-                break;
-            }
-        }
-        slot->SetMassOverrideInKg(NAME_None, mass, true);
-        slot->DetachFromComponent(FDetachmentTransformRules(
-            EDetachmentRule::KeepWorld, EDetachmentRule::KeepWorld, EDetachmentRule::KeepWorld, true));
-        slot->SetSimulatePhysics(true);
-        slot->SetPhysicsLinearVelocity(ue_velocity, false);
-        slot->SetPhysicsAngularVelocityInRadians(FVector::ZeroVector, false);
-        slot->MarkRenderStateDirty();
-        dropped = true;
+    UAirBlueprintLib::RunCommandOnGameThread([pawn, slot_name, socket_name, ue_velocity, &dropped, &error]() {
+        dropped = DropOneSlot(pawn, slot_name, socket_name, ue_velocity, error);
     },
                                              true);
 
     if (!error.empty())
         throw std::invalid_argument(error);
     return dropped;
+}
+
+// BEIMING patch: 一次投放全部已挂载槽位 (双投/全投)。空槽与已投放槽
+// 静默跳过, 返回本次实际投放的槽位数; 机体不存在时仍抛异常。
+// 所有槽位共用同一帧游戏线程与同一速度采样, 轨迹一致。
+int WorldSimApi::dropAllPayloads(const std::string& vehicle_name)
+{
+    PawnSimApi* vehicle_sim_api = simmode_->getVehicleSimApi(vehicle_name);
+    if (!vehicle_sim_api)
+        throw std::invalid_argument("Vehicle '" + vehicle_name + "' is not available");
+
+    const APawn* pawn = vehicle_sim_api->getPawn();
+    if (!pawn)
+        throw std::invalid_argument("Vehicle '" + vehicle_name + "' has no pawn");
+
+    const Vector3r ned_velocity = vehicle_sim_api->getGroundTruthKinematics()->twist.linear;
+    const NedTransform& ned_transform = vehicle_sim_api->getNedTransform();
+    const FVector ue_velocity = ned_transform.fromGlobalNed(ned_velocity)
+                              - ned_transform.fromGlobalNed(Vector3r::Zero());
+
+    int dropped_count = 0;
+    UAirBlueprintLib::RunCommandOnGameThread([pawn, ue_velocity, &dropped_count]() {
+        for (int32 i = 0; i < AirSimPayload::kSlotCount; ++i) {
+            std::string slot_error;
+            if (DropOneSlot(pawn, FName(AirSimPayload::kSlotNames[i]),
+                            TCHAR_TO_UTF8(AirSimPayload::kSlotNames[i]), ue_velocity, slot_error)) {
+                ++dropped_count;
+            }
+        }
+    },
+                                             true);
+
+    return dropped_count;
 }
 
 void WorldSimApi::setDistortionParam(const std::string& param_name, float value, const CameraDetails& camera_details)

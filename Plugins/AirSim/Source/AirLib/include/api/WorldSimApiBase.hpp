@@ -153,6 +153,13 @@ namespace airlib
             static_cast<void>(socket_name);
             throw std::logic_error("dropPayload not supported by this WorldSimApi");
         }
+        // BEIMING patch: 一次投放全部已挂载槽位 (双投/全投), 空槽/已投槽
+        // 静默跳过, 返回本次实际投放的槽位数; 机体不存在时抛 invalid_argument
+        virtual int dropAllPayloads(const std::string& vehicle_name)
+        {
+            static_cast<void>(vehicle_name);
+            throw std::logic_error("dropAllPayloads not supported by this WorldSimApi");
+        }
 
         virtual std::vector<ImageCaptureBase::ImageResponse> getImages(const std::vector<ImageCaptureBase::ImageRequest>& requests,
                                                                        const std::string& vehicle_name) const = 0;

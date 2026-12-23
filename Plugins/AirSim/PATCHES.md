@@ -95,10 +95,10 @@ RaycastLidarData 适配器）暂留原地，待 rpclib 升级后再收拢。
 
 | 文件 | 位置 | 内容 |
 |---|---|---|
-| `Beiming/BeimingRpc.h/.cpp` | 自有文件 | 自有 World 级协议绑定收拢入口（当前 4 条：机型同步 2 条 + 外设挂载 2 条） |
+| `Beiming/BeimingRpc.h/.cpp` | 自有文件 | 自有 World 级协议绑定收拢入口（当前 5 条：机型同步 2 条 + 外设挂载 3 条） |
 | `AirLib/include/api/BeimingRpcBinder.hpp` | 自有文件 | 绑定器注册槽声明（AirLib 侧只加声明） |
 | `PayloadSlots.h` | 自有文件 | 挂载槽位名单真源（socket_left/right）+ 网格体→投放质量(kg)映射表，热切换与 RPC 共用 |
-| `WorldSimApi.*` | 7 处 | getVehicleConfig/resetCameraToSettings（机型同步）、getPayloadStatus/dropPayload（外设面板/投放） |
+| `WorldSimApi.*` | 8 处 | getVehicleConfig/resetCameraToSettings（机型同步）、getPayloadStatus/dropPayload/dropAllPayloads（外设面板/单投/全投） |
 | `AirLib/include/api/WorldSimApiBase.hpp` | 3 处 | 上述协议的虚函数声明 |
 | `AirLib/src/api/RpcLibServerBase.cpp` | 1 处 | 一行分发 `beiming_rpc_binder(...)` |
 | `AirLib/src/api/RpcLibClientBase.*` | 4 处 | 客户端 stub |

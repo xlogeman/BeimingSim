@@ -675,6 +675,11 @@ __pragma(warning(disable : 4239))
             return pimpl_->client.call("simDropPayload", vehicle_name, socket_name).as<bool>();
         }
 
+        int RpcLibClientBase::simDropAllPayloads(const std::string& vehicle_name)
+        {
+            return pimpl_->client.call("simDropAllPayloads", vehicle_name).as<int>();
+        }
+
         msr::airlib::Vector3r RpcLibClientBase::simGetObjectScale(const std::string& object_name) const
         {
             return pimpl_->client.call("simGetObjectScale", object_name).as<RpcLibAdaptorsBase::Vector3r>().to();

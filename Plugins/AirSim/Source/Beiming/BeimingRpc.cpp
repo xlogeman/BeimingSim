@@ -4,6 +4,7 @@
 //   simResetCameraToSettings   按 settings 把指定相机摆回安装位
 //   simGetPayloadStatus        外设挂载槽位状态查询（地面站外设面板）
 //   simDropPayload             投放单个挂载槽位（地面站投放按钮）
+//   simDropAllPayloads         一次投放全部已挂载槽位（地面站双投/全投）
 
 #include "BeimingRpc.h"
 
@@ -57,6 +58,10 @@ namespace
 
         server.bind("simDropPayload", [get_world_api](const std::string& vehicle_name, const std::string& socket_name) -> bool {
             return get_world_api()->dropPayload(vehicle_name, socket_name);
+        });
+
+        server.bind("simDropAllPayloads", [get_world_api](const std::string& vehicle_name) -> int {
+            return get_world_api()->dropAllPayloads(vehicle_name);
         });
     }
 }
