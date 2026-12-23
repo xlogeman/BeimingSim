@@ -123,11 +123,13 @@ void UControlTargetSwitchWidget::BuildMenu(const TArray<FString>& InModelNames, 
     {
         UControlTargetEntryWidget* Row = CreateWidget<UControlTargetEntryWidget>(
             this, UControlTargetEntryWidget::StaticClass());
-        Row->SetupEntry(i, ModelNames[i], /*bShowSettings*/ true);
+        Row->SetupEntry(i, ModelNames[i], /*bShowSettings*/ true, /*bShowBackpack*/ false,
+            /*bShowPayload*/ true);
         Row->OnEntryClicked.AddDynamic(this, &UControlTargetSwitchWidget::HandleEntryClicked);
         Row->OnEntryHovered.AddDynamic(this, &UControlTargetSwitchWidget::HandleEntryHovered);
         Row->OnEntryUnhovered.AddDynamic(this, &UControlTargetSwitchWidget::HandleEntryUnhovered);
         Row->OnEntrySettings.AddDynamic(this, &UControlTargetSwitchWidget::HandleEntrySettings);
+        Row->OnEntryPayload.AddDynamic(this, &UControlTargetSwitchWidget::HandleEntryPayload);
         UVerticalBoxSlot* RowSlot = DroneListBox->AddChildToVerticalBox(Row);
         RowSlot->SetPadding(FMargin(0, 4));
         RowSlot->SetHorizontalAlignment(HAlign_Fill);
@@ -692,6 +694,15 @@ void UControlTargetSwitchWidget::HandleEntryUnhovered()
 void UControlTargetSwitchWidget::HandleEntrySettings(int32 Index)
 {
     RequestSettings(Index);
+}
+
+void UControlTargetSwitchWidget::HandleEntryPayload(int32 Index)
+{
+    // 挂载按钮：广播后菜单保持展开（与"设置"按钮一致的交互），面板由 Switcher 唤出
+    if (ModelNames.IsValidIndex(Index))
+    {
+        OnPayloadRequested.Broadcast(Index);
+    }
 }
 
 void UControlTargetSwitchWidget::HandleCharacterClicked(int32 Index)

@@ -13,6 +13,7 @@ class APIPCamera;
 class APawn;
 class UCharacterInventoryWidget;
 class UControlTargetSwitchWidget;
+class UDroneEquipWidget;
 class UMapSwitchService;
 class UTexture;
 class USkeletalMesh;
@@ -224,6 +225,26 @@ private:
     /** 关闭装备/背包面板（ESC / 菜单收起联动） */
     void CloseInventoryPanel();
 
+    /** 某机型条目行尾"挂载"按钮：唤出该机型的外设挂载面板（保持菜单展开） */
+    UFUNCTION()
+    void OpenPayloadPanel(int32 ModelIndex);
+
+    /** 关闭外设挂载面板（ESC / 菜单收起联动） */
+    void ClosePayloadPanel();
+
+    /** 挂载面板操作：投放/恢复/装入（经 FDronePayloadService 在游戏线程执行后刷新显示） */
+    UFUNCTION()
+    void HandlePayloadDrop(int32 SlotIndex);
+    UFUNCTION()
+    void HandlePayloadRestore(int32 SlotIndex);
+    UFUNCTION()
+    void HandlePayloadMount(int32 ItemIndex, int32 SlotIndex);
+    UFUNCTION()
+    void HandlePayloadClose();
+
+    /** 从 FDronePayloadService 读取挂架状态与可装清单并刷新面板显示 */
+    void RefreshPayloadPanel();
+
     UPROPERTY()
     UControlTargetSwitchWidget* MenuWidget = nullptr;
 
@@ -234,6 +255,10 @@ private:
     /** 人物装备/背包面板（首次点击背包按钮时创建，之后复用） */
     UPROPERTY()
     TObjectPtr<UCharacterInventoryWidget> InventoryWidget = nullptr;
+
+    /** 外设挂载面板（首次点击挂载按钮时创建，之后复用） */
+    UPROPERTY()
+    TObjectPtr<UDroneEquipWidget> PayloadWidget = nullptr;
 
     /**
      * 扫描结果：可用的无人机蓝图"生成的类"（第 0 项固定为 AirSim 默认机型）。

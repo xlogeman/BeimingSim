@@ -39,6 +39,7 @@ class BEIMINGSIM_API UControlTargetSwitchWidget : public UUserWidget
 public:
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDroneModelPicked, int32, Index);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSettingsRequested, int32, ModelIndex);
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPayloadRequested, int32, ModelIndex);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnMenuToggled, bool, bOpen);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCharacterPicked, int32, Index);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnCharacterInventoryRequested, int32, Index);
@@ -50,6 +51,9 @@ public:
 
     /** 点击某机型条目行尾"设置"按钮时广播（参数为机型下标） */
     FOnSettingsRequested OnSettingsRequested;
+
+    /** 点击某机型条目行尾"挂载"按钮时广播（参数为机型下标），菜单保持展开 */
+    FOnPayloadRequested OnPayloadRequested;
 
     /** 菜单展开/收起时广播（收起时用于联动关闭 settings.json 配置面板） */
     FOnMenuToggled OnMenuToggled;
@@ -119,6 +123,7 @@ protected:
     UFUNCTION() void HandleEntryHovered(int32 Index);
     UFUNCTION() void HandleEntryUnhovered();
     UFUNCTION() void HandleEntrySettings(int32 Index);
+    UFUNCTION() void HandleEntryPayload(int32 Index);
     UFUNCTION() void HandleCharacterClicked(int32 Index);
     UFUNCTION() void HandleCharacterBackpack(int32 Index);
     UFUNCTION() void HandleCharHovered(int32 Index);

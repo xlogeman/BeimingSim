@@ -101,6 +101,9 @@ void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWor
     // 3. 外设挂载槽位：按 PayloadSlots.h 名单逐个复制网格/相对变换/可见性/材质。
     //    活 Pawn 与临时实例两侧按名字匹配；根组件缩放已在第 1 步同步，
     //    且两侧组件同挂在根组件下，直接复制相对变换即对位。
+    //    BEIMING patch: 投放会把槽位组件脱离机体（开物理坠落），切机型要恢复
+    //    "BP 里怎么设就什么样"，因此复制前先把已脱离的槽位重新挂回根组件
+    //    （KeepRelative 即可，随后立刻被下方相对变换覆盖）。
     //    注意：源蓝图的这些组件须保持 Simulate Physics 关闭（临时实例
     //    AlwaysSpawn 落场，若开物理会先坠地导致读到错误变换）。
     for (int32 SlotIndex = 0; SlotIndex < AirSimPayload::kSlotCount; ++SlotIndex)
@@ -124,6 +127,14 @@ void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWor
         if (!LiveSlot)
         {
             continue;
+        }
+
+        // 投放残留修复：槽位已脱离机体时先挂回根组件并关物理（恢复蓝图默认挂接态）
+        if (LiveSlot->GetAttachParent() == nullptr && Pawn->GetRootComponent())
+        {
+            LiveSlot->SetSimulatePhysics(false);
+            LiveSlot->AttachToComponent(Pawn->GetRootComponent(),
+                FAttachmentTransformRules::KeepRelativeTransform);
         }
 
         if (SourceSlot && SourceSlot->GetStaticMesh())

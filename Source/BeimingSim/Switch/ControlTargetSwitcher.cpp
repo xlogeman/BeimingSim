@@ -2,6 +2,10 @@
 #include "Switch/UI/ControlTargetSwitchWidget.h"
 #include "Camera/PiP/CameraPiPManager.h"
 #include "Character/UI/CharacterInventoryWidget.h"
+#include "Drone/UI/DroneEquipWidget.h"
+// BEIMING patch: 外设挂载服务（游戏侧直调 BeimingPayload 共享核心）
+#include "Drone/Services/DronePayloadService.h"
+#include "Engine/StaticMesh.h"
 #include "Switch/Services/SwitchTargetDiscovery.h"
 #include "Drone/Services/DroneAppearanceApplier.h"
 #include "Switch/Services/CharacterSpawnService.h"
@@ -165,6 +169,7 @@ void AControlTargetSwitcher::CreateWidgetInternal()
     MenuWidget->SetVehicleEntries({ VehicleDisplayName });
     MenuWidget->OnModelPicked.AddDynamic(this, &AControlTargetSwitcher::ApplyModel);
     MenuWidget->OnSettingsRequested.AddDynamic(this, &AControlTargetSwitcher::OpenSettingsPanel);
+    MenuWidget->OnPayloadRequested.AddDynamic(this, &AControlTargetSwitcher::OpenPayloadPanel);
     MenuWidget->OnMenuToggled.AddDynamic(this, &AControlTargetSwitcher::OnMenuToggled);
     // 页签点击只切换菜单显示（Widget 内部处理），不直接切操控对象；
     // 实际切换只发生在点击具体条目时（与机型一致的交互）
@@ -240,6 +245,7 @@ void AControlTargetSwitcher::CloseMenu()
     {
         InventoryWidget->ClosePanel();
     }
+    ClosePayloadPanel();
     if (IsMenuOpen() && MenuWidget)
     {
         MenuWidget->ToggleMenu();
@@ -424,6 +430,7 @@ void AControlTargetSwitcher::OnMenuToggled(bool bOpen)
     if (!bOpen)
     {
         CloseInventoryPanel();
+        ClosePayloadPanel();
     }
     // 人物操控态下切换输入模式：菜单展开需要光标点击条目，
     // 收起后若镜头监视菜单也未展开则恢复鼠标捕获（第三人称转视角）
@@ -561,6 +568,161 @@ void AControlTargetSwitcher::CloseInventoryPanel()
     {
         InventoryWidget->ClosePanel();
     }
+}
+
+void AControlTargetSwitcher::OpenPayloadPanel(int32 ModelIndex)
+{
+    AFlyingPawn* Pawn = FindDronePawn();
+    if (!Pawn)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 AFlyingPawn，外设挂载面板未打开"));
+        return;
+    }
+    if (!PayloadWidget)
+    {
+        PayloadWidget = CreateWidget<UDroneEquipWidget>(GetWorld(), UDroneEquipWidget::StaticClass());
+    }
+    if (!PayloadWidget)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 外设挂载面板创建失败"));
+        return;
+    }
+    // 面板操作目标固定为当前机型 Pawn（菜单里只有一架无人机）；标题用当前机型显示名
+    const FString ModelName = DisplayNames.IsValidIndex(GetCurrentModelIndex())
+                                  ? DisplayNames[GetCurrentModelIndex()]
+                                  : (DisplayNames.IsValidIndex(ModelIndex) ? DisplayNames[ModelIndex] : FString());
+    if (PayloadWidget->IsPanelOpen())
+    {
+        // 重复点击：刷新状态即可（挂架状态可能已变化）
+        RefreshPayloadPanel();
+        return;
+    }
+    PayloadWidget->OnDropRequested.AddDynamic(this, &AControlTargetSwitcher::HandlePayloadDrop);
+    PayloadWidget->OnRestoreRequested.AddDynamic(this, &AControlTargetSwitcher::HandlePayloadRestore);
+    PayloadWidget->OnMountRequested.AddDynamic(this, &AControlTargetSwitcher::HandlePayloadMount);
+    PayloadWidget->OnCloseRequested.AddDynamic(this, &AControlTargetSwitcher::HandlePayloadClose);
+    PayloadWidget->OpenPanel(ModelName);
+    RefreshPayloadPanel();
+}
+
+void AControlTargetSwitcher::ClosePayloadPanel()
+{
+    if (PayloadWidget && PayloadWidget->IsPanelOpen())
+    {
+        PayloadWidget->ClosePanel();
+    }
+}
+
+void AControlTargetSwitcher::RefreshPayloadPanel()
+{
+    if (!PayloadWidget || !PayloadWidget->IsPanelOpen())
+    {
+        return;
+    }
+
+    // 挂架状态（与 PayloadSlots.h 槽位顺序一一对应：0=左 1=右）
+    AFlyingPawn* Pawn = FindDronePawn();
+    TArray<FDronePayloadService::FDroneSlotStatus> Statuses;
+    FDronePayloadService::GetSlotStatuses(Pawn, Statuses);
+
+    TArray<FString> StatusTexts;
+    TArray<bool> MountedFlags;
+    for (const FDronePayloadService::FDroneSlotStatus& Status : Statuses)
+    {
+        FString Text;
+        if (!Pawn)
+        {
+            Text = TEXT("无人机未就绪");
+        }
+        else if (Status.bMounted)
+        {
+            Text = FString::Printf(TEXT("已挂载: %s (%.1f kg)"), *Status.AssetName, Status.MassKg);
+        }
+        else if (Status.bDropped)
+        {
+            Text = FString::Printf(TEXT("已投放: %s"), *Status.AssetName);
+        }
+        else
+        {
+            Text = TEXT("空挂");
+        }
+        StatusTexts.Add(Text);
+        MountedFlags.Add(Status.bMounted);
+    }
+    PayloadWidget->RefreshStatus(StatusTexts, MountedFlags);
+
+    // 可装外设清单（来自 PayloadSlots.h 真源，质量一并展示）
+    TArray<FDronePayloadService::FDronePayloadItem> Items;
+    FDronePayloadService::GetPayloadCatalog(Items);
+    TArray<FString> ItemNames;
+    TArray<FString> ItemMassTexts;
+    for (const FDronePayloadService::FDronePayloadItem& Item : Items)
+    {
+        ItemNames.Add(Item.DisplayName);
+        ItemMassTexts.Add(FString::Printf(TEXT("%.1f kg"), Item.MassKg));
+    }
+    PayloadWidget->RefreshCatalog(ItemNames, ItemMassTexts);
+}
+
+void AControlTargetSwitcher::HandlePayloadDrop(int32 SlotIndex)
+{
+    FString Error;
+    if (FDronePayloadService::DropSlot(FindDronePawn(), SlotIndex, Error))
+    {
+        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 挂架 %d 已投放"), SlotIndex);
+    }
+    else
+    {
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 挂架 %d 投放失败: %s"), SlotIndex, *Error);
+    }
+    RefreshPayloadPanel();
+}
+
+void AControlTargetSwitcher::HandlePayloadRestore(int32 SlotIndex)
+{
+    FString Error;
+    if (FDronePayloadService::MountSlot(FindDronePawn(), SlotIndex, nullptr, Error))
+    {
+        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 挂架 %d 已复位挂接"), SlotIndex);
+    }
+    else
+    {
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 挂架 %d 复位失败: %s"), SlotIndex, *Error);
+    }
+    RefreshPayloadPanel();
+}
+
+void AControlTargetSwitcher::HandlePayloadMount(int32 ItemIndex, int32 SlotIndex)
+{
+    // 清单下标解析资产（LoadObject 在游戏线程，面板点击本就在游戏线程）
+    TArray<FDronePayloadService::FDronePayloadItem> Items;
+    FDronePayloadService::GetPayloadCatalog(Items);
+    if (!Items.IsValidIndex(ItemIndex))
+    {
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 外设清单下标 %d 非法"), ItemIndex);
+        return;
+    }
+    UStaticMesh* Mesh = LoadObject<UStaticMesh>(nullptr, *Items[ItemIndex].AssetPath);
+    if (!Mesh)
+    {
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 外设资产加载失败: %s"), *Items[ItemIndex].AssetPath);
+        return;
+    }
+    FString Error;
+    if (FDronePayloadService::MountSlot(FindDronePawn(), SlotIndex, Mesh, Error))
+    {
+        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: %s 已装入挂架 %d"), *Items[ItemIndex].DisplayName, SlotIndex);
+    }
+    else
+    {
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 装入挂架 %d 失败: %s"), SlotIndex, *Error);
+    }
+    RefreshPayloadPanel();
+}
+
+void AControlTargetSwitcher::HandlePayloadClose()
+{
+    ClosePayloadPanel();
 }
 
 void AControlTargetSwitcher::OnCharacterPicked(int32 Index)

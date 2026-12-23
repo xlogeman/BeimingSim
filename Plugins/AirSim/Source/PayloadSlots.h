@@ -6,6 +6,7 @@
 //   1. DroneAppearanceApplier  —— 机型热切换时同步网格/位置/材质
 //   2. WorldSimApi::getPayloadStatus —— RPC 查询挂载状态
 //   3. WorldSimApi::dropPayload     —— RPC 投放
+//   4. BeimingPayload / 游戏侧 DronePayloadService —— 共享核心与挂载 UI 清单
 // 注意：蓝图中的槽位组件须保持 Simulate Physics = false
 // （热切换临时实例 AlwaysSpawn 落场，开物理会坠地导致读到错误变换）。
 namespace AirSimPayload
@@ -16,14 +17,18 @@ namespace AirSimPayload
     // BEIMING patch: 网格体名 → 投放质量 (kg) 真源。
     // 质量由服务端按挂载的静态网格体判定, 客户端不指定;
     // 表中未登记的网格体 (含临时占位 cube) 默认 1 kg。
+    // display_name/asset_path 供游戏侧外设挂载 UI (DronePayloadService) 展示与
+    // 装入: asset_path 为可 LoadObject 的网格体资产路径, 空串表示不进可装清单。
     // 新增外设时在此追加一行。
     struct PayloadMeshMass
     {
         const TCHAR* mesh_name;
         float mass_kg;
+        const TCHAR* display_name; // UI 显示名, 空串时回退 mesh_name
+        const TCHAR* asset_path;   // /Game/... 资产路径, 空串 = 不进可装清单
     };
     static const PayloadMeshMass kMeshMasses[] = {
-        { TEXT("Cube"), 1.0f }, // 占位网格体, 后续按真实外设资产替换
+        { TEXT("Cube"), 1.0f, TEXT("测试载荷"), TEXT("/Engine/BasicShapes/Cube.Cube") }, // 占位网格体, 后续按真实外设资产替换
     };
     static const int32 kMeshMassCount = sizeof(kMeshMasses) / sizeof(kMeshMasses[0]);
 }

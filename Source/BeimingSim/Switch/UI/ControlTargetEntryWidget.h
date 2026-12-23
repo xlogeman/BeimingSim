@@ -22,18 +22,23 @@ public:
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDroneEntryClicked, int32, Index);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDroneEntryHovered, int32, Index);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDroneEntrySettings, int32, Index);
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDroneEntryPayload, int32, Index);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDroneEntryBackpack, int32, Index);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnDroneEntryUnhovered);
 
     FOnDroneEntryClicked OnEntryClicked;
     FOnDroneEntryHovered OnEntryHovered;
     FOnDroneEntrySettings OnEntrySettings;
+    FOnDroneEntryPayload OnEntryPayload;
     FOnDroneEntryBackpack OnEntryBackpack;
     FOnDroneEntryUnhovered OnEntryUnhovered;
 
     /** 构建一行；bShowSettings=true 显示行尾齿轮按钮（机型行），
-     *  bShowBackpack=true 显示行尾背包按钮（人物行），两者可并存互不干扰 */
-    void SetupEntry(int32 InIndex, const FString& InLabel, bool bInShowSettings, bool bInShowBackpack = false);
+     *  bShowBackpack=true 显示行尾背包按钮（人物行），
+     *  bShowPayload=true 显示行尾挂载按钮（机型行，打开外设挂载面板），
+     *  三者可并存互不干扰 */
+    void SetupEntry(int32 InIndex, const FString& InLabel, bool bInShowSettings,
+        bool bInShowBackpack = false, bool bInShowPayload = false);
 
     void SetThumbnail(UTexture* InThumbnail);
     void SetSelected(bool bInSelected);
@@ -46,6 +51,7 @@ protected:
     UFUNCTION() void HandleEntryHovered();
     UFUNCTION() void HandleEntryUnhovered();
     UFUNCTION() void HandleSettingsClicked();
+    UFUNCTION() void HandlePayloadClicked();
     UFUNCTION() void HandleBackpackClicked();
 
 private:
@@ -62,6 +68,9 @@ private:
 
     UPROPERTY()
     TObjectPtr<UButton> SettingsButton = nullptr;
+
+    UPROPERTY()
+    TObjectPtr<UButton> PayloadButton = nullptr;
 
     UPROPERTY()
     TObjectPtr<UButton> BackpackButton = nullptr;
