@@ -10,6 +10,7 @@ class UButton;
 class UCanvasPanel;
 class UImage;
 class UInventorySlotWidget;
+class USizeBox;
 class UTextBlock;
 class UTexture;
 class UUniformGridPanel;
@@ -91,6 +92,10 @@ private:
     /** 角色预览图（缩略图 RT，可为空） */
     UPROPERTY()
     TObjectPtr<UImage> PreviewImage = nullptr;
+
+    /** 预览图外框尺寸盒（OpenPanel 按纹理宽高比重设宽高） */
+    UPROPERTY()
+    TObjectPtr<USizeBox> PreviewBox = nullptr;
 
     /** 角色名小字（预览图下方） */
     UPROPERTY()

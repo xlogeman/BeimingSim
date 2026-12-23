@@ -38,7 +38,9 @@ you may have to #undef whatever you are actually using.
 #define NOMEMMGR // GMEM_*, LMEM_*, GHND, LHND, associated routines
 #define NOMETAFILE // typedef METAFILEPICT
 #define NOMINMAX // Macros min(a,b) and max(a,b)
-#define NOMSG // typedef MSG and associated routines
+// BEIMING patch: 移除 NOMSG —— 它会裁掉 MSG/LPMSG 类型；unity 编译时该宏
+// 泄漏到同编译单元后续包含的 oleidl.h/ole2.h/ocidl.h，导致 LPMSG 语法错误
+// #define NOMSG // typedef MSG and associated routines
 #define NOOPENFILE // OpenFile(), OemToAnsi, AnsiToOem, and OF_*
 #define NOSCROLL // SB_* and scrolling routines
 #define NOSERVICE // All Service Controller routines, SERVICE_ equates, etc.

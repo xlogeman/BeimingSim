@@ -119,6 +119,7 @@ RaycastLidarData 适配器）暂留原地，待 rpclib 升级后再收拢。
 | `AirLib/deps/rpclib/.../async_writer.h`（§2 重叠） | — | 异常不逃逸 |
 | `Vehicles/Multirotor/SimModeWorldMultiRotor.cpp` | §3 重叠 | 同名 Actor 已存在加后缀（重建后旧信标残留），不再 fatal |
 | `UnrealImageCapture.cpp` | §1 重叠 | 关停窗口期取图防护 |
+| `AirLib/include/common/common_utils/MinWinDefines.hpp` | 1 处 | 移除 `#define NOMSG`：unity 编译时该宏泄漏，导致后续包含的 oleidl.h/ole2.h/ocidl.h 缺 `MSG` 类型报 `LPMSG` 语法错（仅头文件裁剪面，无 ABI 影响，无需重编 AirLib.lib） |
 
 ## 同步上游版本的流程
 

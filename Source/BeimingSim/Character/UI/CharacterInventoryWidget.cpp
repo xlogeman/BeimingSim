@@ -171,7 +171,8 @@ void UCharacterInventoryWidget::BuildPanel()
         PreviewImage->SetBrush(ImgBrush);
         PreviewFrame->SetContent(PreviewImage);
 
-        USizeBox* PreviewBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("PreviewBox"));
+        PreviewBox = WidgetTree->ConstructWidget<USizeBox>(USizeBox::StaticClass(), TEXT("PreviewBox"));
+        // 默认按 220x280 预览区（OpenPanel 会按纹理宽高比重设）
         PreviewBox->SetWidthOverride(232.f);
         PreviewBox->SetHeightOverride(292.f);
         PreviewBox->SetContent(PreviewFrame);
@@ -252,9 +253,29 @@ void UCharacterInventoryWidget::OpenPanel(const FString& InCharacterName, UTextu
     }
     if (PreviewImage)
     {
+        // UImage(DrawAs=Image) 会把纹理非等比拉伸到分配区域，因此这里按纹理
+        // 真实宽高比等比适配 220x280 的预览区，SizeBox 高度随图片实际高度收缩
+        constexpr float PreviewAreaW = 220.f;
+        constexpr float PreviewAreaH = 280.f;
+        constexpr float FramePadding = 6.f;
+
+        float ImgW = PreviewAreaW;
+        float ImgH = PreviewAreaH;
+        if (Preview)
+        {
+            const float TexW = static_cast<float>(Preview->GetSurfaceWidth());
+            const float TexH = static_cast<float>(Preview->GetSurfaceHeight());
+            if (TexW > 0.f && TexH > 0.f)
+            {
+                const float Scale = FMath::Min(PreviewAreaW / TexW, PreviewAreaH / TexH);
+                ImgW = TexW * Scale;
+                ImgH = TexH * Scale;
+            }
+        }
+
         FSlateBrush ImgBrush;
         ImgBrush.DrawAs = ESlateBrushDrawType::Image;
-        ImgBrush.ImageSize = FVector2D(220.f, 280.f);
+        ImgBrush.ImageSize = FVector2D(ImgW, ImgH);
         if (Preview)
         {
             ImgBrush.SetResourceObject(Preview);
@@ -265,6 +286,11 @@ void UCharacterInventoryWidget::OpenPanel(const FString& InCharacterName, UTextu
             ImgBrush.TintColor = FSlateColor(FLinearColor(0.16f, 0.19f, 0.26f, 1.f));
         }
         PreviewImage->SetBrush(ImgBrush);
+        if (PreviewBox)
+        {
+            PreviewBox->SetWidthOverride(ImgW + FramePadding * 2.f);
+            PreviewBox->SetHeightOverride(ImgH + FramePadding * 2.f);
+        }
     }
     if (!IsInViewport())
     {
