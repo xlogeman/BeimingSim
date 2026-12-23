@@ -1016,8 +1016,8 @@ void WorldSimApi::resetCameraToSettings(const std::string& camera_name, const st
 
 // BEIMING patch: 外设挂载槽位查询 (地面站外设面板)。遍历 PayloadSlots.h
 // 槽位名单, 按组件名在活 Pawn 上查 StaticMeshComponent, 纯读状态可在
-// RPC 线程直接调用 (与 getVehicleConfig 同理)。挂载判定 = 网格非空且
-// 仍挂接在 Pawn 上 (投放后网格保留、挂接解除 → mounted=false)。
+// RPC 线程直接调用 (与 getVehicleConfig 同理)。挂载判定 = 网格非空
+// (槽位组件恒挂接在机体上, 卸下/抛投后网格清空 → mounted=false)。
 std::string WorldSimApi::getPayloadStatus(const std::string& vehicle_name) const
 {
     PawnSimApi* vehicle_sim_api = simmode_->getVehicleSimApi(vehicle_name);
@@ -1034,12 +1034,14 @@ std::string WorldSimApi::getPayloadStatus(const std::string& vehicle_name) const
     return json;
 }
 
-// BEIMING patch: 投放单个挂载槽位。速度继承是抛物线真实感的关键:
+// BEIMING patch: 抛投单个挂载槽位 (外部协议触发; 游戏侧 UI 的"卸下"不生成落体)。
+// 抛投语义: 以槽位当前世界变换生成独立落体实体 (开物理、继承机体速度、永久保留),
+// 槽位清空。速度继承是抛物线真实感的关键:
 // AirSim 运动学驱动 Pawn (GetVelocity 不可靠), 须取 ground truth
 // kinematics 的 NED 线速度换算到 UE (fromGlobalNed(zero+vel) 与
 // fromGlobalNed(zero) 之差即纯速度向量变换, 含轴翻转与米→厘米)。
 // 投放质量由服务端按挂载网格体查 PayloadSlots.h 映射表, 客户端不指定。
-// 质量/脱落等组件操作须在游戏线程执行; 投放/状态/挂载核心在 BeimingPayload 共享。
+// 质量/生成实体等操作须在游戏线程执行; 抛投/状态/挂载核心在 BeimingPayload 共享。
 bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string& socket_name)
 {
     PawnSimApi* vehicle_sim_api = simmode_->getVehicleSimApi(vehicle_name);
@@ -1074,8 +1076,8 @@ bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string
     FString error;
 
     UAirBlueprintLib::RunCommandOnGameThread([pawn, slot_name, socket_name, ue_velocity, &dropped, &error]() {
-        dropped = FBeimingPayload::DropOneSlot(pawn, slot_name, UTF8_TO_TCHAR(socket_name.c_str()),
-                                               ue_velocity, error);
+        dropped = FBeimingPayload::JettisonSlot(pawn, slot_name, UTF8_TO_TCHAR(socket_name.c_str()),
+                                                ue_velocity, error);
     },
                                              true);
 
@@ -1084,9 +1086,9 @@ bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string
     return dropped;
 }
 
-// BEIMING patch: 一次投放全部已挂载槽位 (双投/全投)。空槽与已投放槽
-// 静默跳过, 返回本次实际投放的槽位数; 机体不存在时仍抛异常。
-// 所有槽位共用同一帧游戏线程与同一速度采样, 轨迹一致。
+// BEIMING patch: 一次抛投全部已挂载槽位 (双投/全投, 抛投语义同 dropPayload:
+// 生成独立落体实体并清空槽位)。空槽静默跳过, 返回本次实际抛投的槽位数;
+// 机体不存在时仍抛异常。所有槽位共用同一帧游戏线程与同一速度采样, 轨迹一致。
 int WorldSimApi::dropAllPayloads(const std::string& vehicle_name)
 {
     PawnSimApi* vehicle_sim_api = simmode_->getVehicleSimApi(vehicle_name);
@@ -1106,7 +1108,7 @@ int WorldSimApi::dropAllPayloads(const std::string& vehicle_name)
     UAirBlueprintLib::RunCommandOnGameThread([pawn, ue_velocity, &dropped_count]() {
         for (int32 i = 0; i < AirSimPayload::kSlotCount; ++i) {
             FString slot_error;
-            if (FBeimingPayload::DropOneSlot(pawn, FName(AirSimPayload::kSlotNames[i]),
+            if (FBeimingPayload::JettisonSlot(pawn, FName(AirSimPayload::kSlotNames[i]),
                             AirSimPayload::kSlotNames[i], ue_velocity, slot_error)) {
                 ++dropped_count;
             }
@@ -1117,9 +1119,10 @@ int WorldSimApi::dropAllPayloads(const std::string& vehicle_name)
     return dropped_count;
 }
 
-// BEIMING patch: 挂载外设到槽位 (重新生成语义)。asset_path 为 /Game/...
-// 网格体资产路径, 空串 = 保留槽位当前网格体并复位挂接 (投弹后即恢复原挂载物);
-// 槽位挂接与相对变换由 BeimingPayload 复位 (缓存回退路径, 见其头文件注释),
+// BEIMING patch: 挂载外设到槽位 (重新生成语义: 装入永远是全新生成,
+// 不回收之前抛出/卸下的实体)。asset_path 为 /Game/... 网格体资产路径,
+// 空串 = 装入缓存过的默认网格体 (恢复出厂挂载, 无缓存时回退槽位当前网格体);
+// 槽位相对变换由 BeimingPayload 复位 (缓存回退路径, 见其头文件注释),
 // 质量按 PayloadSlots.h 映射表恢复, 客户端不指定。
 bool WorldSimApi::mountPayload(const std::string& vehicle_name, const std::string& socket_name,
                                const std::string& asset_path)

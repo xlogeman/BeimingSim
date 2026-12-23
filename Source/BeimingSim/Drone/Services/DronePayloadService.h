@@ -10,6 +10,8 @@ class UStaticMesh;
  * 不走 RPC 回环（供外设挂载面板 DroneEquipWidget 使用）。
  * 槽位名单/质量/可装清单真源与 RPC 路径共用 PayloadSlots.h。
  * 注意：与 RPC 路径共用同一份槽位组件，两路操作语义一致、状态互通。
+ * 语义分工：游戏侧 UI 只做"装入/卸下"（卸下=外设从场景消失，不生成落体）；
+ * "抛投"（生成独立落体实体）仅由外部 RPC dropPayload/dropAllPayloads 触发。
  */
 class FDronePayloadService
 {
@@ -25,8 +27,8 @@ public:
     /** 单挂载槽位状态（与 getPayloadStatus 契约一致） */
     struct FDroneSlotStatus
     {
-        bool bMounted = false;   // 已挂载（有网格体且挂接中）
-        bool bDropped = false;   // 已投放（网格体还在但已脱离机体）
+        bool bMounted = false;   // 已挂载（槽位有网格体；卸下/抛投后即空挂）
+        bool bCanRestore = false; // 有默认外设缓存（"恢复默认"装入有意义）
         FString AssetName;
         float MassKg = 0.f;
     };
@@ -37,12 +39,12 @@ public:
     /** 读取左右挂架状态（按 PayloadSlots.h 槽位顺序） */
     static void GetSlotStatuses(const AFlyingPawn* Pawn, TArray<FDroneSlotStatus>& OutStatuses);
 
-    /** 卸下（投放）：继承当前速度（ground truth NED→UE 换算，与 RPC 路径同源；
-     *  SimMode 未就绪时回退 Pawn->GetVelocity()）。须在游戏线程调用。 */
-    static bool DropSlot(const AFlyingPawn* Pawn, int32 SlotIndex, FString& Error);
+    /** 卸下：外设从场景中直接消失，槽位清空（不生成落体实体）。
+     *  须在游戏线程调用。 */
+    static bool DismountSlot(const AFlyingPawn* Pawn, int32 SlotIndex, FString& Error);
 
-    /** 装入/恢复：NewMesh 为 nullptr 时保留槽位现有网格体并复位挂接
-     *  （投弹后即恢复原挂载物）；相对变换回退挂载态缓存（见 BeimingPayload）。
+    /** 装入（重新生成语义）：装入 NewMesh；为 nullptr 时装入缓存过的默认网格体
+     *  （恢复出厂挂载）。相对变换回退挂载态缓存（见 BeimingPayload）。
      *  Mesh 资产由调用方 LoadObject（目录条目 AssetPath）。须在游戏线程调用。 */
     static bool MountSlot(AFlyingPawn* Pawn, int32 SlotIndex, UStaticMesh* NewMesh, FString& Error);
 };

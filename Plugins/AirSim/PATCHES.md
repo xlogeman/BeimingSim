@@ -96,7 +96,7 @@ RaycastLidarData 适配器）暂留原地，待 rpclib 升级后再收拢。
 | 文件 | 位置 | 内容 |
 |---|---|---|
 | `Beiming/BeimingRpc.h/.cpp` | 自有文件 | 自有 World 级协议绑定收拢入口（当前 6 条：机型同步 2 条 + 外设挂载 4 条） |
-| `Beiming/BeimingPayload.h/.cpp` | 自有文件 | 外设挂载/投放/状态共享核心（`DropOneSlot`/`MountOneSlot`/`BuildSlotStatusJson`，AIRSIM_API 导出）：WorldSimApi 的 drop/status 改为一行调用；`MountOneSlot`（重新生成语义：reattach 根组件 + 按传入相对变换复位 + 装入网格体 + 关物理 + 按真源表恢复质量）供 mountPayload 协议与游戏侧 DronePayloadService 复用 |
+| `Beiming/BeimingPayload.h/.cpp` | 自有文件 | 外设挂载/卸下/抛投/状态共享核心（`DismountSlot`/`JettisonSlot`/`MountOneSlot`/`HasDefaultMesh`/`BuildSlotStatusJson`，AIRSIM_API 导出）：语义三分——卸下=外设从场景消失（游戏侧 UI）、抛投=生成独立落体实体（开物理、继承速度、永久保留，仅外部 RPC dropPayload）、装入=全新生成不回收旧实体；槽位组件恒挂接机体只切网格体；WorldSimApi 的 drop/status 改为一行调用；`MountOneSlot`（按传入相对变换复位 + 装入网格体 + 按真源表恢复质量，nullptr 回退默认缓存）供 mountPayload 协议与游戏侧 DronePayloadService 复用 |
 | `AirLib/include/api/BeimingRpcBinder.hpp` | 自有文件 | 绑定器注册槽声明（AirLib 侧只加声明） |
 | `PayloadSlots.h` | 自有文件 | 挂载槽位名单真源（socket_left/right）+ 网格体→投放质量(kg)映射表，热切换与 RPC 共用 |
 | `WorldSimApi.*` | 9 处 | getVehicleConfig/resetCameraToSettings（机型同步）、getPayloadStatus/dropPayload/dropAllPayloads/mountPayload（外设面板/单投/全投/挂载） |

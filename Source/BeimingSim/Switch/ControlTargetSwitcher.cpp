@@ -597,10 +597,15 @@ void AControlTargetSwitcher::OpenPayloadPanel(int32 ModelIndex)
         RefreshPayloadPanel();
         return;
     }
-    PayloadWidget->OnDropRequested.AddDynamic(this, &AControlTargetSwitcher::HandlePayloadDrop);
-    PayloadWidget->OnRestoreRequested.AddDynamic(this, &AControlTargetSwitcher::HandlePayloadRestore);
-    PayloadWidget->OnMountRequested.AddDynamic(this, &AControlTargetSwitcher::HandlePayloadMount);
-    PayloadWidget->OnCloseRequested.AddDynamic(this, &AControlTargetSwitcher::HandlePayloadClose);
+    // 委托只绑定一次：PayloadWidget 跨开关复用，重复 AddDynamic 会触发
+    // TMulticastScriptDelegate 的 Ensure（同一委托重复加入调用列表）
+    if (!PayloadWidget->OnDropRequested.IsAlreadyBound(this, &AControlTargetSwitcher::HandlePayloadDrop))
+    {
+        PayloadWidget->OnDropRequested.AddDynamic(this, &AControlTargetSwitcher::HandlePayloadDrop);
+        PayloadWidget->OnRestoreRequested.AddDynamic(this, &AControlTargetSwitcher::HandlePayloadRestore);
+        PayloadWidget->OnMountRequested.AddDynamic(this, &AControlTargetSwitcher::HandlePayloadMount);
+        PayloadWidget->OnCloseRequested.AddDynamic(this, &AControlTargetSwitcher::HandlePayloadClose);
+    }
     PayloadWidget->OpenPanel(ModelName);
     RefreshPayloadPanel();
 }
@@ -627,6 +632,7 @@ void AControlTargetSwitcher::RefreshPayloadPanel()
 
     TArray<FString> StatusTexts;
     TArray<bool> MountedFlags;
+    TArray<bool> RestoreFlags;
     for (const FDronePayloadService::FDroneSlotStatus& Status : Statuses)
     {
         FString Text;
@@ -638,18 +644,16 @@ void AControlTargetSwitcher::RefreshPayloadPanel()
         {
             Text = FString::Printf(TEXT("已挂载: %s (%.1f kg)"), *Status.AssetName, Status.MassKg);
         }
-        else if (Status.bDropped)
-        {
-            Text = FString::Printf(TEXT("已投放: %s"), *Status.AssetName);
-        }
         else
         {
+            // 卸下/抛投后槽位即空挂（外设已不在飞机上）
             Text = TEXT("空挂");
         }
         StatusTexts.Add(Text);
         MountedFlags.Add(Status.bMounted);
+        RestoreFlags.Add(Status.bCanRestore);
     }
-    PayloadWidget->RefreshStatus(StatusTexts, MountedFlags);
+    PayloadWidget->RefreshStatus(StatusTexts, MountedFlags, RestoreFlags);
 
     // 可装外设清单（来自 PayloadSlots.h 真源，质量一并展示）
     TArray<FDronePayloadService::FDronePayloadItem> Items;
@@ -667,13 +671,14 @@ void AControlTargetSwitcher::RefreshPayloadPanel()
 void AControlTargetSwitcher::HandlePayloadDrop(int32 SlotIndex)
 {
     FString Error;
-    if (FDronePayloadService::DropSlot(FindDronePawn(), SlotIndex, Error))
+    // 卸下语义：外设从场景中消失，槽位清空（不生成落体；抛投仅由外部 RPC 触发）
+    if (FDronePayloadService::DismountSlot(FindDronePawn(), SlotIndex, Error))
     {
-        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 挂架 %d 已投放"), SlotIndex);
+        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 挂架 %d 已卸下"), SlotIndex);
     }
     else
     {
-        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 挂架 %d 投放失败: %s"), SlotIndex, *Error);
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 挂架 %d 卸下失败: %s"), SlotIndex, *Error);
     }
     RefreshPayloadPanel();
 }
@@ -681,13 +686,14 @@ void AControlTargetSwitcher::HandlePayloadDrop(int32 SlotIndex)
 void AControlTargetSwitcher::HandlePayloadRestore(int32 SlotIndex)
 {
     FString Error;
+    // 恢复默认 = 装入缓存过的默认网格体（重新生成语义）
     if (FDronePayloadService::MountSlot(FindDronePawn(), SlotIndex, nullptr, Error))
     {
-        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 挂架 %d 已复位挂接"), SlotIndex);
+        UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 挂架 %d 已装入默认外设"), SlotIndex);
     }
     else
     {
-        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 挂架 %d 复位失败: %s"), SlotIndex, *Error);
+        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 挂架 %d 恢复默认失败: %s"), SlotIndex, *Error);
     }
     RefreshPayloadPanel();
 }

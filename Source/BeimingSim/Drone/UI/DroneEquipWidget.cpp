@@ -22,7 +22,7 @@ namespace
 {
     // 挂架卡片配色：装备区同款蓝底
     const FLinearColor SlotCardBg(0.07f, 0.09f, 0.15f, 0.55f);
-    const FLinearColor SectionOutline(0.30f, 0.36f, 0.48f, 0.45f);
+    const FLinearColor SlotSectionOutline(0.30f, 0.36f, 0.48f, 0.45f);
     constexpr float CardRadius = 10.f;
     constexpr int32 kSlotCount = 2; // 左/右挂架（与 PayloadSlots.h 槽位顺序一致）
 }
@@ -142,7 +142,7 @@ UBorder* UDroneEquipWidget::MakeSlotCard(const FString& Title, int32 SlotIndex)
 {
     const FString CardName = FString::Printf(TEXT("SlotCard%d"), SlotIndex);
     UBorder* Card = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), *CardName);
-    Card->SetBrush(FSlateRoundedBoxBrush(SlotCardBg, CardRadius, SectionOutline, 1.f));
+    Card->SetBrush(FSlateRoundedBoxBrush(SlotCardBg, CardRadius, SlotSectionOutline, 1.f));
     Card->SetPadding(FMargin(12.f, 10.f));
 
     UVerticalBox* Col = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass());
@@ -158,10 +158,10 @@ UBorder* UDroneEquipWidget::MakeSlotCard(const FString& Title, int32 SlotIndex)
 
     UHorizontalBox* BtnRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
     {
-        // "卸下"：投放挂载物（红色危险操作；ParamB 传 -1 占位）
+        // "卸下"：外设从场景中消失，槽位清空（红色危险操作；ParamB 传 -1 占位）
         auto DropAction = CreateWidget<UDroneEquipActionWidget>(this, UDroneEquipActionWidget::StaticClass());
         DropAction->SetupAction(SlotIndex, INDEX_NONE, TEXT("卸下"),
-            TEXT("投放挂载物（继承当前速度，实体留在现场）"), /*bPrimary*/ false, /*bDanger*/ true);
+            TEXT("卸下外设（外设从场景中消失，不生成落体；抛投仅由外部协议触发）"), /*bPrimary*/ false, /*bDanger*/ true);
         DropAction->OnAction.AddDynamic(this, &UDroneEquipWidget::HandleDropAction);
         UHorizontalBoxSlot* DropSlot = BtnRow->AddChildToHorizontalBox(DropAction);
         DropSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -170,10 +170,10 @@ UBorder* UDroneEquipWidget::MakeSlotCard(const FString& Title, int32 SlotIndex)
         SlotDropActions[SlotIndex] = DropAction;
     }
     {
-        // "恢复默认"：保留现有网格体并复位挂接关系
+        // "恢复默认"：装入缓存过的默认外设（重新生成语义，不回收卸下的实体）
         auto RestoreAction = CreateWidget<UDroneEquipActionWidget>(this, UDroneEquipActionWidget::StaticClass());
         RestoreAction->SetupAction(SlotIndex, INDEX_NONE, TEXT("恢复默认"),
-            TEXT("复位挂接关系（投弹后即恢复原挂载物）"), /*bPrimary*/ false);
+            TEXT("装入蓝图默认外设（全新生成一件）"), /*bPrimary*/ false);
         RestoreAction->OnAction.AddDynamic(this, &UDroneEquipWidget::HandleRestoreAction);
         UHorizontalBoxSlot* RestoreSlot = BtnRow->AddChildToHorizontalBox(RestoreAction);
         RestoreSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
@@ -204,14 +204,16 @@ void UDroneEquipWidget::OpenPanel(const FString& InModelName)
     bOpen = true;
 }
 
-void UDroneEquipWidget::RefreshStatus(const TArray<FString>& InStatusTexts, const TArray<bool>& InMountedFlags)
+void UDroneEquipWidget::RefreshStatus(const TArray<FString>& InStatusTexts, const TArray<bool>& InMountedFlags,
+    const TArray<bool>& InRestoreFlags)
 {
     for (int32 i = 0; i < kSlotCount; ++i)
     {
         const FString Text = InStatusTexts.IsValidIndex(i) ? InStatusTexts[i] : TEXT("槽位不存在");
         const bool bMounted = InMountedFlags.IsValidIndex(i) && InMountedFlags[i];
-        // 有内容（已挂载或已投放残留）才可"恢复默认"；空挂时恢复无意义
-        const bool bHasContent = Text != TEXT("空挂");
+        // "恢复默认"可用性由服务侧给出（有当前网格体或卸下前登记过默认缓存）；
+        // 从未挂载过的槽位恢复无意义
+        const bool bCanRestore = InRestoreFlags.IsValidIndex(i) && InRestoreFlags[i];
 
         if (SlotStatusLabels.IsValidIndex(i) && SlotStatusLabels[i])
         {
@@ -229,7 +231,7 @@ void UDroneEquipWidget::RefreshStatus(const TArray<FString>& InStatusTexts, cons
         {
             if (UButton* RootBtn = Cast<UButton>(SlotRestoreActions[i]->GetRootWidget()))
             {
-                RootBtn->SetIsEnabled(bHasContent);
+                RootBtn->SetIsEnabled(bCanRestore);
             }
         }
     }
