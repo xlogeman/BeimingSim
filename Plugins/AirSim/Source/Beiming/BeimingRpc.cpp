@@ -55,8 +55,8 @@ namespace
             return get_world_api()->getPayloadStatus(vehicle_name);
         });
 
-        server.bind("simDropPayload", [get_world_api](const std::string& vehicle_name, const std::string& socket_name, float mass) -> bool {
-            return get_world_api()->dropPayload(vehicle_name, socket_name, mass);
+        server.bind("simDropPayload", [get_world_api](const std::string& vehicle_name, const std::string& socket_name) -> bool {
+            return get_world_api()->dropPayload(vehicle_name, socket_name);
         });
     }
 }

@@ -12,4 +12,18 @@ namespace AirSimPayload
 {
     static const TCHAR* kSlotNames[] = { TEXT("socket_left"), TEXT("socket_right") };
     static const int32 kSlotCount = sizeof(kSlotNames) / sizeof(kSlotNames[0]);
+
+    // BEIMING patch: 网格体名 → 投放质量 (kg) 真源。
+    // 质量由服务端按挂载的静态网格体判定, 客户端不指定;
+    // 表中未登记的网格体 (含临时占位 cube) 默认 1 kg。
+    // 新增外设时在此追加一行。
+    struct PayloadMeshMass
+    {
+        const TCHAR* mesh_name;
+        float mass_kg;
+    };
+    static const PayloadMeshMass kMeshMasses[] = {
+        { TEXT("Cube"), 1.0f }, // 占位网格体, 后续按真实外设资产替换
+    };
+    static const int32 kMeshMassCount = sizeof(kMeshMasses) / sizeof(kMeshMasses[0]);
 }

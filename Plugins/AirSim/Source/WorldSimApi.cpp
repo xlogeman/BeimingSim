@@ -1064,8 +1064,9 @@ std::string WorldSimApi::getPayloadStatus(const std::string& vehicle_name) const
 // AirSim 运动学驱动 Pawn (GetVelocity 不可靠), 须取 ground truth
 // kinematics 的 NED 线速度换算到 UE (fromGlobalNed(zero+vel) 与
 // fromGlobalNed(zero) 之差即纯速度向量变换, 含轴翻转与米→厘米)。
+// 投放质量由服务端按挂载网格体查 PayloadSlots.h 映射表, 客户端不指定。
 // 质量/脱落等组件操作须在游戏线程执行。
-bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string& socket_name, float mass)
+bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string& socket_name)
 {
     PawnSimApi* vehicle_sim_api = simmode_->getVehicleSimApi(vehicle_name);
     if (!vehicle_sim_api)
@@ -1098,7 +1099,7 @@ bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string
     // 可能崩溃 UE), lambda 内记错误消息, 调用返回后在 RPC 线程抛出
     std::string error;
 
-    UAirBlueprintLib::RunCommandOnGameThread([pawn, socket_name, slot_name, mass, ue_velocity, &dropped, &error]() {
+    UAirBlueprintLib::RunCommandOnGameThread([pawn, socket_name, slot_name, ue_velocity, &dropped, &error]() {
         TArray<UStaticMeshComponent*> comps;
         pawn->GetComponents<UStaticMeshComponent>(comps);
         UStaticMeshComponent* slot = nullptr;
@@ -1117,9 +1118,17 @@ bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string
             return;
         }
 
+        // 投放质量按挂载网格体查 PayloadSlots.h 映射表 (kg), 未登记默认 1 kg;
         // 先设质量再开物理: 开物理瞬间质量即生效, 避免用默认密度算碰撞冲量
-        if (mass > 0)
-            slot->SetMassOverrideInKg(NAME_None, mass, true);
+        float mass = AirSimPayload::kMeshMasses[0].mass_kg;
+        const FString mesh_name = slot->GetStaticMesh()->GetName();
+        for (int32 i = 0; i < AirSimPayload::kMeshMassCount; ++i) {
+            if (mesh_name == AirSimPayload::kMeshMasses[i].mesh_name) {
+                mass = AirSimPayload::kMeshMasses[i].mass_kg;
+                break;
+            }
+        }
+        slot->SetMassOverrideInKg(NAME_None, mass, true);
         slot->DetachFromComponent(FDetachmentTransformRules(
             EDetachmentRule::KeepWorld, EDetachmentRule::KeepWorld, EDetachmentRule::KeepWorld, true));
         slot->SetSimulatePhysics(true);
