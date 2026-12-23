@@ -1122,7 +1122,8 @@ int WorldSimApi::dropAllPayloads(const std::string& vehicle_name)
 // BEIMING patch: 挂载外设到槽位 (重新生成语义: 装入永远是全新生成,
 // 不回收之前抛出/卸下的实体)。asset_path 为 /Game/... 网格体资产路径,
 // 空串 = 装入缓存过的默认网格体 (恢复出厂挂载, 无缓存时回退槽位当前网格体);
-// 槽位相对变换由 BeimingPayload 复位 (缓存回退路径, 见其头文件注释),
+// 槽位相对变换传 Identity, 沿用槽位当前相对变换 (由 DroneAppearanceApplier
+// 按当前机型蓝图同步, 见 BeimingPayload 头文件注释),
 // 质量按 PayloadSlots.h 映射表恢复, 客户端不指定。
 bool WorldSimApi::mountPayload(const std::string& vehicle_name, const std::string& socket_name,
                                const std::string& asset_path)

@@ -44,7 +44,8 @@ public:
     static bool DismountSlot(const AFlyingPawn* Pawn, int32 SlotIndex, FString& Error);
 
     /** 装入（重新生成语义）：装入 NewMesh；为 nullptr 时装入缓存过的默认网格体
-     *  （恢复出厂挂载）。相对变换回退挂载态缓存（见 BeimingPayload）。
-     *  Mesh 资产由调用方 LoadObject（目录条目 AssetPath）。须在游戏线程调用。 */
+     *  （恢复出厂挂载）。相对变换沿用槽位当前值（由 DroneAppearanceApplier
+     *  按当前机型蓝图同步）。Mesh 资产由调用方 LoadObject（目录条目 AssetPath）。
+     *  须在游戏线程调用。 */
     static bool MountSlot(AFlyingPawn* Pawn, int32 SlotIndex, UStaticMesh* NewMesh, FString& Error);
 };

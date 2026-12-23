@@ -23,7 +23,7 @@ class UStaticMesh;
 struct AIRSIM_API FBeimingPayload
 {
     /** 单槽位卸下（外设从场景消失）：清空槽位网格体/材质/可见性并清除质量覆盖。
-     *  卸下前记录挂载态相对变换与默认网格体缓存，供后续装入回退。
+     *  卸下前登记默认网格体缓存，供后续装入回退（恢复出厂挂载）。
      *  槽位无网格体时返回 false 并记 Error。 */
     static bool DismountSlot(const APawn* Pawn, const FName& SlotName, const FString& SocketName, FString& Error);
 
@@ -35,9 +35,10 @@ struct AIRSIM_API FBeimingPayload
     static bool JettisonSlot(const APawn* Pawn, const FName& SlotName, const FString& SocketName,
                              const FVector& UeVelocity, FString& Error);
 
-    /** 单槽位装入（重新生成语义）：槽位组件保持挂接，装入 NewMesh 并按
-     *  RelativeTransform 复位。RelativeTransform 传源蓝图槽位的相对变换
-     *  即"BP 里怎么设就什么样"；传 Identity 则回退"卸下/抛投前挂载态"缓存。
+    /** 单槽位装入（重新生成语义）：槽位组件保持挂接，装入 NewMesh。
+     *  RelativeTransform 传源蓝图槽位的相对变换时按传入值复位
+     *  （"BP 里怎么设就什么样"，RPC 挂载路径）；传 Identity 则沿用槽位
+     *  当前相对变换（由 DroneAppearanceApplier 按当前机型蓝图同步）。
      *  NewMesh 为 nullptr 时装入缓存过的默认网格体（恢复出厂挂载）；
      *  既无 NewMesh 也无默认缓存时回退槽位当前网格体（未卸下过的槽位即蓝图默认）。
      *  质量按装入网格体查 PayloadSlots.h 映射表恢复（kg, 未登记默认 1）。

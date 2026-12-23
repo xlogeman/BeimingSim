@@ -13,27 +13,12 @@
 
 namespace
 {
-    // 槽位"最近一次挂载态"相对变换缓存: 卸下/抛投清槽前记录挂接中的相对变换,
-    // 装入路径 (拿不到机型蓝图源实例) 据此复位; 游戏侧服务可直接传
-    // 蓝图源实例的变换, 传 Identity 则回退本缓存。仅游戏线程读写。
-    // 键用弱指针, 热切换重建 Pawn 后自动失效清理。
-    TMap<TWeakObjectPtr<const UStaticMeshComponent>, FTransform> GLastMountedTransforms;
-
     // 槽位默认网格体缓存: 卸下/抛投清槽前登记 (每槽位只记首次观察到的),
     // 装入传 nullptr 网格体时回退 (恢复出厂挂载)。键用弱指针随 Pawn 重建失效。
+    // 注: 槽位相对变换不再缓存——槽位组件恒挂接且由 DroneAppearanceApplier
+    // 按当前机型蓝图同步, 装入传 Identity 直接沿用组件当前相对变换,
+    // 缓存会跨机型串位 (旧机型坐标套到新机型上)。
     TMap<TWeakObjectPtr<const UStaticMeshComponent>, TObjectPtr<UStaticMesh>> GDefaultMeshes;
-
-    void RememberMountedTransform(const UStaticMeshComponent* Slot)
-    {
-        for (auto It = GLastMountedTransforms.CreateIterator(); It; ++It)
-        {
-            if (It.Key().IsStale())
-            {
-                It.RemoveCurrent();
-            }
-        }
-        GLastMountedTransforms.Add(Slot, Slot->GetRelativeTransform());
-    }
 
     void RememberDefaultMesh(const UStaticMeshComponent* Slot)
     {
@@ -48,16 +33,6 @@ namespace
         {
             GDefaultMeshes.Add(Slot, Slot->GetStaticMesh());
         }
-    }
-
-    // 取缓存的挂载态变换; 无缓存时回退 Slot 当前相对变换 (未卸下过的槽位即蓝图默认)
-    FTransform GetMountedTransform(const UStaticMeshComponent* Slot)
-    {
-        if (const FTransform* Cached = GLastMountedTransforms.Find(Slot))
-        {
-            return *Cached;
-        }
-        return Slot->GetRelativeTransform();
     }
 
     // 按组件名在 Pawn 上查找挂载槽位（与 WorldSimApi/DroneAppearanceApplier 同一匹配规则）
@@ -97,11 +72,11 @@ namespace
         return 1.0f;
     }
 
-    // 清空槽位（卸下/抛投共用）：外设从飞机上消失。清槽前先记挂载态变换与默认网格体。
-    // 槽位组件本身保持挂接在机体上，仅清网格体/材质/可见性并清除质量覆盖。
+    // 清空槽位（卸下/抛投共用）：外设从飞机上消失。清槽前登记默认网格体缓存。
+    // 槽位组件本身保持挂接在机体上，仅清网格体/材质/可见性并清除质量覆盖；
+    // 相对变换不动（始终是当前机型蓝图同步的挂载位）。
     void ClearSlot(UStaticMeshComponent* Slot)
     {
-        RememberMountedTransform(Slot);
         RememberDefaultMesh(Slot);
         Slot->SetStaticMesh(nullptr);
         Slot->OverrideMaterials.Reset();
@@ -236,12 +211,13 @@ bool FBeimingPayload::MountOneSlot(APawn* Pawn, const FName& SlotName, const FSt
         Slot->SetSimulatePhysics(false);
         Slot->AttachToComponent(Pawn->GetRootComponent(), FAttachmentTransformRules::KeepRelativeTransform);
     }
-    // 复位相对变换: 调用方传 Identity 时回退"卸下/抛投前挂载态"缓存;
-    // 游戏侧服务可直接传蓝图源实例槽位的变换（BP 里怎么设就什么样）。
-    const FTransform EffectiveTransform = RelativeTransform.Equals(FTransform::Identity)
-                                              ? GetMountedTransform(Slot)
-                                              : RelativeTransform;
-    Slot->SetRelativeTransform(EffectiveTransform);
+    // 相对变换: 调用方传蓝图源实例槽位变换时按传入值复位（RPC 挂载路径）;
+    // 传 Identity 则沿用组件当前相对变换——槽位恒挂接且由 DroneAppearanceApplier
+    // 按当前机型蓝图同步, 该值就是当前机型的挂载位（不缓存, 缓存会跨机型串位）。
+    if (!RelativeTransform.Equals(FTransform::Identity))
+    {
+        Slot->SetRelativeTransform(RelativeTransform);
+    }
     // 装入网格体优先级: 显式 NewMesh > 默认网格体缓存（恢复出厂挂载）> 槽位现有网格体。
     // 装入永远是重新生成语义: 绝不回收卸下/抛出的旧实体。
     UStaticMesh* EffectiveMesh = NewMesh;
@@ -259,11 +235,11 @@ bool FBeimingPayload::MountOneSlot(APawn* Pawn, const FName& SlotName, const FSt
     Slot->SetStaticMesh(EffectiveMesh);
     Slot->OverrideMaterials.Reset();
     Slot->SetVisibility(EffectiveMesh != nullptr, true);
+    Slot->SetHiddenInGame(false, true); // 防御: 与抛投路径一致, 排除运行期被隐藏
     if (EffectiveMesh)
     {
         // 挂载即恢复该外设的登记质量（与抛投用同一张真源表）
         Slot->SetMassOverrideInKg(NAME_None, ResolveMeshMass(EffectiveMesh), true);
-        RememberMountedTransform(Slot);
     }
     Slot->MarkRenderStateDirty();
     return true;

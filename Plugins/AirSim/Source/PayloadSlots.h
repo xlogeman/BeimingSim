@@ -14,12 +14,12 @@ namespace AirSimPayload
     static const TCHAR* kSlotNames[] = { TEXT("socket_left"), TEXT("socket_right") };
     static const int32 kSlotCount = sizeof(kSlotNames) / sizeof(kSlotNames[0]);
 
-    // BEIMING patch: 网格体名 → 投放质量 (kg) 真源。
+    // BEIMING patch: 网格体名 → 质量 (kg) 真源。
     // 质量由服务端按挂载的静态网格体判定, 客户端不指定;
-    // 表中未登记的网格体 (含临时占位 cube) 默认 1 kg。
+    // 表中未登记的网格体默认 1 kg。
     // display_name/asset_path 供游戏侧外设挂载 UI (DronePayloadService) 展示与
     // 装入: asset_path 为可 LoadObject 的网格体资产路径, 空串表示不进可装清单。
-    // 新增外设时在此追加一行。
+    // 武器网格体资产统一放在 /Game/Weapon/ 下, 新增外设时在此追加一行。
     struct PayloadMeshMass
     {
         const TCHAR* mesh_name;
@@ -28,7 +28,7 @@ namespace AirSimPayload
         const TCHAR* asset_path;   // /Game/... 资产路径, 空串 = 不进可装清单
     };
     static const PayloadMeshMass kMeshMasses[] = {
-        { TEXT("Cube"), 1.0f, TEXT("测试载荷"), TEXT("/Engine/BasicShapes/Cube.Cube") }, // 占位网格体, 后续按真实外设资产替换
+        { TEXT("default"), 1.0f, TEXT("测试载荷"), TEXT("/Game/Weapon/default.default") }, // 默认挂载物, 后续按真实武器资产替换
     };
     static const int32 kMeshMassCount = sizeof(kMeshMasses) / sizeof(kMeshMasses[0]);
 }

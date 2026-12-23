@@ -136,17 +136,19 @@ void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWor
                 FAttachmentTransformRules::KeepRelativeTransform);
         }
 
-        if (SourceSlot && SourceSlot->GetStaticMesh())
+        if (SourceSlot)
         {
-            LiveSlot->SetStaticMesh(SourceSlot->GetStaticMesh());
+            // 相对变换无条件复制（含空槽）: 槽位三机型共用同一 Pawn 组件,
+            // 且装入语义是"沿用槽位当前变换", 变换不同步会串成其它机型的挂载位
             LiveSlot->SetRelativeTransform(SourceSlot->GetRelativeTransform());
-            LiveSlot->SetVisibility(SourceSlot->IsVisible(), true);
+            LiveSlot->SetStaticMesh(SourceSlot->GetStaticMesh());
+            LiveSlot->SetVisibility(SourceSlot->IsVisible() && SourceSlot->GetStaticMesh() != nullptr, true);
             LiveSlot->OverrideMaterials = SourceSlot->OverrideMaterials;
             LiveSlot->MarkRenderStateDirty();
         }
         else
         {
-            // 源蓝图该槽位为空：清空并隐藏
+            // 活 Pawn 上存在而源蓝图没有该槽位组件: 清空并隐藏
             LiveSlot->SetStaticMesh(nullptr);
             LiveSlot->SetVisibility(false, true);
         }
