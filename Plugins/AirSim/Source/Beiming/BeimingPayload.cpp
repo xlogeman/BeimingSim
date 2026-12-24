@@ -219,7 +219,11 @@ void FBeimingPayload::BuildSlotStatusJson(const APawn* Pawn, const FString& Vehi
             json << ",";
         }
         first_slot = false;
-        json << "{\"name\":\"" << TCHAR_TO_UTF8(*slot_name.ToString()) << "\","
+        // 槽位名直接取真源表字面量上报, 不经 FName: FName 比较不分大小写
+        // 但保留首次注册拼写, 若 BP 组件先以 "Socket_left" 注册, ToString
+        // 会吐出大写, 与 dropPayload 的精确字符串比较矛盾 (PIE/打包的 FName
+        // 注册顺序不同, 编辑器下侥幸一致而打包翻车)
+        json << "{\"name\":\"" << TCHAR_TO_UTF8(AirSimPayload::kSlotNames[i]) << "\","
              << "\"mounted\":" << (mounted ? "true" : "false") << ","
              << "\"asset\":\"" << (mesh ? TCHAR_TO_UTF8(*mesh->GetName()) : "") << "\","
              << "\"mass\":" << mass << ","

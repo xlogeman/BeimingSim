@@ -1048,10 +1048,13 @@ bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string
     if (!vehicle_sim_api)
         throw std::invalid_argument("Vehicle '" + vehicle_name + "' is not available");
 
-    // 槽位名必须来自 PayloadSlots.h 名单 (防手滑传 "left" 之类)
+    // 槽位名必须来自 PayloadSlots.h 名单 (防手滑传 "left" 之类); 大小写
+    // 不敏感比较: 客户端回传的名字可能因 FName 首注册拼写/BP 组件命名而
+    // 与真源表大小写不一致 (PIE 与打包注册顺序不同, 编辑器下侥幸一致)
     bool name_valid = false;
     for (int32 i = 0; i < AirSimPayload::kSlotCount; ++i) {
-        if (socket_name == TCHAR_TO_UTF8(AirSimPayload::kSlotNames[i])) {
+        if (FString(UTF8_TO_TCHAR(socket_name.c_str()))
+                .Equals(AirSimPayload::kSlotNames[i], ESearchCase::IgnoreCase)) {
             name_valid = true;
             break;
         }
@@ -1132,10 +1135,11 @@ bool WorldSimApi::mountPayload(const std::string& vehicle_name, const std::strin
     if (!vehicle_sim_api)
         throw std::invalid_argument("Vehicle '" + vehicle_name + "' is not available");
 
-    // 槽位名必须来自 PayloadSlots.h 名单 (与 dropPayload 同规则)
+    // 槽位名必须来自 PayloadSlots.h 名单 (与 dropPayload 同规则, 大小写不敏感)
     bool name_valid = false;
     for (int32 i = 0; i < AirSimPayload::kSlotCount; ++i) {
-        if (socket_name == TCHAR_TO_UTF8(AirSimPayload::kSlotNames[i])) {
+        if (FString(UTF8_TO_TCHAR(socket_name.c_str()))
+                .Equals(AirSimPayload::kSlotNames[i], ESearchCase::IgnoreCase)) {
             name_valid = true;
             break;
         }
