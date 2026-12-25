@@ -90,3 +90,29 @@ dotnet "D:\UE_5.8\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.dll" `
 - MSBuild 增量判断偶尔失灵（源码变了却跳过），怀疑没生效就核对
   `lib\x64\Release\AirLib.lib` 的修改时间，或直接 `/t:Rebuild`
 - 只改 UE 模块源码（`Source/AirSim/`、`Source/BeimingSim/`）则无需此流程，正常编译即可
+
+## 打包版黑屏/画面异常排查（本地缓存重置）
+
+症状：打包版地面站取图全黑/全零像素（尺寸正确、RPC 正常），但编辑器（含 `-game` 模式）一切正常；
+且回退到任何旧提交重打包都复现、日志无任何报错。
+这说明坏的不是代码，而是本地打包环境的持久化缓存——cook 产物复用了被污染的缓存，
+编辑器不依赖这批缓存所以不受影响。2026-12-25 曾发生过一次（根因：项目 DerivedDataCache 或
+打包目录 Saved 中 2026-12-24 后被污染的持久化状态）。
+
+处理办法：删除以下三处后重新打包（按顺序，代价从低到高）：
+
+```powershell
+cd D:\A_Code\MyProject\BeimingSim
+
+# 1. 打包目录累积的运行时配置（重建快，几乎无代价）
+Remove-Item -Recurse -Force Windows\BeimingSim\Saved
+
+# 2. 上次打包的中间产物（重建快）
+Remove-Item -Recurse -Force Saved\StagedBuilds
+
+# 3. 项目 cook 缓存（删了下次全量 cook 明显变慢，属正常，只在疑难时删）
+Remove-Item -Recurse -Force DerivedDataCache
+```
+
+然后正常打包（RunUAT BuildCookRun）。三处都不需要每次打包都删——只在出现上述症状时作为
+重置手段使用；如果删 1、2 后恢复正常就停手，不必删 DDC。

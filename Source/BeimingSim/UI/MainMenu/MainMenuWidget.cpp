@@ -347,7 +347,7 @@ void UMainMenuWidget::SetOverlayMode()
 
 void UMainMenuWidget::OnSettingsClicked()
 {
-    // 切换到设置页（程序级设置：显示模式/分辨率/垂直同步/帧率/画质），旧页渐隐新页渐显
+    // 切换到设置页（程序级设置：音频/操作等），旧页渐隐新页渐显
     if (SettingsPage)
     {
         StartPageFade(Switcher->GetActiveWidget(), SettingsPage);

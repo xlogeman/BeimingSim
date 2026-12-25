@@ -18,7 +18,7 @@ class UWidgetSwitcher;
  * 由 AMainMenuGameMode 在 MainMenu 地图 BeginPlay 时创建并加入视口。
  *
  * 按钮：进入仿真（OpenLevel 跳转仿真地图）/ 设置 / 开发者信息 / 退出仿真。
- * 设置页为程序级设置（显示模式/分辨率/垂直同步/帧率/画质，见 MainMenuSettingsWidget，
+ * 设置页为程序级设置（音频/操作等，见 MainMenuSettingsWidget，
  * WidgetSwitcher 第 2 页）；开发者信息为说明面板占位（WidgetSwitcher 第 1 页）。
  */
 UCLASS()
