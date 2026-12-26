@@ -11,16 +11,17 @@
 bool FSimSettingsDeviceService::AddVehicleSensor(const FString& VehicleName,
     const FString& SensorName, int32 SensorType, const TArray<FSimSettingParam>& Params)
 {
+    const auto Root = Repository.LoadSettingsRoot();
+    return Root && StageAddVehicleSensor(Root, VehicleName, SensorName, SensorType, Params) && Repository.PersistRoot(Root);
+}
+
+bool FSimSettingsDeviceService::StageAddVehicleSensor(const TSharedPtr<FJsonObject>& Root,
+    const FString& VehicleName,
+    const FString& SensorName, int32 SensorType, const TArray<FSimSettingParam>& Params)
+{
     if (VehicleName.IsEmpty() || SensorName.IsEmpty() || SensorType <= 0)
     {
         UE_LOG(LogTemp, Warning, TEXT("SimConfig: 添加设备参数无效（载具/设备名/类型）"));
-        return false;
-    }
-
-    const TSharedPtr<FJsonObject> Root = Repository.LoadSettingsRoot();
-    if (!Root)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 添加设备失败，无法读取 %s"), *Repository.GetSettingsFilePath());
         return false;
     }
 
@@ -50,32 +51,23 @@ bool FSimSettingsDeviceService::AddVehicleSensor(const FString& VehicleName,
         FSimSettingsRepository::ApplyParamToObject(Param, *SensorObj);
     }
     Sensors->SetField(SensorName, MakeShared<FJsonValueObject>(SensorObj));
-
-    FString OutText;
-    FSimSettingsRepository::SerializeSettings(Root, OutText);
-
-    if (!Repository.PersistSettingsText(OutText))
-    {
-        return false;
-    }
-    UE_LOG(LogTemp, Log, TEXT("SimConfig: 载具 %s 新增设备 %s（类型 %d，%d 个参数），落盘完成，由调用方热生效"),
-        *VehicleName, *SensorName, SensorType, Template.Num());
     return true;
 }
 
 bool FSimSettingsDeviceService::AddVehicleCamera(const FString& VehicleName,
     const FString& CameraName, int32 ImageType, const TArray<FSimSettingParam>& Params)
 {
+    const auto Root = Repository.LoadSettingsRoot();
+    return Root && StageAddVehicleCamera(Root, VehicleName, CameraName, ImageType, Params) && Repository.PersistRoot(Root);
+}
+
+bool FSimSettingsDeviceService::StageAddVehicleCamera(const TSharedPtr<FJsonObject>& Root,
+    const FString& VehicleName,
+    const FString& CameraName, int32 ImageType, const TArray<FSimSettingParam>& Params)
+{
     if (VehicleName.IsEmpty() || CameraName.IsEmpty())
     {
         UE_LOG(LogTemp, Warning, TEXT("SimConfig: 添加相机参数无效（载具/相机名）"));
-        return false;
-    }
-
-    const TSharedPtr<FJsonObject> Root = Repository.LoadSettingsRoot();
-    if (!Root)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 添加相机失败，无法读取 %s"), *Repository.GetSettingsFilePath());
         return false;
     }
 
@@ -133,16 +125,6 @@ bool FSimSettingsDeviceService::AddVehicleCamera(const FString& VehicleName,
     CameraObj->SetArrayField(TEXT("CaptureSettings"),
         { MakeShared<FJsonValueObject>(Capture) });
     Cameras->SetField(CameraName, MakeShared<FJsonValueObject>(CameraObj));
-
-    FString OutText;
-    FSimSettingsRepository::SerializeSettings(Root, OutText);
-
-    if (!Repository.PersistSettingsText(OutText))
-    {
-        return false;
-    }
-    UE_LOG(LogTemp, Log, TEXT("SimConfig: 载具 %s 新增相机 %s（ImageType %d），落盘完成，由调用方热生效"),
-        *VehicleName, *CameraName, ImageType);
     return true;
 }
 

@@ -73,6 +73,9 @@ public:
      */
     void GetEntryParams(const FSimSettingsEntry& Entry, TArray<FSimSettingParam>& OutParams) const;
 
+    /** 返回值表示是否已落盘。已落盘但运行时应用失败时，Error 给出提示。 */
+    bool SaveEdits(class FSimSettingsEditSession& Session, FString& Error);
+
     /**
      * 写回某个条目的参数（只落盘不生效），成功后联动把外观切到面板关联机型；
      * 生效由调用方调 ApplySavedSettingsHot 统一热换装。

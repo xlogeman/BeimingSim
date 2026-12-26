@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
 #include "Config/Types/SimSettingsTypes.h"
+#include "Config/Services/SimSettingsEditSession.h"
 #include "Config/UI/SimSettingsParamRowWidget.h"
 #include "Types/SlateEnums.h"
 #include "SimSettingsWidget.generated.h"
@@ -51,7 +52,7 @@ public:
     void TogglePanel();
 
     /** 收起面板（机型菜单关闭时联动调用） */
-    void ClosePanel() { bOpen = false; }
+    void ClosePanel() { if (bOpen) TogglePanel(); }
 
     /** 面板是否处于展开状态（ESC 关闭逻辑用） */
     bool IsOpen() const { return bOpen; }
@@ -82,7 +83,7 @@ private:
     void AddTabButtons(UVerticalBox* FixedArea);
     /** 切换选项卡（0 参数配置 / 1 添加设备），同步内容区与"保存"行显隐 */
     void SetActiveTab(int32 Index);
-    /** 按当前选中条目重建参数键值行（有暂存修改时以暂存值覆盖显示，见 PendingEdits） */
+    /** 按当前选中条目重建参数键值行（有暂存修改时以暂存值覆盖显示，见 EditSession） */
     void RebuildParamRows();
     /** 重新拉取当前生效 settings 文件的条目列表并重建下拉框选项（文件可能已被切换/外部编辑） */
     void ReloadEntryList();
@@ -96,7 +97,7 @@ private:
      */
     bool CollectEditedParams(TArray<FSimSettingParam>& OutParams) const;
     /**
-     * 把当前条目的未保存修改暂存到 PendingEdits（切换条目/保存前调用，保证多条目
+     * 把当前条目的未保存修改暂存到 EditSession（切换条目/保存前调用，保证多条目
      * 修改一次"保存并重建"全部落盘）。无实际修改时不暂存
      */
     void StashCurrentEntryEdits();
@@ -170,37 +171,7 @@ private:
     TArray<FSimSettingsEntry> EntryRefs;
     FSimSettingsEntry CurrentEntryRef;
 
-    /** 暂存的待添加设备（"添加设备"选项卡暂存，点"保存"才写入 settings.json 并热生效） */
-    struct FPendingNewDevice
-    {
-        FString VehicleName;
-        FString DeviceName;
-        /** 添加设备下拉框的设备编号（100+ 为相机） */
-        int32 DeviceCode = 0;
-        /** 左侧参数配置列表的显示名（"载具 › 设备名（待保存）"） */
-        FString DisplayName;
-        TArray<FSimSettingParam> Params;
-    };
-    TArray<FPendingNewDevice> PendingNewDevices;
-    /** 按显示名查找暂存设备；未命中返回 INDEX_NONE */
-    int32 FindPendingDeviceIndex(const FString& DisplayName) const;
-    /** 按载具名+设备名查找暂存设备（重名保护用）；未命中返回 INDEX_NONE */
-    int32 FindPendingDeviceIndex(const FString& VehicleName, const FString& DeviceName) const;
-
-    /** 单个条目的未保存修改（条目 + 当时的完整参数值） */
-    struct FSimPendingEntryEdit
-    {
-        FSimSettingsEntry Entry;
-        TArray<FSimSettingParam> Params;
-    };
-    /**
-     * 按条目显示名暂存的未保存修改：切换条目时行控件会被销毁，
-     * 修改值先暂存到这里，切回时覆盖显示，"保存并重建"时全部条目一次写回。
-     * 保存成功后清空
-     */
-    TMap<FString, FSimPendingEntryEdit> PendingEdits;
-    /** 暂存修改所属的 settings 文件路径：机型"设置"按钮会切换生效文件，换文件后旧暂存作废 */
-    FString PendingEditsFilePath;
+    FSimSettingsEditSession EditSession;
     /** 当前参数行（EntryParams/ParamRows）构建时的生效文件路径：行总是反映"某个文件
      * 的某次快照 + 用户编辑"，切换生效文件后旧行不再属于当前文件，其编辑值不得
      * 暂存（否则会把上一个机型的编辑覆盖到新机型的显示/写回上） */

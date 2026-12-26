@@ -1,4 +1,6 @@
 #include "Config/SimConfigManager.h"
+#include "Config/Services/SimSettingsEditSession.h"
+#include "Config/Services/SimSettingsSaveService.h"
 #include "Config/UI/SimEnvironmentWidget.h"
 #include "Config/UI/SimSettingsWidget.h"
 #include "UI/Common/SimRebuildOverlay.h"
@@ -258,6 +260,26 @@ void ASimConfigManager::GetEntryParams(const FSimSettingsEntry& Entry, TArray<FS
     {
         OutParams.Reset();
     }
+}
+
+bool ASimConfigManager::SaveEdits(FSimSettingsEditSession& Session, FString& Error)
+{
+    Error.Reset();
+    if (!SettingsRepository || !Session.HasChanges())
+    {
+        Error = SettingsRepository ? TEXT("没有需要保存的修改") : TEXT("配置管理器未就绪");
+        return false;
+    }
+    if (!FSimSettingsSaveService::Save(*SettingsRepository, Session, Error))
+    {
+        return false;
+    }
+    Session.Reset();
+    if (!ApplySavedSettingsHot())
+    {
+        Error = TEXT("配置已保存，但运行时应用失败，请检查日志");
+    }
+    return true;
 }
 
 bool ASimConfigManager::ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSettingParam>& Params)

@@ -277,13 +277,14 @@ void FSimSettingsEntryService::GetEntryParams(const FSimSettingsEntry& Entry, TA
 bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
     const TArray<FSimSettingParam>& Params)
 {
-    const TSharedPtr<FJsonObject> Root = Repository.LoadSettingsRoot();
-    if (!Root)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 参数写回失败，无法读取 %s"), *Repository.GetSettingsFilePath());
-        return false;
-    }
+    const auto Root = Repository.LoadSettingsRoot();
+    return Root && StageApplyEntryParams(Root, Entry, Params) && Repository.PersistRoot(Root);
+}
 
+bool FSimSettingsEntryService::StageApplyEntryParams(const TSharedPtr<FJsonObject>& Root,
+    const FSimSettingsEntry& Entry,
+    const TArray<FSimSettingParam>& Params)
+{
     // 定位目标对象；合成条目（内置默认传感器）自动创建缺失的段
     TSharedPtr<FJsonObject> Target;
     if (Entry.bSynthetic)
@@ -343,15 +344,5 @@ bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
         }
         FSimSettingsRepository::ApplyParamToObject(Param, *Target);
     }
-
-    // 序列化（美化缩进）→ 落盘（生效由调用方统一热换装）
-    FString OutText;
-    FSimSettingsRepository::SerializeSettings(Root, OutText);
-
-    if (!Repository.PersistSettingsText(OutText))
-    {
-        return false;
-    }
-    UE_LOG(LogTemp, Log, TEXT("SimConfig: 条目 %s 已写回（只落盘，由调用方统一热生效）"), *Entry.DisplayName);
     return true;
 }

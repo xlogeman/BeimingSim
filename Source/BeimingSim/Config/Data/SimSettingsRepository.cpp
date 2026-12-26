@@ -3,6 +3,10 @@
 #include "Core/ActorQuery.h"
 #include "EngineUtils.h"
 #include "Misc/FileHelper.h"
+#include "HAL/FileManager.h"
+#if PLATFORM_WINDOWS
+#include "Windows/WindowsHWrapper.h"
+#endif
 #include "Serialization/JsonReader.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -161,6 +165,39 @@ TSharedPtr<FJsonObject> FSimSettingsRepository::LoadSettingsRoot(FString* OutErr
     return Root;
 }
 
+bool FSimSettingsRepository::PersistRoot(const TSharedPtr<FJsonObject>& Root) const
+{
+    FString Text;
+    SerializeSettings(Root, Text);
+    return PersistSettingsText(Text);
+}
+
+bool FSimSettingsRepository::ReplaceSettingsFile(const FString& Path, const FString& Text)
+{
+    // 先校验序列化结果，再写同目录临时文件。禁止先删除原文件或跨卷复制。
+    TSharedPtr<FJsonObject> Verified;
+    if (Path.IsEmpty() || !FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(Text), Verified) || !Verified)
+    {
+        return false;
+    }
+    const FString Dest = FPaths::ConvertRelativePathToFull(Path);
+    const FString Temp = Dest + TEXT(".") + FGuid::NewGuid().ToString() + TEXT(".tmp");
+    bool bReplaced = false;
+    if (FFileHelper::SaveStringToFile(Text, *Temp, FFileHelper::EEncodingOptions::ForceUTF8WithoutBOM))
+    {
+#if PLATFORM_WINDOWS
+        bReplaced = ::MoveFileExW(*Temp, *Dest, MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH) != 0;
+#else
+        bReplaced = IFileManager::Get().Move(*Dest, *Temp, true);
+#endif
+    }
+    if (!bReplaced)
+    {
+        IFileManager::Get().Delete(*Temp);
+    }
+    return bReplaced;
+}
+
 bool FSimSettingsRepository::PersistSettingsText(const FString& NewText) const
 {
     const FString JsonPath = GetSettingsFilePath();
@@ -170,7 +207,7 @@ bool FSimSettingsRepository::PersistSettingsText(const FString& NewText) const
         return false;
     }
 
-    if (!FFileHelper::SaveStringToFile(NewText, *JsonPath))
+    if (!ReplaceSettingsFile(JsonPath, NewText))
     {
         UE_LOG(LogTemp, Warning, TEXT("SimConfig: settings.json 写入失败"));
         return false;

@@ -16,6 +16,11 @@ class FSimSettingsRepository;
 class FSimSettingsEntryService
 {
 public:
+    // 仅修改调用方的草稿，失败时由调用方丢弃整份草稿。
+    static bool StageApplyEntryParams(const TSharedPtr<FJsonObject>& Root,
+        const FSimSettingsEntry& Entry,
+        const TArray<FSimSettingParam>& Params);
+
     explicit FSimSettingsEntryService(FSimSettingsRepository& InRepository) : Repository(InRepository) {}
 
     void GetEntryList(TArray<FSimSettingsEntry>& OutEntries) const;

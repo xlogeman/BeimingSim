@@ -3,6 +3,7 @@
 #include "CoreMinimal.h"
 #include "Config/Types/SimSettingsTypes.h"
 
+class FJsonObject;
 class FSimSettingsRepository;
 
 /**
@@ -14,6 +15,14 @@ class FSimSettingsRepository;
 class FSimSettingsDeviceService
 {
 public:
+    // 仅修改调用方的草稿，失败时由调用方丢弃整份草稿。
+    static bool StageAddVehicleSensor(const TSharedPtr<FJsonObject>& Root,
+        const FString& VehicleName,
+        const FString& SensorName, int32 SensorType, const TArray<FSimSettingParam>& Params);
+    static bool StageAddVehicleCamera(const TSharedPtr<FJsonObject>& Root,
+        const FString& VehicleName,
+        const FString& CameraName, int32 ImageType, const TArray<FSimSettingParam>& Params);
+
     explicit FSimSettingsDeviceService(FSimSettingsRepository& InRepository) : Repository(InRepository) {}
 
     /**

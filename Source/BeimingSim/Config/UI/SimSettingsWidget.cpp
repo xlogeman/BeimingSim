@@ -149,6 +149,12 @@ void USimSettingsWidget::RefreshFromSettings()
 
 void USimSettingsWidget::OpenPanel(const FString& PreferEntryName)
 {
+    EditSession.Begin(Manager.IsValid() ? Manager->GetSettingsFilePath() : FString());
+    PendingRemoveEntry = FSimSettingsEntry();
+    if (ConfirmDialog)
+    {
+        ConfirmDialog->Close();
+    }
     bOpen = true;
     // 记录面板关联机型：标题始终显示它，之后选中任何条目都不会丢（见 SetTitle）
     PanelModelName = PreferEntryName;
@@ -295,17 +301,7 @@ void USimSettingsWidget::ReloadEntryList()
     {
         Manager->GetEntryList(EntryRefs);
     }
-    // 暂存的待添加设备以伪条目形式追加（settings.json 中尚不存在，点"保存"才写入）
-    for (const FPendingNewDevice& Pending : PendingNewDevices)
-    {
-        FSimSettingsEntry Entry;
-        Entry.Path = { TEXT("Vehicles"), Pending.VehicleName,
-            Pending.DeviceCode >= 100 ? TEXT("Cameras") : TEXT("Sensors"), Pending.DeviceName };
-        Entry.DisplayName = Pending.DisplayName;
-        Entry.SensorType = Pending.DeviceCode >= 100 ? 0 : Pending.DeviceCode;
-        Entry.bCamera = Pending.DeviceCode >= 100;
-        EntryRefs.Add(Entry);
-    }
+    EditSession.AppendDevices(EntryRefs);
     if (EntryCombo)
     {
         EntryCombo->ClearOptions();
@@ -319,30 +315,6 @@ void USimSettingsWidget::ReloadEntryList()
         // SetSelectedOption 会触发 OnEntrySelected，进而构建参数行
         EntryCombo->SetSelectedOption(EntryRefs[0].DisplayName);
     }
-}
-
-int32 USimSettingsWidget::FindPendingDeviceIndex(const FString& DisplayName) const
-{
-    for (int32 i = 0; i < PendingNewDevices.Num(); ++i)
-    {
-        if (PendingNewDevices[i].DisplayName == DisplayName)
-        {
-            return i;
-        }
-    }
-    return INDEX_NONE;
-}
-
-int32 USimSettingsWidget::FindPendingDeviceIndex(const FString& VehicleName, const FString& DeviceName) const
-{
-    for (int32 i = 0; i < PendingNewDevices.Num(); ++i)
-    {
-        if (PendingNewDevices[i].VehicleName == VehicleName && PendingNewDevices[i].DeviceName == DeviceName)
-        {
-            return i;
-        }
-    }
-    return INDEX_NONE;
 }
 
 bool USimSettingsWidget::SelectEntryByName(const FString& Name)
@@ -388,10 +360,10 @@ void USimSettingsWidget::RebuildParamRows()
 
     EntryParams.Reset();
     // 暂存待添加设备的伪条目：参数取暂存值（settings.json 中尚无定义）
-    const int32 PendingIndex = FindPendingDeviceIndex(CurrentEntryRef.DisplayName);
+    const int32 PendingIndex = EditSession.FindPendingDeviceIndex(CurrentEntryRef.DisplayName);
     if (PendingIndex != INDEX_NONE)
     {
-        EntryParams = PendingNewDevices[PendingIndex].Params;
+        EntryParams = EditSession.Devices()[PendingIndex].Params;
     }
     else if (Manager.IsValid())
     {
@@ -400,26 +372,7 @@ void USimSettingsWidget::RebuildParamRows()
     // 记录本批参数行的来源文件：暂存裁决用它判断"行是否仍属于当前生效文件"
     RowsBuiltFilePath = Manager.IsValid() ? Manager->GetSettingsFilePath() : FString();
 
-    // 有本条目的暂存修改（此前编辑过又切走）时，用暂存值覆盖回显，保证切换不丢改动
-    if (const FSimPendingEntryEdit* Pending = PendingEdits.Find(CurrentEntryRef.DisplayName))
-    {
-        TMap<FString, FString> PendingValues;
-        for (const FSimSettingParam& PendingParam : Pending->Params)
-        {
-            PendingValues.Add(PendingParam.Key, PendingParam.RawValue);
-        }
-        for (FSimSettingParam& Param : EntryParams)
-        {
-            if (Param.Type != 3)
-            {
-                if (const FString* Value = PendingValues.Find(Param.Key))
-                {
-                    Param.RawValue = *Value;
-                }
-            }
-        }
-    }
-
+    EditSession.Restore(CurrentEntryRef.DisplayName, EntryParams);
     for (const FSimSettingParam& Param : EntryParams)
     {
         USimSettingsParamRowWidget* Row = CreateWidget<USimSettingsParamRowWidget>(
@@ -453,6 +406,11 @@ void USimSettingsWidget::OnAddDeviceClicked()
     {
         return;
     }
+    if (!EditSession.Matches(Manager->GetSettingsFilePath()))
+    {
+        SetStatusText(TEXT("配置文件已切换，请重新打开面板"));
+        return;
+    }
     // 目标载具固定为当前控制的机型（SimMode 中活动多旋翼，热换装作用于它）：
     // settings 文件里可能同时存在多个载具段（如 PX4/AirSim），设备挂在其它
     // 载具名下不参与热换装，等于没加
@@ -472,7 +430,7 @@ void USimSettingsWidget::OnAddDeviceClicked()
     const int32 DeviceCode = AddDeviceTab->GetDeviceCode();
 
     // 重名保护：暂存列表与 settings.json 已有设备（Sensors/Cameras）都查重
-    if (FindPendingDeviceIndex(VehicleName, SensorName) != INDEX_NONE)
+    if (EditSession.FindPendingDeviceIndex(VehicleName, SensorName) != INDEX_NONE)
     {
         SetStatusText(FString::Printf(TEXT("设备 %s 已在待保存列表中，不能重名"), *SensorName));
         return;
@@ -488,19 +446,13 @@ void USimSettingsWidget::OnAddDeviceClicked()
     AddDeviceTab->GetEditedParams(Params);
 
     // 仅暂存不落盘：点"保存"才写入 settings.json 并热生效（可随时取消不生效）
-    FPendingNewDevice Pending;
-    Pending.VehicleName = VehicleName;
-    Pending.DeviceName = SensorName;
-    Pending.DeviceCode = DeviceCode;
-    Pending.DisplayName = FString::Printf(TEXT("%s › %s（待保存）"), *VehicleName, *SensorName);
-    Pending.Params = Params;
-    PendingNewDevices.Add(Pending);
+    const FString PendingName = EditSession.AddDevice(VehicleName, SensorName, DeviceCode, MoveTemp(Params));
 
     // 暂存成功：清空右侧表单（设备名 + 参数行恢复类型默认），切回参数配置并选中暂存条目
     AddDeviceTab->ResetForm();
     ReloadEntryList();
     SetActiveTab(0);
-    if (!SelectEntryByName(Pending.DisplayName))
+    if (!SelectEntryByName(PendingName))
     {
         SetStatusText(TEXT("设备已暂存，点\"保存\"后写入并生效"));
     }
@@ -522,11 +474,9 @@ void USimSettingsWidget::OnRemoveDeviceClicked()
         return;
     }
     // 暂存的待添加设备：未写入 settings.json，直接从暂存列表移除（无需预检/确认）
-    const int32 PendingIndex = FindPendingDeviceIndex(Entry.DisplayName);
-    if (PendingIndex != INDEX_NONE)
+    if (EditSession.CancelDevice(Entry.DisplayName))
     {
-        PendingEdits.Remove(Entry.DisplayName);
-        PendingNewDevices.RemoveAt(PendingIndex);
+        CurrentEntryRef = FSimSettingsEntry();
         ReloadEntryList();
         SetStatusText(TEXT("已取消暂存设备，settings 未改动"));
         return;
@@ -554,15 +504,19 @@ void USimSettingsWidget::OnConfirmRemoveClicked()
         return;
     }
 
-    // 该条目若有暂存修改先移除，避免删除后残留在"保存"写回列表里
-    PendingEdits.Remove(PendingRemoveEntry.DisplayName);
-
+    if (!EditSession.Matches(Manager->GetSettingsFilePath()))
+    {
+        SetStatusText(TEXT("配置文件已切换，已取消删除"));
+        return;
+    }
     if (!Manager->RemoveVehicleDevice(PendingRemoveEntry))
     {
         SetStatusText(TEXT("删除失败（必备传感器/内置默认不可删），详见日志"));
         return;
     }
 
+    EditSession.Forget(PendingRemoveEntry.DisplayName);
+    CurrentEntryRef = FSimSettingsEntry();
     // 删除成功：重拉条目列表并回落选中所属载具条目
     const FString VehicleName = PendingRemoveEntry.Path[1];
     PendingRemoveEntry = FSimSettingsEntry();
@@ -610,26 +564,15 @@ void USimSettingsWidget::StashCurrentEntryEdits()
     {
         return;
     }
-    // 生效文件被切换（机型"设置"按钮）后，旧文件的暂存修改不再适用，直接作废
-    const FString CurrentFile = Manager.IsValid() ? Manager->GetSettingsFilePath() : FString();
-    if (CurrentFile != PendingEditsFilePath)
-    {
-        PendingEdits.Reset();
-        PendingEditsFilePath = CurrentFile;
-    }
-    // 行属于旧文件（切换生效文件后的首次裁决）：行值反映的是旧文件的显示+编辑，
-    // 不得当作新文件的暂存（否则旧机型的编辑会覆盖新机型的显示与写回）
-    if (CurrentFile != RowsBuiltFilePath)
+    if (!EditSession.Matches(RowsBuiltFilePath) || !Manager.IsValid() ||
+        !EditSession.Matches(Manager->GetSettingsFilePath()))
     {
         return;
     }
-
     TArray<FSimSettingParam> Edited;
     if (CollectEditedParams(Edited))
     {
-        FSimPendingEntryEdit& Pending = PendingEdits.FindOrAdd(CurrentEntryRef.DisplayName);
-        Pending.Entry = CurrentEntryRef;
-        Pending.Params = MoveTemp(Edited);
+        EditSession.Stash(CurrentEntryRef, MoveTemp(Edited));
     }
 }
 
@@ -642,54 +585,19 @@ void USimSettingsWidget::OnSave()
     }
     // 先把当前条目改动暂存，再与此前切走的条目修改一起批量写回
     StashCurrentEntryEdits();
-    if (PendingEdits.Num() == 0 && PendingNewDevices.Num() == 0)
+    FString Error;
+    if (!Manager->SaveEdits(EditSession, Error))
     {
-        SetStatusText(TEXT("没有需要保存的修改"));
+        SetStatusText(Error);
         return;
     }
-
-    // 批量写回已有条目：全部条目只落盘不重建（写回顺序对结果无影响）；
-    // 任何一条失败则中止，保留暂存供重试。暂存设备的伪条目跳过（json 中尚无定义）
-    for (auto It = PendingEdits.CreateConstIterator(); It; ++It)
+    // 已落盘的行不能在下一次下拉框重建时再次暂存。
+    CurrentEntryRef = FSimSettingsEntry();
+    if (!Error.IsEmpty())
     {
-        if (FindPendingDeviceIndex(It.Key()) != INDEX_NONE)
-        {
-            continue;
-        }
-        const FSimPendingEntryEdit& Pending = It.Value();
-        if (!Manager->ApplyEntryParams(Pending.Entry, Pending.Params))
-        {
-            SetStatusText(TEXT("保存失败，详见日志"));
-            return;
-        }
-    }
-
-    // 写入暂存的待添加设备（参数取暂存值，用户在参数配置选项卡改过的以改动为准）
-    for (const FPendingNewDevice& Pending : PendingNewDevices)
-    {
-        TArray<FSimSettingParam> Params = Pending.Params;
-        if (const FSimPendingEntryEdit* Edited = PendingEdits.Find(Pending.DisplayName))
-        {
-            Params = Edited->Params;
-        }
-        const bool bAdded = Pending.DeviceCode >= 100
-            ? Manager->AddVehicleCamera(Pending.VehicleName, Pending.DeviceName, Pending.DeviceCode - 100, Params, false)
-            : Manager->AddVehicleSensor(Pending.VehicleName, Pending.DeviceName, Pending.DeviceCode, Params, false);
-        if (!bAdded)
-        {
-            SetStatusText(FString::Printf(TEXT("写入设备 %s 失败，详见日志"), *Pending.DeviceName));
-            return;
-        }
-    }
-
-    // 全部落盘成功：清空暂存，统一热生效（设备热插拔/参数更新，无卡顿；
-    // 失败自动回退重建 SimMode 并亮转圈提示），随后收起面板
-    PendingEdits.Reset();
-    PendingNewDevices.Reset();
-    SetStatusText(TEXT(""));
-    if (!Manager->ApplySavedSettingsHot())
-    {
-        SetStatusText(TEXT("保存成功，但热生效失败，详见日志"));
+        ReloadEntryList();
+        SetStatusText(Error);
+        return;
     }
     TogglePanel();
     // 菜单联动收起收在 SimConfigManager 协调层，Widget 不直接操控 Switch 模块
