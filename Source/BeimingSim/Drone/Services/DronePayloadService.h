@@ -8,7 +8,7 @@ class UStaticMesh;
 /**
  * 外设挂载游戏侧服务：直接在游戏线程调用 BeimingPayload 共享核心，
  * 不走 RPC 回环（供外设挂载面板 DroneEquipWidget 使用）。
- * 槽位名单/质量/可装清单真源与 RPC 路径共用 PayloadSlots.h。
+ * 与 RPC 共用 Payload/ 下的挂架定义和设备清单。
  * 注意：与 RPC 路径共用同一份槽位组件，两路操作语义一致、状态互通。
  * 语义分工：游戏侧 UI 只做"装入/卸下"（卸下=外设从场景消失，不生成落体）；
  * "抛投"（生成独立落体实体）仅由外部 RPC dropPayload/dropAllPayloads 触发。
@@ -16,7 +16,7 @@ class UStaticMesh;
 class FDronePayloadService
 {
 public:
-    /** 可装外设条目（来自 PayloadSlots.h 清单，asset_path 非空的行） */
+    /** 可装外设条目（来自 PayloadDeviceCatalog.h 清单，asset_path 非空的行） */
     struct FDronePayloadItem
     {
         FString DisplayName;

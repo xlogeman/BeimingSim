@@ -57,7 +57,7 @@ BeimingSim/
 
 外设统一放在 `Content/Payload/`，随 Content 单独同步。通用资源放在 `Common/`，其他模型按类别和设备名分目录，例如 `Lighting/Flashlight/`、`Gun/Ak47/` 和 `Bomb/Boy/`。模型、材质和贴图分别使用 `_Mesh`、`_Mat` 和 `_Texture` 后缀。
 
-挂载面板的可选清单在 `Plugins/AirSim/Source/PayloadSlots.h` 中登记。外部客户端调用 `mountPayload` 时使用 UE 对象路径，测试载荷为 `/Game/Payload/Common/default.default`。
+挂载面板的可选清单在 `Plugins/AirSim/Source/Payload/PayloadDeviceCatalog.h` 中登记。外部客户端调用 `mountPayload` 时使用 UE 对象路径，测试载荷为 `/Game/Payload/Common/default.default`。
 
 ## 关于 AirSim 插件
 

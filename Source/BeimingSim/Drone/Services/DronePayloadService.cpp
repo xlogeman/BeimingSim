@@ -1,7 +1,8 @@
 #include "Drone/Services/DronePayloadService.h"
 
 #include "Beiming/BeimingPayload.h" // BEIMING patch: 挂载/卸下/抛投共享核心
-#include "PayloadSlots.h"           // BEIMING patch: 槽位名单/质量/可装清单真源
+#include "Payload/PayloadSlots.h"
+#include "Payload/PayloadDeviceCatalog.h"
 
 #include "Vehicles/Multirotor/FlyingPawn.h" // 服务签名用 AFlyingPawn*（需完整类型转 APawn*）
 
@@ -10,9 +11,8 @@
 void FDronePayloadService::GetPayloadCatalog(TArray<FDronePayloadItem>& OutItems)
 {
     OutItems.Reset();
-    for (int32 i = 0; i < AirSimPayload::kMeshMassCount; ++i)
+    for (const auto& Entry : AirSimPayload::Devices)
     {
-        const AirSimPayload::PayloadMeshMass& Entry = AirSimPayload::kMeshMasses[i];
         if (Entry.asset_path[0] == TEXT('\0'))
         {
             continue; // 未登记资产路径的条目不进可装清单
@@ -53,7 +53,8 @@ void FDronePayloadService::GetSlotStatuses(const AFlyingPawn* Pawn, TArray<FDron
         // 槽位组件恒挂接（卸下/抛投只清网格体不解除挂接）：mounted 即"有网格体"
         Status.bMounted = Mesh != nullptr;
         Status.AssetName = Mesh ? Mesh->GetName() : FString();
-        Status.MassKg = Status.bMounted && Slot ? Slot->GetMass() : 0.f;
+        Status.MassKg = Status.bMounted
+            ? AirSimPayload::DeviceMassKg(AirSimPayload::FindByMeshName(Status.AssetName)) : 0.f;
         OutStatuses.Add(Status);
     }
 }

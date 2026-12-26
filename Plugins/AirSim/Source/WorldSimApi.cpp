@@ -2,7 +2,7 @@
 #include "common/common_utils/Utils.hpp"
 #include "AirBlueprintLib.h"
 #include "PawnSimApi.h"   // BEIMING patch: getVehicleConfig/resetCameraToSettings 经 PawnSimApi
-#include "PayloadSlots.h" // BEIMING patch: 外设挂载槽位名单
+#include "Payload/PayloadSlots.h" // BEIMING patch: 外设挂载槽位名单
 #include "Beiming/BeimingPayload.h" // BEIMING patch: 挂载/投放/状态共享核心
 #include <stdexcept>   // BEIMING patch: 机体不存在时抛 std::invalid_argument
 #include <sstream>     // BEIMING patch: getPayloadStatus 手工拼 JSON
@@ -1040,7 +1040,7 @@ std::string WorldSimApi::getPayloadStatus(const std::string& vehicle_name) const
 // AirSim 运动学驱动 Pawn (GetVelocity 不可靠), 须取 ground truth
 // kinematics 的 NED 线速度换算到 UE (fromGlobalNed(zero+vel) 与
 // fromGlobalNed(zero) 之差即纯速度向量变换, 含轴翻转与米→厘米)。
-// 投放质量由服务端按挂载网格体查 PayloadSlots.h 映射表, 客户端不指定。
+// 投放质量由服务端按挂载网格体查 PayloadDeviceCatalog.h 映射表, 客户端不指定。
 // 质量/生成实体等操作须在游戏线程执行; 抛投/状态/挂载核心在 BeimingPayload 共享。
 bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string& socket_name)
 {
@@ -1127,7 +1127,7 @@ int WorldSimApi::dropAllPayloads(const std::string& vehicle_name)
 // 空串 = 保留槽位当前网格体（防御性容错, 正常调用都传显式资产路径）;
 // 槽位相对变换传 Identity, 沿用槽位当前相对变换 (由 DroneAppearanceApplier
 // 按当前机型蓝图同步, 见 BeimingPayload 头文件注释),
-// 质量按 PayloadSlots.h 映射表恢复, 客户端不指定。
+// 质量按 PayloadDeviceCatalog.h 映射表恢复, 客户端不指定。
 bool WorldSimApi::mountPayload(const std::string& vehicle_name, const std::string& socket_name,
                                const std::string& asset_path)
 {

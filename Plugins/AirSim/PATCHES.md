@@ -98,7 +98,8 @@ RaycastLidarData 适配器）暂留原地，待 rpclib 升级后再收拢。
 | `Beiming/BeimingRpc.h/.cpp` | 自有文件 | 自有 World 级协议绑定收拢入口（当前 6 条：机型同步 2 条 + 外设挂载 4 条） |
 | `Beiming/BeimingPayload.h/.cpp` | 自有文件 | 外设挂载/卸下/抛投/状态共享核心（`DismountSlot`/`JettisonSlot`/`MountOneSlot`/`BuildSlotStatusJson`，AIRSIM_API 导出）：语义三分——卸下=外设从场景消失（游戏侧 UI）、抛投=生成独立落体实体（开物理、继承速度、永久保留，仅外部 RPC dropPayload）、装入=全新生成不回收旧实体；槽位组件恒挂接机体只切网格体，相对变换由 DroneAppearanceApplier 按当前机型蓝图同步（装入传 Identity 沿用当前变换，无跨机型缓存）；WorldSimApi 的 drop/status 改为一行调用；`MountOneSlot`（按传入相对变换复位 + 装入网格体 + 按真源表恢复质量）供 mountPayload 协议与游戏侧 DronePayloadService 复用 |
 | `AirLib/include/api/BeimingRpcBinder.hpp` | 自有文件 | 绑定器注册槽声明（AirLib 侧只加声明） |
-| `PayloadSlots.h` | 自有文件 | 挂架名单、质量和设备元数据。自有 RPC `simGetPayloadStatus(vehicle_name)` 仍返回 JSON 字符串，保留原字段。每个槽位增加 `type`（light/gun/bomb/test）、`device_id`（稳定型号 ID，左右同型号可相同）、`display_name`（UTF-8）。空挂为 none，已挂未登记为 unknown，二者的 ID 和名称都为空串。旧服务端缺字段时按 mounted 区分 unknown 和 none。序列化使用 UE Json 模块。 |
+| `Payload/PayloadSlots.h` | 自有文件 | 挂架名单。旧路径 PayloadSlots.h 保留为转发头。 |
+| `Payload/PayloadDeviceTypes.h`、`Payload/PayloadDeviceCatalog.h` | 自有文件 | 设备定义、可选图标路径和清单。自有 RPC `simGetPayloadStatus(vehicle_name)` 仍返回 JSON 字符串，保留原字段。每个槽位增加 `type`（light/gun/bomb/test）、`device_id`（稳定型号 ID，左右同型号可相同）、`display_name`（UTF-8）。空挂为 none，已挂未登记为 unknown，二者的 ID 和名称都为空串。旧服务端缺字段时按 mounted 区分 unknown 和 none。序列化使用 UE Json 模块。 |
 | `WorldSimApi.*` | 9 处 | getVehicleConfig/resetCameraToSettings（机型同步）、getPayloadStatus/dropPayload/dropAllPayloads/mountPayload（外设面板/单投/全投/挂载） |
 | `AirLib/include/api/WorldSimApiBase.hpp` | 4 处 | 上述协议的虚函数声明 |
 | `AirLib/src/api/RpcLibServerBase.cpp` | 1 处 | 一行分发 `beiming_rpc_binder(...)` |

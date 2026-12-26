@@ -10,7 +10,7 @@
 //   装入 (Mount)     —— 槽位全新生成装入，绝不回收之前抛出/卸下的实体。
 // 槽位组件始终挂接在机体根组件上，仅切换网格体/可见性，不再做 detach/attach 往复。
 // 所有函数【必须在游戏线程内调用】——组件挂接、生成 Actor、物理开关、质量赋值均非线程安全。
-// 槽位名单与质量真源见 Source/PayloadSlots.h。
+// 槽位与设备定义见 Source/Payload/。
 
 #include "CoreMinimal.h"
 
@@ -34,7 +34,7 @@ struct AIRSIM_API FBeimingPayload
     static bool DismountSlot(const APawn* Pawn, const FName& SlotName, const FString& SocketName, FString& Error);
 
     /** 单槽位抛投（外部 RPC dropPayload 语义）：以槽位当前世界变换生成一个独立的
-     *  AStaticMeshActor 落体实体（按挂载网格体查 PayloadSlots.h 映射表赋质量 kg、
+     *  AStaticMeshActor 落体实体（按挂载网格体查 PayloadDeviceCatalog.h 映射表赋质量 kg、
      *  开物理、继承 UeVelocity，永久保留在场景），随后清空槽位（同卸下）。
      *  槽位无网格体时返回 false 并记 Error。
      *  先设质量再开物理：开物理瞬间质量即生效，避免用默认密度算碰撞冲量。 */
@@ -46,7 +46,7 @@ struct AIRSIM_API FBeimingPayload
      *  （"BP 里怎么设就什么样"，RPC 挂载路径）；传 Identity 则沿用槽位
      *  当前相对变换（由 DroneAppearanceApplier 按当前机型蓝图同步）。
      *  NewMesh 为 nullptr 时保留槽位当前网格体（无实际换装效果，防御性容错）。
-     *  质量按装入网格体查 PayloadSlots.h 映射表恢复（kg, 未登记默认 1）。
+     *  质量按装入网格体查 PayloadDeviceCatalog.h 映射表恢复（kg, 未登记默认 1）。
      *  掉落在外的旧实体不回收（重新生成语义，现场遗留）。
      *  槽位不存在时返回 false 并记 Error；已有挂载时视为"换装"继续执行。 */
     static bool MountOneSlot(APawn* Pawn, const FName& SlotName, const FString& SocketName,

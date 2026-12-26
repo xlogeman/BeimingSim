@@ -2,7 +2,8 @@
 
 #include "Beiming/BeimingPayload.h"
 
-#include "PayloadSlots.h" // BEIMING patch: 外设挂载槽位名单 (与 payload RPC 共用真源)
+#include "Payload/PayloadSlots.h"
+#include "Payload/PayloadDeviceCatalog.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -36,28 +37,14 @@ namespace
         return nullptr;
     }
 
-    // 按挂载网格体名查 PayloadSlots.h 映射表得质量 (kg, 未登记默认 1)
-    const AirSimPayload::PayloadMeshMass* FindPayloadInfo(const UStaticMesh* Mesh)
+    const AirSimPayload::FDeviceDefinition* FindPayloadInfo(const UStaticMesh* Mesh)
     {
-        if (!Mesh)
-        {
-            return nullptr;
-        }
-        const FString MeshName = Mesh->GetName();
-        for (int32 i = 0; i < AirSimPayload::kMeshMassCount; ++i)
-        {
-            if (MeshName == AirSimPayload::kMeshMasses[i].mesh_name)
-            {
-                return &AirSimPayload::kMeshMasses[i];
-            }
-        }
-        return nullptr;
+        return Mesh ? AirSimPayload::FindByMeshName(Mesh->GetName()) : nullptr;
     }
 
     float ResolveMeshMass(const UStaticMesh* Mesh)
     {
-        const auto* Info = FindPayloadInfo(Mesh);
-        return Info ? Info->mass_kg : 1.0f;
+        return AirSimPayload::DeviceMassKg(FindPayloadInfo(Mesh));
     }
 
     // 清空槽位（卸下/抛投共用）：外设从飞机上消失。
@@ -220,10 +207,8 @@ void FBeimingPayload::BuildSlotStatusJson(const APawn* Pawn, const FString& Vehi
         const UStaticMesh* mesh = slot ? slot->GetStaticMesh() : nullptr;
         // 槽位组件恒挂接: mounted 即"有网格体"; 卸下/抛投后网格体清空 → 空挂。
         const bool mounted = mesh != nullptr;
-        // GetMass 在物理关闭时返回 BodyInstance 的配置/推算质量
-        const float mass = mounted && slot ? slot->GetMass() : 0.0f;
-
         const auto* Info = FindPayloadInfo(mesh);
+        const float mass = mounted ? AirSimPayload::DeviceMassKg(Info) : 0.0f;
         Writer->WriteObjectStart();
         Writer->WriteValue(TEXT("name"), FString(AirSimPayload::kSlotNames[i]));
         Writer->WriteValue(TEXT("mounted"), mounted);

@@ -103,7 +103,7 @@ void UPayloadPanelController::RefreshPanel()
     }
     Widget->RefreshStatus(StatusTexts, MountedFlags);
 
-    // 可装外设清单（来自 PayloadSlots.h 真源，质量一并展示）
+    // 可装外设清单（来自 PayloadDeviceCatalog.h 真源，质量一并展示）
     TArray<FDronePayloadService::FDronePayloadItem> Items;
     FDronePayloadService::GetPayloadCatalog(Items);
     TArray<FString> ItemNames;

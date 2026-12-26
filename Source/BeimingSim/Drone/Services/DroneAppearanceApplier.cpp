@@ -5,7 +5,7 @@
 #include "GameFramework/RotatingMovementComponent.h"
 
 #include "Vehicles/Multirotor/FlyingPawn.h"
-#include "PayloadSlots.h" // BEIMING patch: 外设挂载槽位名单 (与 payload RPC 共用真源)
+#include "Payload/PayloadSlots.h" // BEIMING patch: 外设挂载槽位名单 (与 payload RPC 共用真源)
 
 void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWorld* World)
 {
