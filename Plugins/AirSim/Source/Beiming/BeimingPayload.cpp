@@ -92,18 +92,14 @@ bool FBeimingPayload::DetachSlot(const APawn* Pawn, const FName& SlotName, const
         return false;
     }
 
-    // 生成独立落体实体（永久保留）：出生点在槽位世界位置沿机体速度稍作前移,
-    // 避免与机体碰撞体重叠触发去穿透调整把实体推飞。
+    // 从挂架原位释放，靠碰撞过滤避免机体去穿透冲量。
     // 顺序关键：先把组件改为 Movable, 再装网格体 (BodyInstance 按动态体创建),
     // 最后开碰撞与物理——若按"静态体创建后再开物理"的顺序, BodyInstance 可能
     // 仍是静态体, 表现为落体悬停原地 (叠在机身里不可见, 像"凭空消失")。
     FActorSpawnParameters Params;
     Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
     Params.ObjectFlags |= RF_Transient;
-    // 落体继承槽位完整世界变换（含缩放——BP 槽位里配置的外设尺寸），
-    // 仅位置沿机体速度前移 0.1s 避免与机体碰撞体重叠
-    FTransform SpawnXform = Slot->GetComponentTransform();
-    SpawnXform.SetTranslation(SpawnXform.GetTranslation() + UeVelocity * 0.1f);
+    const FTransform SpawnXform = Slot->GetComponentTransform();
     AStaticMeshActor* Fallen = World->SpawnActor<AStaticMeshActor>(
         AStaticMeshActor::StaticClass(), SpawnXform, Params);
     if (!Fallen)
@@ -119,7 +115,18 @@ bool FBeimingPayload::DetachSlot(const APawn* Pawn, const FName& SlotName, const
         Fallen->Destroy();
         return false;
     }
+    // 与 DefaultEngine.ini 的 DetachedPayload 对应。包含子 Actor 的碰撞组件。
+    constexpr ECollisionChannel PayloadChannel = ECC_GameTraceChannel1;
+    TInlineComponentArray<UPrimitiveComponent*> AircraftParts;
+    Pawn->GetComponents<UPrimitiveComponent>(AircraftParts, true);
+    for (UPrimitiveComponent* Part : AircraftParts)
+    {
+        Part->SetCollisionResponseToChannel(PayloadChannel, ECR_Ignore);
+    }
+    FallenComp->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     FallenComp->SetMobility(EComponentMobility::Movable);
+    FallenComp->SetCollisionObjectType(PayloadChannel);
+    FallenComp->SetCollisionResponseToAllChannels(ECR_Block);
     FallenComp->SetStaticMesh(Slot->GetStaticMesh());
     // 逐材质槽复制槽位当前生效的材质（覆盖 OverrideMaterials 情形，
     // 也兜底 BP 里直接配在组件材质槽的默认材质）
@@ -130,7 +137,8 @@ bool FBeimingPayload::DetachSlot(const APawn* Pawn, const FName& SlotName, const
     }
     FallenComp->SetHiddenInGame(false, true);
     FallenComp->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
-    FallenComp->SetCollisionProfileName(TEXT("BlockAll"));
+    FallenComp->SetEnableGravity(true);
+    FallenComp->SetLinearDamping(0.0f);
     FallenComp->SetMassOverrideInKg(NAME_None, ResolveMeshMass(FallenComp->GetStaticMesh()), true);
     FallenComp->SetSimulatePhysics(true);
     FallenComp->SetPhysicsLinearVelocity(UeVelocity, false);
