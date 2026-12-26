@@ -1,4 +1,5 @@
 #include "Switch/UI/ControlTargetSwitchWidget.h"
+#include "Blueprint/WidgetBlueprintLibrary.h"
 #include "Switch/UI/ControlSwitchStyle.h"
 #include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -268,7 +269,7 @@ void UControlTargetSwitchWidget::SetCategory(EControlCategory Category)
 
 void UControlTargetSwitchWidget::RequestPickCharacter(int32 Index)
 {
-    if (!CharacterNames.IsValidIndex(Index))
+    if (!bOpen || !CharacterNames.IsValidIndex(Index))
     {
         return;
     }
@@ -484,7 +485,7 @@ void UControlTargetSwitchWidget::ShowVehicleTooltip(int32 Index)
     ShowItemTooltip(VehicleRows.IsValidIndex(Index) ? VehicleRows[Index] : nullptr,
         VehicleTextures.IsValidIndex(Index) ? VehicleTextures[Index].Get() : nullptr,
         VehicleNames[Index],
-        TEXT("点击切换到车辆操控（↑油门 ↓倒车 ←/→转向，空格刹车）。无人机原地待命，地面站控制不受影响。"));
+        TEXT("点击切换到车辆操控（W 加速，S 倒车，A/D 转向，空格刹车）。无人机原地待命，地面站控制不受影响。"));
 }
 
 void UControlTargetSwitchWidget::ShowItemTooltip(UControlTargetEntryWidget* Row, UTexture* Image,
@@ -619,6 +620,11 @@ void UControlTargetSwitchWidget::SetMapThumbnail(int32 Index, UTexture* Thumbnai
 void UControlTargetSwitchWidget::ToggleMenu()
 {
     bOpen = !bOpen;
+    // 收起只移动面板，焦点会留在屏幕外的按钮上，空格可能再次触发点击。
+    if (!bOpen && (HasKeyboardFocus() || HasFocusedDescendants()))
+    {
+        UWidgetBlueprintLibrary::SetFocusToGameViewport();
+    }
     // 右侧面板：展开时贴右缘留 16px 边距，收起时滑出屏幕右侧
     TargetX = bOpen ? -16.f : PanelWidth + 60.f;
     // 广播开合状态（收起时外部联动关闭 settings.json 配置面板）
@@ -721,7 +727,7 @@ void UControlTargetSwitchWidget::HandleCharacterBackpack(int32 Index)
 
 void UControlTargetSwitchWidget::HandleVehicleClicked(int32 Index)
 {
-    if (!VehicleNames.IsValidIndex(Index))
+    if (!bOpen || !VehicleNames.IsValidIndex(Index))
     {
         return;
     }
@@ -733,7 +739,7 @@ void UControlTargetSwitchWidget::HandleVehicleClicked(int32 Index)
 
 void UControlTargetSwitchWidget::HandleMapClicked(int32 Index)
 {
-    if (!MapNames.IsValidIndex(Index))
+    if (!bOpen || !MapNames.IsValidIndex(Index))
     {
         return;
     }
@@ -838,7 +844,7 @@ void UControlTargetSwitchWidget::RequestPick(int32 Index)
 {
     // 无效下标直接忽略。注意：点击"当前选中的机型"也要广播——处于人物等
     // 类别时这是切回无人机操控的入口；同机型重复换装由 Switcher 侧守卫忽略
-    if (!ModelNames.IsValidIndex(Index))
+    if (!bOpen || !ModelNames.IsValidIndex(Index))
     {
         return;
     }

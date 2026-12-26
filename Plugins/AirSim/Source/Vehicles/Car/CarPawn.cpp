@@ -290,7 +290,18 @@ void ACarPawn::BeginPlay()
     engine_sound_audio_->Play();
 }
 
-// BEIMING patch: 混合载具 —— 空格脚刹轴映射随操控状态挂载/摘除（见 setupInputBindings 说明）
+// WASD 与角色和自由相机共用，只在驾驶期间注册到玩家输入。
+static const TArray<FInputAxisKeyMapping>& CarDrivingKeys()
+{
+    static const TArray<FInputAxisKeyMapping> Keys = {
+        FInputAxisKeyMapping("MoveForward", EKeys::W, 1.f),
+        FInputAxisKeyMapping("MoveForward", EKeys::S, -1.f),
+        FInputAxisKeyMapping("MoveRight", EKeys::D, 0.5f),
+        FInputAxisKeyMapping("MoveRight", EKeys::A, -0.5f)
+    };
+    return Keys;
+}
+
 void ACarPawn::PossessedBy(AController* NewController)
 {
     Super::PossessedBy(NewController);
@@ -300,20 +311,27 @@ void ACarPawn::PossessedBy(AController* NewController)
         if (PC->PlayerInput)
         {
             PC->PlayerInput->AddAxisMapping(footbrake_axis_mapping_);
+            for (const auto& Key : CarDrivingKeys())
+                PC->PlayerInput->AddAxisMapping(Key);
         }
     }
 }
 
 void ACarPawn::UnPossessed()
 {
+    APlayerController* PC = Cast<APlayerController>(GetController());
+    keyboard_controls_.throttle = 0.f;
+    keyboard_controls_.steering = 0.f;
+    onReverseReleased();
     Super::UnPossessed();
 
-    // Super::UnPossessed 已清掉自身 Controller，从世界取 PlayerController
-    if (APlayerController* PC = GetWorld()->GetFirstPlayerController())
+    if (PC)
     {
         if (PC->PlayerInput)
         {
             PC->PlayerInput->RemoveAxisMapping(footbrake_axis_mapping_);
+            for (const auto& Key : CarDrivingKeys())
+                PC->PlayerInput->RemoveAxisMapping(Key);
         }
     }
 }
@@ -380,13 +398,7 @@ void ACarPawn::setupInputBindings()
 {
     //UAirBlueprintLib::EnableInput(this);
 
-    UAirBlueprintLib::BindAxisToKey(FInputAxisKeyMapping("MoveForward", EKeys::Up, 1), this, this, &ACarPawn::onMoveForward);
-
-    UAirBlueprintLib::BindAxisToKey(FInputAxisKeyMapping("MoveForward", EKeys::Down, -1), this, this, &ACarPawn::onMoveForward);
-
-    UAirBlueprintLib::BindAxisToKey(FInputAxisKeyMapping("MoveRight", EKeys::Right, 0.5), this, this, &ACarPawn::onMoveRight);
-
-    UAirBlueprintLib::BindAxisToKey(FInputAxisKeyMapping("MoveRight", EKeys::Left, -0.5), this, this, &ACarPawn::onMoveRight);
+    // WASD 与下方手柄共用 MoveForward / MoveRight 轴回调。
 
     UAirBlueprintLib::BindActionToKey("Handbrake", EKeys::End, this, &ACarPawn::onHandbrakePressed, true);
     UAirBlueprintLib::BindActionToKey("Handbrake", EKeys::End, this, &ACarPawn::onHandbrakeReleased, false);
@@ -421,6 +433,8 @@ void ACarPawn::setupInputBindings()
 
 void ACarPawn::onMoveForward(float Val)
 {
+    if (!IsPlayerControlled())
+        return;
     if (Val < 0) {
         onReversePressed();
         keyboard_controls_.throttle = -Val;
@@ -434,6 +448,8 @@ void ACarPawn::onMoveForward(float Val)
 
 void ACarPawn::onMoveRight(float Val)
 {
+    if (!IsPlayerControlled())
+        return;
     keyboard_controls_.steering = Val;
 }
 
