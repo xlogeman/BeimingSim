@@ -5,7 +5,7 @@
 #include "Drone/UI/DroneEquipWidget.h"
 // 外设挂载服务（游戏侧直调 BeimingPayload 共享核心）
 #include "Drone/Services/DronePayloadService.h"
-#include "Beiming/BeimingPayload.h" // 订阅挂载状态变更广播（RPC 抛投/挂载时自动刷新）
+#include "Beiming/BeimingPayload.h" // 订阅挂载状态变更广播（RPC 分离/挂载时自动刷新）
 #include "Core/ActorQuery.h"
 #include "Vehicles/Multirotor/FlyingPawn.h" // FindFirstActor 与服务调用需完整类型
 #include "Engine/StaticMesh.h"
@@ -42,15 +42,15 @@ void UPayloadPanelController::OpenPanel(const FString& PanelTitle)
     }
     // 委托只绑定一次：Widget 跨开关复用，重复 AddDynamic 会触发
     // TMulticastScriptDelegate 的 Ensure（同一委托重复加入调用列表）
-    if (!Widget->OnDropRequested.IsAlreadyBound(this, &UPayloadPanelController::HandleDrop))
+    if (!Widget->OnUnmountRequested.IsAlreadyBound(this, &UPayloadPanelController::HandleUnmount))
     {
-        Widget->OnDropRequested.AddDynamic(this, &UPayloadPanelController::HandleDrop);
+        Widget->OnUnmountRequested.AddDynamic(this, &UPayloadPanelController::HandleUnmount);
         Widget->OnMountRequested.AddDynamic(this, &UPayloadPanelController::HandleMount);
         Widget->OnCloseRequested.AddDynamic(this, &UPayloadPanelController::HandleClose);
     }
     if (!bPayloadChangeBound)
     {
-        // 订阅共享核心的状态变更广播：外部 RPC 抛投/挂载时面板自动刷新，
+        // 订阅共享核心的状态变更广播：外部 RPC 分离/挂载时面板自动刷新，
         // 无需重开面板。AddUObject 走弱引用（GC 安全），仅绑一次。
         FBeimingPayload::OnPayloadChanged.AddUObject(this, &UPayloadPanelController::HandlePayloadChanged);
         bPayloadChangeBound = true;
@@ -95,7 +95,7 @@ void UPayloadPanelController::RefreshPanel()
         }
         else
         {
-            // 卸下/抛投后槽位即空挂（外设已不在飞机上）
+            // 卸下/分离后槽位即空挂（外设已不在飞机上）
             Text = TEXT("空挂");
         }
         StatusTexts.Add(Text);
@@ -116,11 +116,11 @@ void UPayloadPanelController::RefreshPanel()
     Widget->RefreshCatalog(ItemNames, ItemMassTexts);
 }
 
-void UPayloadPanelController::HandleDrop(int32 SlotIndex)
+void UPayloadPanelController::HandleUnmount(int32 SlotIndex)
 {
     FString Error;
-    // 卸下语义：外设从场景中消失，槽位清空（不生成落体；抛投仅由外部 RPC 触发）
-    if (FDronePayloadService::DismountSlot(FindDronePawn(this), SlotIndex, Error))
+    // 卸下语义：外设从场景中消失，槽位清空（不生成落体；分离仅由外部 RPC 触发）
+    if (FDronePayloadService::UnmountSlot(FindDronePawn(this), SlotIndex, Error))
     {
         UE_LOG(LogTemp, Log, TEXT("PayloadPanel: 挂架 %d 已卸下"), SlotIndex);
     }
@@ -176,6 +176,6 @@ void UPayloadPanelController::HandleClose()
 
 void UPayloadPanelController::HandlePayloadChanged()
 {
-    // RPC 抛投/挂载等外部路径改变了槽位状态：面板开着就立即刷新，关着无操作
+    // RPC 分离/挂载等外部路径改变了槽位状态：面板开着就立即刷新，关着无操作
     RefreshPanel();
 }

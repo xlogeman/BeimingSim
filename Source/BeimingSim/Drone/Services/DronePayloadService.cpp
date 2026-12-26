@@ -1,6 +1,7 @@
 #include "Drone/Services/DronePayloadService.h"
 
-#include "Beiming/BeimingPayload.h" // BEIMING patch: 挂载/卸下/抛投共享核心
+#include "Beiming/BeimingPayload.h" // BEIMING patch: 挂载/卸下/分离共享核心
+#include "Payload/PayloadRuntimeState.h"
 #include "Payload/PayloadSlots.h"
 #include "Payload/PayloadDeviceCatalog.h"
 
@@ -50,24 +51,29 @@ void FDronePayloadService::GetSlotStatuses(const AFlyingPawn* Pawn, TArray<FDron
         }
 
         const UStaticMesh* Mesh = Slot ? Slot->GetStaticMesh() : nullptr;
-        // 槽位组件恒挂接（卸下/抛投只清网格体不解除挂接）：mounted 即"有网格体"
+        // 槽位组件恒挂接（卸下/分离只清网格体不解除挂接）：mounted 即"有网格体"
         Status.bMounted = Mesh != nullptr;
         Status.AssetName = Mesh ? Mesh->GetName() : FString();
         Status.MassKg = Status.bMounted
             ? AirSimPayload::DeviceMassKg(AirSimPayload::FindByMeshName(Status.AssetName)) : 0.f;
+        if (const auto* Runtime = UPayloadRuntimeState::Resolve(Slot))
+        {
+            Status.InstanceId = Runtime->GetInstanceId();
+            Status.State = Runtime->StateName();
+        }
         OutStatuses.Add(Status);
     }
 }
 
-bool FDronePayloadService::DismountSlot(const AFlyingPawn* Pawn, int32 SlotIndex, FString& Error)
+bool FDronePayloadService::UnmountSlot(const AFlyingPawn* Pawn, int32 SlotIndex, FString& Error)
 {
     if (!Pawn || SlotIndex < 0 || SlotIndex >= AirSimPayload::kSlotCount)
     {
         Error = TEXT("无人机不存在或挂架下标非法");
         return false;
     }
-    // 卸下语义：外设从场景中消失，槽位清空（不生成落体；抛投仅由外部 RPC 触发）
-    return FBeimingPayload::DismountSlot(Pawn, FName(AirSimPayload::kSlotNames[SlotIndex]),
+    // 卸下语义：外设从场景中消失，槽位清空（不生成落体；分离仅由外部 RPC 触发）
+    return FBeimingPayload::UnmountSlot(Pawn, FName(AirSimPayload::kSlotNames[SlotIndex]),
         AirSimPayload::kSlotNames[SlotIndex], Error);
 }
 

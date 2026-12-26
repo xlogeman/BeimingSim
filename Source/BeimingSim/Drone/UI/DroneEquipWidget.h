@@ -42,7 +42,7 @@ private:
  * 居中面板 = 标题行（机型名 + 关闭按钮）+ 左右两个挂架卡片 + 可装外设清单。
  * 挂架卡片显示当前挂载物（资产名/质量）与状态，提供"卸下"（外设从场景消失，
  * 不生成落体）操作；清单每行提供"装入左/右挂架"按钮（全新生成语义）。
- * "抛投"（生成独立落体实体）不在此面板触发，仅由外部 RPC 协议 dropPayload 触发。
+ * "分离"（生成独立落体实体）不在此面板触发，仅由外部 RPC 协议 detachPayload 触发。
  * 面板只负责展示与广播，实际卸下/装入由 ControlTargetSwitcher 调
  * FDronePayloadService 执行后回调 RefreshStatus 刷新显示。
  */
@@ -53,12 +53,12 @@ class BEIMINGSIM_API UDroneEquipWidget : public UUserWidget
 
 public:
     /** SlotIndex 遵循 PayloadSlots.h 槽位顺序（0=左 1=右） */
-    DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPayloadDropRequested, int32, SlotIndex);
+    DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPayloadUnmountRequested, int32, SlotIndex);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPayloadMountRequested, int32, ItemIndex, int32, SlotIndex);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPayloadCloseRequested);
 
     /** 点击挂架卡片"卸下"（外设从场景中消失，不生成落体） */
-    FOnPayloadDropRequested OnDropRequested;
+    FOnPayloadUnmountRequested OnUnmountRequested;
 
     /** 点击清单条目"装入左/右挂架"（ItemIndex 对应可装清单顺序） */
     FOnPayloadMountRequested OnMountRequested;
@@ -84,7 +84,7 @@ public:
 protected:
     UFUNCTION() void HandleCloseClicked();
     UFUNCTION() void HandleDimClicked();
-    UFUNCTION() void HandleDropAction(int32 ParamA, int32 ParamB);
+    UFUNCTION() void HandleUnmountAction(int32 ParamA, int32 ParamB);
     UFUNCTION() void HandleMountAction(int32 ParamA, int32 ParamB);
 
 private:
@@ -106,7 +106,7 @@ private:
 
     /** 每个挂架卡片的"卸下"动作按钮（按挂载态置灰用） */
     UPROPERTY()
-    TArray<TObjectPtr<UDroneEquipActionWidget>> SlotDropActions;
+    TArray<TObjectPtr<UDroneEquipActionWidget>> SlotUnmountActions;
 
     UPROPERTY()
     UVerticalBox* CatalogBox = nullptr;

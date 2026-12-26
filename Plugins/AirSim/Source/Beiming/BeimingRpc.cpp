@@ -3,8 +3,8 @@
 //   simGetVehicleConfig        机型身份与相机 settings 参数（地面站机型同步）
 //   simResetCameraToSettings   按 settings 把指定相机摆回安装位
 //   simGetPayloadStatus        外设挂载槽位状态查询（地面站外设面板）
-//   simDropPayload             投放单个挂载槽位（地面站投放按钮）
-//   simDropAllPayloads         一次投放全部已挂载槽位（地面站双投/全投）
+//   simDetachPayload             分离单个挂载槽位（地面站分离按钮）
+//   simDetachAllPayloads         一次分离全部已挂载槽位（地面站全部分离）
 
 #include "BeimingRpc.h"
 
@@ -38,8 +38,8 @@ namespace
     using namespace msr::airlib;
 
     // getVehicleConfig 返回 JSON 字符串, 纯读配置不走游戏线程;
-    // resetCameraToSettings 须游戏线程; getPayloadStatus 纯读状态不走游戏
-    // 线程; dropPayload 内部自行调度游戏线程。线程语义细节见 WorldSimApi 实现。
+    // resetCameraToSettings 须游戏线程; getPayloadStatus 内部调度游戏
+    // 线程; detachPayload 内部自行调度游戏线程。线程语义细节见 WorldSimApi 实现。
     void BindWorldProtocols(rpc::server& server, std::function<WorldSimApiBase*()> get_world_api)
     {
         // ---- 机型身份与相机 settings 参数 (地面站机型同步) ----
@@ -51,18 +51,22 @@ namespace
             get_world_api()->resetCameraToSettings(camera_name, vehicle_name);
         });
 
-        // ---- 外设挂载槽位 (地面站外设面板/投放) ----
+        // ---- 外设挂载槽位 (地面站外设面板/分离) ----
         server.bind("simGetPayloadStatus", [get_world_api](const std::string& vehicle_name) -> std::string {
             return get_world_api()->getPayloadStatus(vehicle_name);
         });
 
-        server.bind("simDropPayload", [get_world_api](const std::string& vehicle_name, const std::string& socket_name) -> bool {
+        auto detachPayload = [get_world_api](const std::string& vehicle_name, const std::string& socket_name) -> bool {
             return get_world_api()->dropPayload(vehicle_name, socket_name);
-        });
+        };
+        server.bind("simDetachPayload", detachPayload);
+        server.bind("simDropPayload", detachPayload); // legacy RPC
 
-        server.bind("simDropAllPayloads", [get_world_api](const std::string& vehicle_name) -> int {
+        auto detachAllPayloads = [get_world_api](const std::string& vehicle_name) -> int {
             return get_world_api()->dropAllPayloads(vehicle_name);
-        });
+        };
+        server.bind("simDetachAllPayloads", detachAllPayloads);
+        server.bind("simDropAllPayloads", detachAllPayloads); // legacy RPC
 
         // BEIMING patch: 挂载外设到槽位 (重新生成语义; asset_path 空串=按机型蓝图默认恢复)
         server.bind("simMountPayload", [get_world_api](const std::string& vehicle_name, const std::string& socket_name,

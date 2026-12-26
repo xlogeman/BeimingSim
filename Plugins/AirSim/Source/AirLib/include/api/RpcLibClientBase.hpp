@@ -75,6 +75,15 @@ namespace airlib
 
         // BEIMING patch: 外设挂载槽位 (地面站外设面板/投放/挂载)
         std::string simGetPayloadStatus(const std::string& vehicle_name = "") const;
+        // BEIMING patch: reuse legacy wire names for compatibility with older servers.
+        bool simDetachPayload(const std::string& vehicle_name, const std::string& socket_name)
+        {
+            return simDropPayload(vehicle_name, socket_name);
+        }
+        int simDetachAllPayloads(const std::string& vehicle_name)
+        {
+            return simDropAllPayloads(vehicle_name);
+        }
         bool simDropPayload(const std::string& vehicle_name, const std::string& socket_name);
         int simDropAllPayloads(const std::string& vehicle_name);
         bool simMountPayload(const std::string& vehicle_name, const std::string& socket_name,

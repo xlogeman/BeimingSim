@@ -5,6 +5,8 @@
 #include "GameFramework/RotatingMovementComponent.h"
 
 #include "Vehicles/Multirotor/FlyingPawn.h"
+#include "Beiming/BeimingPayload.h"
+#include "Payload/PayloadRuntimeState.h"
 #include "Payload/PayloadSlots.h" // BEIMING patch: 外设挂载槽位名单 (与 payload RPC 共用真源)
 
 void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWorld* World)
@@ -152,7 +154,9 @@ void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWor
             LiveSlot->SetStaticMesh(nullptr);
             LiveSlot->SetVisibility(false, true);
         }
+        UPayloadRuntimeState::Resolve(LiveSlot, true);
     }
 
     Source->Destroy();
+    FBeimingPayload::OnPayloadChanged.Broadcast();
 }

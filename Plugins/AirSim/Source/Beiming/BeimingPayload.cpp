@@ -1,7 +1,8 @@
-// BEIMING patch: 外设挂载/卸下/抛投共享核心实现（见 BeimingPayload.h 说明）。
+// BEIMING patch: 外设挂载/卸下/分离共享核心实现（见 BeimingPayload.h 说明）。
 
 #include "Beiming/BeimingPayload.h"
 
+#include "Payload/PayloadRuntimeState.h"
 #include "Payload/PayloadSlots.h"
 #include "Payload/PayloadDeviceCatalog.h"
 
@@ -47,12 +48,13 @@ namespace
         return AirSimPayload::DeviceMassKg(FindPayloadInfo(Mesh));
     }
 
-    // 清空槽位（卸下/抛投共用）：外设从飞机上消失。
+    // 清空槽位（卸下/分离共用）：外设从飞机上消失。
     // 槽位组件本身保持挂接在机体上，仅清网格体/材质/可见性并清除质量覆盖；
     // 相对变换不动（始终是当前机型蓝图同步的挂载位）。
     void ClearSlot(UStaticMeshComponent* Slot)
     {
         Slot->SetStaticMesh(nullptr);
+        UPayloadRuntimeState::Resolve(Slot);
         Slot->OverrideMaterials.Reset();
         Slot->SetVisibility(false, true);
         Slot->SetMassOverrideInKg(NAME_None, 1.0f, false); // 清除质量覆盖
@@ -60,7 +62,7 @@ namespace
     }
 }
 
-bool FBeimingPayload::DismountSlot(const APawn* Pawn, const FName& SlotName, const FString& SocketName,
+bool FBeimingPayload::UnmountSlot(const APawn* Pawn, const FName& SlotName, const FString& SocketName,
                                    FString& Error)
 {
     UStaticMeshComponent* Slot = FindSlotByName(Pawn, SlotName);
@@ -74,7 +76,7 @@ bool FBeimingPayload::DismountSlot(const APawn* Pawn, const FName& SlotName, con
     return true;
 }
 
-bool FBeimingPayload::JettisonSlot(const APawn* Pawn, const FName& SlotName, const FString& SocketName,
+bool FBeimingPayload::DetachSlot(const APawn* Pawn, const FName& SlotName, const FString& SocketName,
                                    const FVector& UeVelocity, FString& Error)
 {
     UStaticMeshComponent* Slot = FindSlotByName(Pawn, SlotName);
@@ -86,7 +88,7 @@ bool FBeimingPayload::JettisonSlot(const APawn* Pawn, const FName& SlotName, con
     UWorld* World = Pawn ? Pawn->GetWorld() : nullptr;
     if (!World)
     {
-        Error = FString::Printf(TEXT("Payload slot '%s' jettison failed: no world"), *SocketName);
+        Error = FString::Printf(TEXT("Payload slot '%s' detach failed: no world"), *SocketName);
         return false;
     }
 
@@ -106,13 +108,13 @@ bool FBeimingPayload::JettisonSlot(const APawn* Pawn, const FName& SlotName, con
         AStaticMeshActor::StaticClass(), SpawnXform, Params);
     if (!Fallen)
     {
-        Error = FString::Printf(TEXT("Payload slot '%s' jettison failed: spawn dropped actor failed"), *SocketName);
+        Error = FString::Printf(TEXT("Payload slot '%s' detach failed: spawn dropped actor failed"), *SocketName);
         return false;
     }
     UStaticMeshComponent* FallenComp = Fallen->GetStaticMeshComponent();
     if (!FallenComp)
     {
-        Error = FString::Printf(TEXT("Payload slot '%s' jettison failed: dropped actor has no mesh component"),
+        Error = FString::Printf(TEXT("Payload slot '%s' detach failed: dropped actor has no mesh component"),
                                 *SocketName);
         Fallen->Destroy();
         return false;
@@ -161,7 +163,7 @@ bool FBeimingPayload::MountOneSlot(APawn* Pawn, const FName& SlotName, const FSt
         return false;
     }
 
-    // 槽位恒挂接（卸下/抛投只清网格体不解除挂接）。防御性修复: 万一处于脱离态
+    // 槽位恒挂接（卸下/分离只清网格体不解除挂接）。防御性修复: 万一处于脱离态
     // （旧版本残留/蓝图异常）先挂回机体根组件并关物理。
     if (Slot->GetAttachParent() == nullptr)
     {
@@ -179,12 +181,13 @@ bool FBeimingPayload::MountOneSlot(APawn* Pawn, const FName& SlotName, const FSt
     // NewMesh 为 nullptr 时保留槽位当前网格体（防御性容错, 调用方正常都传显式网格体）。
     UStaticMesh* EffectiveMesh = NewMesh ? NewMesh : Slot->GetStaticMesh().Get();
     Slot->SetStaticMesh(EffectiveMesh);
+    UPayloadRuntimeState::Resolve(Slot, NewMesh != nullptr);
     Slot->OverrideMaterials.Reset();
     Slot->SetVisibility(EffectiveMesh != nullptr, true);
-    Slot->SetHiddenInGame(false, true); // 防御: 与抛投路径一致, 排除运行期被隐藏
+    Slot->SetHiddenInGame(false, true); // 防御: 与分离路径一致, 排除运行期被隐藏
     if (EffectiveMesh)
     {
-        // 挂载即恢复该外设的登记质量（与抛投用同一张真源表）
+        // 挂载即恢复该外设的登记质量（与分离用同一张真源表）
         Slot->SetMassOverrideInKg(NAME_None, ResolveMeshMass(EffectiveMesh), true);
     }
     Slot->MarkRenderStateDirty();
@@ -202,10 +205,10 @@ void FBeimingPayload::BuildSlotStatusJson(const APawn* Pawn, const FString& Vehi
     for (int32 i = 0; i < AirSimPayload::kSlotCount; ++i)
     {
         const FName slot_name = FName(AirSimPayload::kSlotNames[i]);
-        const UStaticMeshComponent* slot = FindSlotByName(Pawn, slot_name);
+        UStaticMeshComponent* slot = FindSlotByName(Pawn, slot_name);
 
         const UStaticMesh* mesh = slot ? slot->GetStaticMesh() : nullptr;
-        // 槽位组件恒挂接: mounted 即"有网格体"; 卸下/抛投后网格体清空 → 空挂。
+        // 槽位组件恒挂接: mounted 即"有网格体"; 卸下/分离后网格体清空 → 空挂。
         const bool mounted = mesh != nullptr;
         const auto* Info = FindPayloadInfo(mesh);
         const float mass = mounted ? AirSimPayload::DeviceMassKg(Info) : 0.0f;
@@ -218,6 +221,9 @@ void FBeimingPayload::BuildSlotStatusJson(const APawn* Pawn, const FString& Vehi
         Writer->WriteValue(TEXT("type"), FString(Info ? Info->type : (mounted ? TEXT("unknown") : TEXT("none"))));
         Writer->WriteValue(TEXT("device_id"), FString(Info ? Info->device_id : TEXT("")));
         Writer->WriteValue(TEXT("display_name"), FString(Info ? Info->display_name : TEXT("")));
+        const auto* Runtime = UPayloadRuntimeState::Resolve(slot);
+        Writer->WriteValue(TEXT("instance_id"), Runtime ? Runtime->GetInstanceId().ToString(EGuidFormats::Digits) : FString());
+        Writer->WriteValue(TEXT("state"), FString(Runtime ? Runtime->StateName() : TEXT("none")));
         Writer->WriteObjectEnd();
     }
     Writer->WriteArrayEnd();

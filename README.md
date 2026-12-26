@@ -57,7 +57,13 @@ BeimingSim/
 
 外设统一放在 `Content/Payload/`，随 Content 单独同步。通用资源放在 `Common/`，其他模型按类别和设备名分目录，例如 `Lighting/Flashlight/`、`Gun/Ak47/` 和 `Bomb/Boy/`。模型、材质和贴图分别使用 `_Mesh`、`_Mat` 和 `_Texture` 后缀。
 
-挂载面板的可选清单在 `Plugins/AirSim/Source/Payload/PayloadDeviceCatalog.h` 中登记。外部客户端调用 `mountPayload` 时使用 UE 对象路径，测试载荷为 `/Game/Payload/Common/default.default`。
+挂载面板的可选清单在 `Plugins/AirSim/Source/Payload/PayloadDeviceCatalog.h` 中登记。外部客户端调用 `simMountPayload` 时使用 UE 对象路径，测试载荷为 `/Game/Payload/Common/default.default`。
+
+UE 面板的“卸下”（Unmount）会清空挂架并移除场景中的设备。“分离”（Detach）会清空挂架并在场景中保留独立物体。单个分离用 `simDetachPayload(vehicle_name, socket_name)`，返回布尔值。全部分离用 `simDetachAllPayloads(vehicle_name)`，返回实际分离数量。旧 RPC 名称 `simDropPayload`、`simDropAllPayloads` 仍可调用。升级时先更新 UE 服务端，再更新 flylab 地面站。
+
+`simGetPayloadStatus` 返回的每个槽位中，`device_id` 表示型号，`instance_id` 表示一次安装（32 位十六进制字符串）。左右同型号拥有不同实例 ID，重复查询不变，重新装入同型号或切换机型后重建。空挂时 ID 为空串。
+
+`state` 取值为 `none`（空挂）、`idle`（已安装，初始待机）、`active`（工作中）或 `fault`（故障）。旧服务端没有该字段时，flylab 对已安装设备使用 `unknown`。设备实现仅在游戏线程更新状态，状态查询不启动设备。
 
 ## 关于 AirSim 插件
 

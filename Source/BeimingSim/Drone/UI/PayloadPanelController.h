@@ -36,7 +36,7 @@ private:
     void RefreshPanel();
 
     UFUNCTION()
-    void HandleDrop(int32 SlotIndex);
+    void HandleUnmount(int32 SlotIndex);
     UFUNCTION()
     void HandleMount(int32 ItemIndex, int32 SlotIndex);
     UFUNCTION()

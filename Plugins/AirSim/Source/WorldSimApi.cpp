@@ -3,9 +3,8 @@
 #include "AirBlueprintLib.h"
 #include "PawnSimApi.h"   // BEIMING patch: getVehicleConfig/resetCameraToSettings 经 PawnSimApi
 #include "Payload/PayloadSlots.h" // BEIMING patch: 外设挂载槽位名单
-#include "Beiming/BeimingPayload.h" // BEIMING patch: 挂载/投放/状态共享核心
+#include "Beiming/BeimingPayload.h" // BEIMING patch: 挂载/分离/状态共享核心
 #include <stdexcept>   // BEIMING patch: 机体不存在时抛 std::invalid_argument
-#include <sstream>     // BEIMING patch: getPayloadStatus 手工拼 JSON
 #include "TextureShuffleActor.h"
 #include "common/common_utils/Utils.hpp"
 #include "Weather/WeatherLib.h"
@@ -1014,10 +1013,7 @@ void WorldSimApi::resetCameraToSettings(const std::string& camera_name, const st
                                              true);
 }
 
-// BEIMING patch: 外设挂载槽位查询 (地面站外设面板)。遍历 PayloadSlots.h
-// 槽位名单, 按组件名在活 Pawn 上查 StaticMeshComponent, 纯读状态可在
-// RPC 线程直接调用 (与 getVehicleConfig 同理)。挂载判定 = 网格非空
-// (槽位组件恒挂接在机体上, 卸下/抛投后网格清空 → mounted=false)。
+// BEIMING patch: 在游戏线程读取组件并初始化蓝图预装设备。
 std::string WorldSimApi::getPayloadStatus(const std::string& vehicle_name) const
 {
     PawnSimApi* vehicle_sim_api = simmode_->getVehicleSimApi(vehicle_name);
@@ -1030,19 +1026,25 @@ std::string WorldSimApi::getPayloadStatus(const std::string& vehicle_name) const
 
     // BEIMING patch: JSON 拼装收敛到共享核心 BeimingPayload（RPC 与游戏侧 UI 共用）
     std::string json;
-    FBeimingPayload::BuildSlotStatusJson(pawn, UTF8_TO_TCHAR(vehicle_name.c_str()), json);
+    TWeakObjectPtr<APawn> weak_pawn(pawn);
+    UAirBlueprintLib::RunCommandOnGameThread([weak_pawn, &vehicle_name, &json]() {
+        if (APawn* live = weak_pawn.Get())
+            FBeimingPayload::BuildSlotStatusJson(live, UTF8_TO_TCHAR(vehicle_name.c_str()), json);
+    }, true);
+    if (json.empty())
+        throw std::invalid_argument("Vehicle no longer available");
     return json;
 }
 
-// BEIMING patch: 抛投单个挂载槽位 (外部协议触发; 游戏侧 UI 的"卸下"不生成落体)。
-// 抛投语义: 以槽位当前世界变换生成独立落体实体 (开物理、继承机体速度、永久保留),
+// BEIMING patch: 分离单个挂载槽位 (外部协议触发; 游戏侧 UI 的"卸下"不生成落体)。
+// 分离语义: 以槽位当前世界变换生成独立落体实体 (开物理、继承机体速度、永久保留),
 // 槽位清空。速度继承是抛物线真实感的关键:
 // AirSim 运动学驱动 Pawn (GetVelocity 不可靠), 须取 ground truth
 // kinematics 的 NED 线速度换算到 UE (fromGlobalNed(zero+vel) 与
 // fromGlobalNed(zero) 之差即纯速度向量变换, 含轴翻转与米→厘米)。
-// 投放质量由服务端按挂载网格体查 PayloadDeviceCatalog.h 映射表, 客户端不指定。
-// 质量/生成实体等操作须在游戏线程执行; 抛投/状态/挂载核心在 BeimingPayload 共享。
-bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string& socket_name)
+// 分离质量由服务端按挂载网格体查 PayloadDeviceCatalog.h 映射表, 客户端不指定。
+// 质量/生成实体等操作须在游戏线程执行; 分离/状态/挂载核心在 BeimingPayload 共享。
+bool WorldSimApi::detachPayload(const std::string& vehicle_name, const std::string& socket_name)
 {
     PawnSimApi* vehicle_sim_api = simmode_->getVehicleSimApi(vehicle_name);
     if (!vehicle_sim_api)
@@ -1079,7 +1081,7 @@ bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string
     FString error;
 
     UAirBlueprintLib::RunCommandOnGameThread([pawn, slot_name, socket_name, ue_velocity, &dropped, &error]() {
-        dropped = FBeimingPayload::JettisonSlot(pawn, slot_name, UTF8_TO_TCHAR(socket_name.c_str()),
+        dropped = FBeimingPayload::DetachSlot(pawn, slot_name, UTF8_TO_TCHAR(socket_name.c_str()),
                                                 ue_velocity, error);
     },
                                              true);
@@ -1089,10 +1091,10 @@ bool WorldSimApi::dropPayload(const std::string& vehicle_name, const std::string
     return dropped;
 }
 
-// BEIMING patch: 一次抛投全部已挂载槽位 (双投/全投, 抛投语义同 dropPayload:
-// 生成独立落体实体并清空槽位)。空槽静默跳过, 返回本次实际抛投的槽位数;
+// BEIMING patch: 一次分离全部已挂载槽位 (全部分离, 分离语义同 detachPayload:
+// 生成独立落体实体并清空槽位)。空槽静默跳过, 返回本次实际分离的槽位数;
 // 机体不存在时仍抛异常。所有槽位共用同一帧游戏线程与同一速度采样, 轨迹一致。
-int WorldSimApi::dropAllPayloads(const std::string& vehicle_name)
+int WorldSimApi::detachAllPayloads(const std::string& vehicle_name)
 {
     PawnSimApi* vehicle_sim_api = simmode_->getVehicleSimApi(vehicle_name);
     if (!vehicle_sim_api)
@@ -1111,7 +1113,7 @@ int WorldSimApi::dropAllPayloads(const std::string& vehicle_name)
     UAirBlueprintLib::RunCommandOnGameThread([pawn, ue_velocity, &dropped_count]() {
         for (int32 i = 0; i < AirSimPayload::kSlotCount; ++i) {
             FString slot_error;
-            if (FBeimingPayload::JettisonSlot(pawn, FName(AirSimPayload::kSlotNames[i]),
+            if (FBeimingPayload::DetachSlot(pawn, FName(AirSimPayload::kSlotNames[i]),
                             AirSimPayload::kSlotNames[i], ue_velocity, slot_error)) {
                 ++dropped_count;
             }
@@ -1135,7 +1137,7 @@ bool WorldSimApi::mountPayload(const std::string& vehicle_name, const std::strin
     if (!vehicle_sim_api)
         throw std::invalid_argument("Vehicle '" + vehicle_name + "' is not available");
 
-    // 槽位名必须来自 PayloadSlots.h 名单 (与 dropPayload 同规则, 大小写不敏感)
+    // 槽位名必须来自 PayloadSlots.h 名单 (与 detachPayload 同规则, 大小写不敏感)
     bool name_valid = false;
     for (int32 i = 0; i < AirSimPayload::kSlotCount; ++i) {
         if (FString(UTF8_TO_TCHAR(socket_name.c_str()))

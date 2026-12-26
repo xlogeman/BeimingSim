@@ -161,15 +161,15 @@ UBorder* UDroneEquipWidget::MakeSlotCard(const FString& Title, int32 SlotIndex)
     UHorizontalBox* BtnRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass());
     {
         // "卸下"：外设从场景中消失，槽位清空（红色危险操作；ParamB 传 -1 占位）
-        auto DropAction = CreateWidget<UDroneEquipActionWidget>(this, UDroneEquipActionWidget::StaticClass());
-        DropAction->SetupAction(SlotIndex, INDEX_NONE, TEXT("卸下"),
-            TEXT("卸下外设（外设从场景中消失，不生成落体；抛投仅由外部协议触发）"), /*bPrimary*/ false, /*bDanger*/ true);
-        DropAction->OnAction.AddDynamic(this, &UDroneEquipWidget::HandleDropAction);
-        UHorizontalBoxSlot* DropSlot = BtnRow->AddChildToHorizontalBox(DropAction);
-        DropSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-        DropSlot->SetPadding(FMargin(0, 0, 8, 0));
-        SlotDropActions.SetNum(SlotIndex + 1);
-        SlotDropActions[SlotIndex] = DropAction;
+        auto UnmountAction = CreateWidget<UDroneEquipActionWidget>(this, UDroneEquipActionWidget::StaticClass());
+        UnmountAction->SetupAction(SlotIndex, INDEX_NONE, TEXT("卸下"),
+            TEXT("卸下外设（外设从场景中消失，不生成落体；分离仅由外部协议触发）"), /*bPrimary*/ false, /*bDanger*/ true);
+        UnmountAction->OnAction.AddDynamic(this, &UDroneEquipWidget::HandleUnmountAction);
+        UHorizontalBoxSlot* UnmountSlot = BtnRow->AddChildToHorizontalBox(UnmountAction);
+        UnmountSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+        UnmountSlot->SetPadding(FMargin(0, 0, 8, 0));
+        SlotUnmountActions.SetNum(SlotIndex + 1);
+        SlotUnmountActions[SlotIndex] = UnmountAction;
     }
     Col->AddChildToVerticalBox(BtnRow);
 
@@ -206,10 +206,10 @@ void UDroneEquipWidget::RefreshStatus(const TArray<FString>& InStatusTexts, cons
         {
             SlotStatusLabels[i]->SetText(FText::FromString(Text));
         }
-        if (SlotDropActions.IsValidIndex(i) && SlotDropActions[i])
+        if (SlotUnmountActions.IsValidIndex(i) && SlotUnmountActions[i])
         {
             // 转发控件的根节点就是 UButton；已挂载才可"卸下"
-            if (UButton* RootBtn = Cast<UButton>(SlotDropActions[i]->GetRootWidget()))
+            if (UButton* RootBtn = Cast<UButton>(SlotUnmountActions[i]->GetRootWidget()))
             {
                 RootBtn->SetIsEnabled(bMounted);
             }
@@ -275,9 +275,9 @@ void UDroneEquipWidget::HandleDimClicked()
     HandleCloseClicked();
 }
 
-void UDroneEquipWidget::HandleDropAction(int32 ParamA, int32 ParamB)
+void UDroneEquipWidget::HandleUnmountAction(int32 ParamA, int32 ParamB)
 {
-    OnDropRequested.Broadcast(ParamA);
+    OnUnmountRequested.Broadcast(ParamA);
 }
 
 void UDroneEquipWidget::HandleMountAction(int32 ParamA, int32 ParamB)
