@@ -53,6 +53,12 @@ BeimingSim/
 - **仿真核心**：Cosys-AirSim 多旋翼仿真，支持 settings.json 配置 `PhysicsParams` 物理参数、
   GPULidar 传感器、ArUco 标记识别等。
 
+## 无人机外设资产
+
+外设统一放在 `Content/Payload/`，随 Content 单独同步。通用资源放在 `Common/`，手电筒放在 `Lighting/Flashlight/`，武器类资源放在 `Weapon/`。新增探照灯、喊话器时可分别使用 `Lighting/Searchlight/` 和 `Audio/Loudspeaker/`。
+
+挂载面板的可选清单在 `Plugins/AirSim/Source/PayloadSlots.h` 中登记。外部客户端调用 `mountPayload` 时使用 UE 对象路径，测试载荷为 `/Game/Payload/Common/default.default`。
+
 ## 关于 AirSim 插件
 
 `Plugins/AirSim/` 基于 [Cosys-AirSim](https://github.com/Cosys-Lab/Cosys-AirSim)（AirSim 的 Cosys-Lab 分支，v3.5.0）

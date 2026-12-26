@@ -24,7 +24,7 @@ namespace AirSimPayload
     // 表中未登记的网格体默认 1 kg。
     // display_name/asset_path 供游戏侧外设挂载 UI (DronePayloadService) 展示与
     // 装入: asset_path 为可 LoadObject 的网格体资产路径, 空串表示不进可装清单。
-    // 武器网格体资产统一放在 /Game/Weapon/ 下, 新增外设时在此追加一行。
+    // 外设资产按功能分类放在 /Game/Payload/ 下，新增可选外设时在此登记。
     struct PayloadMeshMass
     {
         const TCHAR* mesh_name;
@@ -33,7 +33,7 @@ namespace AirSimPayload
         const TCHAR* asset_path;   // /Game/... 资产路径, 空串 = 不进可装清单
     };
     static const PayloadMeshMass kMeshMasses[] = {
-        { TEXT("default"), 1.0f, TEXT("测试载荷"), TEXT("/Game/Weapon/default.default") }, // 默认挂载物, 后续按真实武器资产替换
+        { TEXT("default"), 1.0f, TEXT("测试载荷"), TEXT("/Game/Payload/Common/default.default") },
     };
     static const int32 kMeshMassCount = sizeof(kMeshMasses) / sizeof(kMeshMasses[0]);
 }
