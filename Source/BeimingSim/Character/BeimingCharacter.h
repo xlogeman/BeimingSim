@@ -115,7 +115,7 @@ public:
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BeimingCharacter|HitRagdoll", meta = (ClampMin = "0.0"))
     float RagdollHitSpeed = 300.f;
 
-    /** 布娃娃瞬间沿车速方向附加的速度变化量（cm/s，按速度变化施加，不受质量影响） */
+    /** 撞击速度为 10 m/s 时传给全身的速度（cm/s），最高取两倍。 */
     UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "BeimingCharacter|HitRagdoll", meta = (ClampMin = "0.0"))
     float RagdollImpulse = 600.f;
 
@@ -130,7 +130,7 @@ public:
 private:
     void OnAttackPressed();
 
-    void EnterRagdoll(const FVector& ImpulseDir);
+    void EnterRagdoll(const FVector& ImpactVelocity);
     void RecoverFromRagdoll();
 
     /** 布娃娃前记录的动画蓝图类，爬起时恢复 */

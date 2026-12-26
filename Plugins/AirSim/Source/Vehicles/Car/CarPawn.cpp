@@ -281,6 +281,10 @@ void ACarPawn::Tick(float Delta)
 void ACarPawn::BeginPlay()
 {
     Super::BeginPlay();
+    // BeimingCharacter detects vehicle impacts without a blocking capsule contact.
+    GetMesh()->SetCollisionObjectType(ECC_Vehicle);
+    GetMesh()->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Block);
+    GetMesh()->SetGenerateOverlapEvents(true);
 
     // Start an engine sound playing
     engine_sound_audio_->Play();

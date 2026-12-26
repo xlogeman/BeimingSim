@@ -17,7 +17,7 @@ ABeimingCharacter::ABeimingCharacter()
     // 胶囊体尺寸与模板人物对齐（高约 1.8m）
     GetCapsuleComponent()->SetCapsuleSize(35.f, 96.f);
 
-    // BEIMING patch: 开启胶囊体刚体碰撞通知——被车等物理刚体撞击时才会回调 NotifyHit
+    // 非车辆阻挡碰撞走 NotifyHit，车辆由重叠检测触发。
     GetCapsuleComponent()->SetNotifyRigidBodyCollision(true);
 
     // 朝向跟随镜头（Strafe 模式，与模板 ABP_Unarmed 的方向性动画配套）：
@@ -64,6 +64,10 @@ void ABeimingCharacter::BeginPlay()
     Super::BeginPlay();
 
     GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
+    GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Vehicle, ECR_Overlap);
+    GetCapsuleComponent()->SetGenerateOverlapEvents(true);
+    // CharacterMovement 的接触推力和排斥力也会作用于重叠的车身。
+    GetCharacterMovement()->bEnablePhysicsInteraction = false;
 
     // 外观装配：资产可选，加载失败不致命（保留胶囊体）
     if (USkeletalMeshComponent* SkelMesh = GetMesh())
@@ -152,6 +156,25 @@ void ABeimingCharacter::OnAttackPressed()
 void ABeimingCharacter::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
+
+    // 持续检查，覆盖车辆从低速接触加速到撞击阈值的情况。
+    if (!bIsRagdolled)
+    {
+        TArray<UPrimitiveComponent*> Contacts;
+        GetCapsuleComponent()->GetOverlappingComponents(Contacts);
+        for (UPrimitiveComponent* Contact : Contacts)
+        {
+            if (Contact && Contact->GetCollisionObjectType() == ECC_Vehicle && Contact->GetOwner())
+            {
+                const FVector Velocity = Contact->GetOwner()->GetVelocity();
+                if (Velocity.Size() >= RagdollHitSpeed)
+                {
+                    EnterRagdoll(Velocity);
+                    break;
+                }
+            }
+        }
+    }
 
     APlayerController* PC = Cast<APlayerController>(GetController());
     if (!PC)
@@ -244,10 +267,10 @@ void ABeimingCharacter::NotifyHit(UPrimitiveComponent* MyComp, AActor* Other, UP
         return;
     }
 
-    EnterRagdoll(OtherVel.GetSafeNormal());
+    EnterRagdoll(OtherVel);
 }
 
-void ABeimingCharacter::EnterRagdoll(const FVector& ImpulseDir)
+void ABeimingCharacter::EnterRagdoll(const FVector& ImpactVelocity)
 {
     if (bIsRagdolled)
     {
@@ -259,19 +282,29 @@ void ABeimingCharacter::EnterRagdoll(const FVector& ImpulseDir)
     GetCharacterMovement()->StopMovementImmediately();
     GetCharacterMovement()->DisableMovement();
 
-    // 胶囊体退场，碰撞交给物理网格（车身可穿过倒地身体，不会被再次顶停）
+    // 禁用运动学胶囊，交给可被车身推动的骨骼刚体处理接触。
     GetCapsuleComponent()->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 
     if (USkeletalMeshComponent* SkelMesh = GetMesh())
     {
         OriginalAnimClass = SkelMesh->GetAnimClass();
         SkelMesh->SetCollisionProfileName(TEXT("Ragdoll"));
+        SkelMesh->SetCollisionResponseToChannel(ECC_Vehicle, ECR_Block);
         SkelMesh->SetSimulatePhysics(true);
+        SkelMesh->SetAllBodiesSimulatePhysics(true);
+        SkelMesh->SetAllUseCCD(true);
         SkelMesh->WakeAllRigidBodies();
-        // 沿车速方向补一脚冲量（按速度变化施加，撞击越狠飞得越远）
-        if (!ImpulseDir.IsNearlyZero())
+        // 全身同步获得速度，避免单个刚体的冲量被关节约束分摊。
+        if (RagdollImpulse > 0.f)
         {
-            SkelMesh->AddImpulse(ImpulseDir * RagdollImpulse, NAME_None, true);
+            FVector Launch = ImpactVelocity.GetClampedToMaxSize(2000.f) * (RagdollImpulse / 1000.f);
+            // 水平撞击附加少量抬升，竖直坠落不附加。
+            Launch.Z += Launch.Size2D() * 0.35;
+            SkelMesh->SetAllPhysicsLinearVelocity(Launch);
+            UE_LOG(LogTemp, Log, TEXT("HitRagdoll %s launch=%s pelvis=%s feetSim=%d/%d"),
+                *GetName(), *Launch.ToCompactString(),
+                *SkelMesh->GetPhysicsLinearVelocity(TEXT("pelvis")).ToCompactString(),
+                SkelMesh->IsSimulatingPhysics(TEXT("foot_l")), SkelMesh->IsSimulatingPhysics(TEXT("foot_r")));
         }
     }
 
@@ -288,10 +321,34 @@ void ABeimingCharacter::RecoverFromRagdoll()
     {
         return;
     }
-    bIsRagdolled = false;
-
+    FVector StandLocation = GetActorLocation();
     if (USkeletalMeshComponent* SkelMesh = GetMesh())
     {
+        const FVector Pelvis = SkelMesh->DoesSocketExist(TEXT("pelvis"))
+            ? SkelMesh->GetSocketLocation(TEXT("pelvis")) : SkelMesh->GetComponentLocation();
+        const float HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+        FHitResult Floor;
+        const FCollisionQueryParams Params(SCENE_QUERY_STAT(RagdollFloor), false, this);
+        if (GetWorld()->LineTraceSingleByChannel(Floor, Pelvis, Pelvis - FVector::UpVector * (2.f * HalfHeight),
+                                                 ECC_Pawn, Params))
+        {
+            StandLocation = Floor.ImpactPoint + FVector::UpVector * (HalfHeight + 2.f);
+        }
+        else
+        {
+            StandLocation = Pelvis;
+        }
+        // 车身占据站立空间时保持物理模拟，避免直接站进车内。
+        if (GetWorld()->OverlapAnyTestByObjectType(StandLocation, FQuat::Identity,
+                FCollisionObjectQueryParams(ECC_Vehicle),
+                FCollisionShape::MakeCapsule(GetCapsuleComponent()->GetScaledCapsuleRadius(), HalfHeight), Params))
+        {
+            GetWorldTimerManager().SetTimer(RagdollRecoverTimer, this,
+                &ABeimingCharacter::RecoverFromRagdoll, 0.25f, false);
+            return;
+        }
+        SkelMesh->SetAllUseCCD(false);
+        SkelMesh->SetAllBodiesSimulatePhysics(false);
         SkelMesh->SetSimulatePhysics(false);
         SkelMesh->SetCollisionProfileName(TEXT("CharacterMesh"));
         // 从倒地姿态拉回胶囊体内的标准位姿（BeginPlay 用的是同一组偏移/偏航参数）
@@ -305,7 +362,11 @@ void ABeimingCharacter::RecoverFromRagdoll()
         }
     }
 
+    bIsRagdolled = false;
     GetCapsuleComponent()->SetCollisionProfileName(TEXT("Pawn"));
+    GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Vehicle, ECR_Overlap);
+    // 使用引擎的落点碰撞检查，无法容纳胶囊时保留原位置。
+    TeleportTo(StandLocation, GetActorRotation());
     GetCharacterMovement()->SetMovementMode(MOVE_Walking);
 }
 
