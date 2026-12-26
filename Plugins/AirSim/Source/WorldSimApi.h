@@ -124,10 +124,8 @@ public:
 
     // BEIMING patch: 外设挂载槽位 (地面站外设面板/分离/挂载)
     virtual std::string getPayloadStatus(const std::string& vehicle_name) const override;
-    bool detachPayload(const std::string& vehicle_name, const std::string& socket_name);
-    virtual bool dropPayload(const std::string& vehicle_name, const std::string& socket_name) override { return detachPayload(vehicle_name, socket_name); }
-    int detachAllPayloads(const std::string& vehicle_name);
-    virtual int dropAllPayloads(const std::string& vehicle_name) override { return detachAllPayloads(vehicle_name); }
+    virtual bool detachPayload(const std::string& vehicle_name, const std::string& socket_name) override;
+    virtual int detachAllPayloads(const std::string& vehicle_name) override;
     virtual bool mountPayload(const std::string& vehicle_name, const std::string& socket_name,
                               const std::string& asset_path) override;
 

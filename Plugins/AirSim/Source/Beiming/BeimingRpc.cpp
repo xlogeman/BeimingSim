@@ -56,17 +56,13 @@ namespace
             return get_world_api()->getPayloadStatus(vehicle_name);
         });
 
-        auto detachPayload = [get_world_api](const std::string& vehicle_name, const std::string& socket_name) -> bool {
-            return get_world_api()->dropPayload(vehicle_name, socket_name);
-        };
-        server.bind("simDetachPayload", detachPayload);
-        server.bind("simDropPayload", detachPayload); // legacy RPC
+        server.bind("simDetachPayload", [get_world_api](const std::string& vehicle_name, const std::string& socket_name) -> bool {
+            return get_world_api()->detachPayload(vehicle_name, socket_name);
+        });
 
-        auto detachAllPayloads = [get_world_api](const std::string& vehicle_name) -> int {
-            return get_world_api()->dropAllPayloads(vehicle_name);
-        };
-        server.bind("simDetachAllPayloads", detachAllPayloads);
-        server.bind("simDropAllPayloads", detachAllPayloads); // legacy RPC
+        server.bind("simDetachAllPayloads", [get_world_api](const std::string& vehicle_name) -> int {
+            return get_world_api()->detachAllPayloads(vehicle_name);
+        });
 
         // BEIMING patch: 挂载外设到槽位 (重新生成语义; asset_path 空串=按机型蓝图默认恢复)
         server.bind("simMountPayload", [get_world_api](const std::string& vehicle_name, const std::string& socket_name,

@@ -664,20 +664,20 @@ __pragma(warning(disable : 4239))
             return pimpl_->client.call("simDestroyObject", object_name).as<bool>();
         }
 
-        // BEIMING patch: 外设挂载槽位 (地面站外设面板/投放)
+        // BEIMING patch: 外设挂载槽位 (地面站外设面板/分离)
         std::string RpcLibClientBase::simGetPayloadStatus(const std::string& vehicle_name) const
         {
             return pimpl_->client.call("simGetPayloadStatus", vehicle_name).as<std::string>();
         }
 
-        bool RpcLibClientBase::simDropPayload(const std::string& vehicle_name, const std::string& socket_name)
+        bool RpcLibClientBase::simDetachPayload(const std::string& vehicle_name, const std::string& socket_name)
         {
-            return pimpl_->client.call("simDropPayload", vehicle_name, socket_name).as<bool>();
+            return pimpl_->client.call("simDetachPayload", vehicle_name, socket_name).as<bool>();
         }
 
-        int RpcLibClientBase::simDropAllPayloads(const std::string& vehicle_name)
+        int RpcLibClientBase::simDetachAllPayloads(const std::string& vehicle_name)
         {
-            return pimpl_->client.call("simDropAllPayloads", vehicle_name).as<int>();
+            return pimpl_->client.call("simDetachAllPayloads", vehicle_name).as<int>();
         }
 
         // BEIMING patch: 挂载外设到槽位 (重新生成语义, 资产路径空串=蓝图默认)

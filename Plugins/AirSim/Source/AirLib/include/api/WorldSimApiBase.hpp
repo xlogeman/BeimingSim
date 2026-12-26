@@ -137,28 +137,22 @@ namespace airlib
             throw std::logic_error("resetCameraToSettings not supported by this WorldSimApi");
         }
 
-        // BEIMING patch: 外设挂载槽位 (地面站外设面板/投放)。
-        // getPayloadStatus 返回 JSON 字符串 (槽位名/挂载状态/网格资产/质量/已投),
-        // 地面站据此渲染外设操作; dropPayload 投放单个槽位 (socket_name 为
-        // PayloadSlots.h 中的槽位名; 质量由服务端按挂载网格体查 PayloadSlots.h
-        // 映射表, 客户端不指定), 槽位未挂载/已投过/名字非法时抛 invalid_argument
+        // BEIMING patch: 查询挂架状态，按槽位名分离单个设备，或分离全部并返回实际数量。
         virtual std::string getPayloadStatus(const std::string& vehicle_name) const
         {
             static_cast<void>(vehicle_name);
             throw std::logic_error("getPayloadStatus not supported by this WorldSimApi");
         }
-        virtual bool dropPayload(const std::string& vehicle_name, const std::string& socket_name)
+        virtual bool detachPayload(const std::string& vehicle_name, const std::string& socket_name)
         {
             static_cast<void>(vehicle_name);
             static_cast<void>(socket_name);
-            throw std::logic_error("dropPayload not supported by this WorldSimApi");
+            throw std::logic_error("detachPayload not supported by this WorldSimApi");
         }
-        // BEIMING patch: 一次投放全部已挂载槽位 (双投/全投), 空槽/已投槽
-        // 静默跳过, 返回本次实际投放的槽位数; 机体不存在时抛 invalid_argument
-        virtual int dropAllPayloads(const std::string& vehicle_name)
+        virtual int detachAllPayloads(const std::string& vehicle_name)
         {
             static_cast<void>(vehicle_name);
-            throw std::logic_error("dropAllPayloads not supported by this WorldSimApi");
+            throw std::logic_error("detachAllPayloads not supported by this WorldSimApi");
         }
         // BEIMING patch: 挂载外设到槽位 (重新生成语义)。asset_path 为
         // /Game/... 网格体资产路径, 空串表示按机型蓝图默认恢复该槽位;
