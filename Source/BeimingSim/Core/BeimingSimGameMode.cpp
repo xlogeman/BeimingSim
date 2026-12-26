@@ -18,7 +18,7 @@ void ABeimingSimGameMode::BeginPlay()
     FActorSpawnParameters Params;
     Params.ObjectFlags |= RF_Transient;
 
-    // 生成机型热切换器（含 Tab 侧滑菜单），无需在关卡中摆放
+    // 生成操控目标切换器（含 Tab 侧滑菜单），无需在关卡中摆放
     GetWorld()->SpawnActor<AControlTargetSwitcher>(
         AControlTargetSwitcher::StaticClass(), FTransform::Identity, Params);
 

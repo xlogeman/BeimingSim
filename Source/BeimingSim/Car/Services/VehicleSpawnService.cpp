@@ -1,5 +1,5 @@
-#include "Switch/Services/VehicleSpawnService.h"
-#include "Switch/Services/SettingsFileSwitcher.h"
+#include "Car/Services/VehicleSpawnService.h"
+#include "Config/Services/SettingsFileSwitcher.h"
 
 #include "EngineUtils.h"
 #include "Engine/World.h"

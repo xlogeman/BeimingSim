@@ -19,35 +19,18 @@
 
 ## 目录结构
 
-```
-BeimingSim/
-├── BeimingSim.uproject    # 项目入口
-├── Source/                # 游戏 C++ 源码
-│   ├── BeimingSim.Target.cs
-│   ├── BeimingSimEditor.Target.cs
-│   └── BeimingSim/        # 游戏 C++ 模块（按功能划分目录）
-│       ├── BeimingSim.h/.cpp          # 模块入口
-│       ├── Core/                      # 框架层：GameMode、PlayerController（F9 视角切换）
-│       ├── Camera/                    # 自由飞行观察相机（FreeFlyCameraPawn）+ 画中画相机系统
-│       ├── Drone/                     # 机型热切换：Tab 侧滑菜单 + 外观替换
-│       ├── Switch/                    # 操控目标切换：载具/角色切换 UI 与服务
-│       ├── Character/                 # 第三人称角色：背包 UI、资源预热
-│       ├── Config/                    # 仿真设置系统：设备/参数管理 UI 与服务
-│       └── Walker/                    # 行人巡逻 NPC：WalkerNPC / AIController / Waypoint
-├── Config/                # 项目配置
-├── Content/               # 游戏资产（不入库，另行同步）
-└── Plugins/
-    └── AirSim/            # 基于 Cosys-AirSim 修改的插件（源码已入库）
-```
+- [Source/BeimingSim](Source/BeimingSim/) 包含运行时 C++ 代码。各功能目录、入口与维护约定见[源码架构指南](Docs/Architecture.md)。
+- [Source/BeimingSimEditor](Source/BeimingSimEditor/) 包含编辑器扩展。
+- [Config](Config/) 保存 UE 工程配置，地图和蓝图等资产放在单独同步的 `Content/`。
+- [Plugins/AirSim](Plugins/AirSim/) 是本地修改过的 Cosys-AirSim 插件。
 
 ## 项目功能概览
 
 - **自由飞行观察视角**：按 `F9` 在载具操控与自由相机（编辑器视口风格）之间切换，
   退出时自动恢复进入前的相机视角；WASD 平移、右键拖视角、Shift 加速、滚轮调速。
-- **机型热切换**：按 `Tab` 呼出侧滑菜单，运行时整体替换无人机外观（机身 + 桨叶），
-  飞控/物理/API 不受影响；自动扫描 `/Game/UAV` 下所有 `AFlyingPawn` 子类蓝图，新增机型零代码。
-- **操控目标切换**：在无人机、角色等多个操控目标之间切换控制权，带缩略图预览与切换 UI。
-- **仿真设置系统**：运行时管理仿真设备与参数配置，含环境控制（天气等）与设置 UI。
+- **操控与场景切换**：按 `Tab` 打开菜单，可选择无人机、人物、车辆或地图。无人机支持外观替换与机型配置切换。
+- **仿真设置**：按 `O` 打开配置面板，管理设备、参数与环境。
+- **画中画**：按 `V` 打开镜头列表，选择镜头进行监看。
 - **行人巡逻 NPC**：放置 `WalkerNPC` 即自动巡逻，支持两点往返 / 多点顺序 / 随机游走三种模式，
   有 NavMesh 时自动寻路绕障，无则退化为直线移动。
 - **仿真核心**：Cosys-AirSim 多旋翼仿真，支持 settings.json 配置 `PhysicsParams` 物理参数、

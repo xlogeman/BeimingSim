@@ -9,7 +9,7 @@ class UWorld;
 /**
  * 输入模式与 AirSim CameraDirector 视图辅助。
  * Controller 的 ApplyXxx 公开方法保持原样，只把实现集中到这里，
- * 供 Controller 与自由相机/机型切换器共用同一套约定。
+ * 供 Controller 与自由相机/操控目标切换器共用同一套约定。
  */
 class FBeimingInputModeHelper
 {

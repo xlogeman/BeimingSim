@@ -19,19 +19,19 @@ class UTexture;
 class USkeletalMesh;
 
 /**
- * 机型热切换器：运行时按 Tab 呼出侧滑菜单，点击机型即可整体替换
- * 当前多旋翼 Pawn 的外观（机身 + 桨叶），飞控/物理/API 完全不受影响。
+ * 操控目标切换器，负责 Tab 菜单、目标接管与地图选择。仅替换外观时更新
+ * 当前多旋翼 Pawn 的机身和桨叶。配置切换另走热切换流程。
  * 由 BeimingSimGameMode 在 BeginPlay 自动生成，无需在关卡里摆放。
  *
  * 本类负责状态编排（UPROPERTY 保活、定时器、菜单绑定、Possession）；
- * 纯逻辑已拆到同目录服务：FSwitchTargetDiscovery（扫描、机型类推断）、
+ * 各领域服务分工如下。FSwitchTargetDiscovery（扫描、机型类推断）、
  * FDroneAppearanceApplier（换装）、FCharacterSpawnService
  * （人物 Pawn 生成/出生点）、FSettingsFileSwitcher（配置切换）、
  * FCharacterAssetPrewarmer（人物资产预热）；外设挂载面板生命周期在
  * UPayloadPanelController（Drone/UI/PayloadPanelController.h）。
  * 条目预览图为 /Game/Previews/<条目名> 导入的截图纹理（见 LoadPreviewTexture）。
  *
- * 类别切换（BEIMING）：菜单顶部有类别页签（无人机 / 人物 / 车辆占位）。
+ * 类别切换（BEIMING）：菜单顶部有类别页签（无人机 / 人物 / 车辆 / 地图）。
  * 跨类别切换走 Possession 路线——所有 Pawn 常驻场景，只切换 PlayerController
  * 持有的对象，原对象不销毁：切到人物后无人机原地待命，地面站/外部 API 控制
  * 完全不受影响（与 F9 自由视角切换同一模式）；切回时恢复切入前的相机视图模式。

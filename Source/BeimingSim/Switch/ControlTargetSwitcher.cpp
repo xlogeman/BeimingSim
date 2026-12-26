@@ -6,13 +6,13 @@
 #include "Drone/UI/PayloadPanelController.h"
 #include "Switch/Services/SwitchTargetDiscovery.h"
 #include "Drone/Services/DroneAppearanceApplier.h"
-#include "Switch/Services/CharacterSpawnService.h"
+#include "Character/Services/CharacterSpawnService.h"
 // BEIMING hotswap: 机身热换装路线（beiming.HotSwapEnabled=1 时使用）
 #include "Drone/Services/DroneAirframeHotSwap.h"
-#include "Switch/Services/SettingsFileSwitcher.h"
+#include "Config/Services/SettingsFileSwitcher.h"
 // BEIMING: 地图流送切换 / 车辆生成服务（纯逻辑下沉）
-#include "Switch/Services/MapSwitchService.h"
-#include "Switch/Services/VehicleSpawnService.h"
+#include "World/Services/MapSwitchService.h"
+#include "Car/Services/VehicleSpawnService.h"
 // BEIMING: 跨模块共享的载具视角恢复策略（与 F9 自由视角切回共用车载相机回退链）
 #include "Camera/Services/CameraViewService.h"
 #include "Core/ActorQuery.h"

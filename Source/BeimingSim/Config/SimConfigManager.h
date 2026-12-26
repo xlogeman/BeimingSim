@@ -4,7 +4,7 @@
 #include "GameFramework/Actor.h"
 #include "Templates/UniquePtr.h"
 #include "Config/Types/SimSettingsTypes.h"
-#include "Config/Runtime/SimEnvironmentController.h"
+#include "World/Environment/SimEnvironmentController.h"
 #include "Config/Data/SimSettingsRepository.h"
 #include "Config/Data/SimSettingsEntryService.h"
 #include "Config/Data/SimSettingsDeviceService.h"

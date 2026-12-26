@@ -16,6 +16,6 @@ class BEIMINGSIM_API ABeimingSimGameMode : public AAirSimGameMode
 public:
     ABeimingSimGameMode(const FObjectInitializer& ObjectInitializer);
 
-    /** BeginPlay 生成机型热切换器与仿真配置管理器（均无需在关卡摆放） */
+    /** BeginPlay 生成操控目标切换器、仿真配置管理器和画中画管理器（均无需在关卡摆放） */
     virtual void BeginPlay() override;
 };

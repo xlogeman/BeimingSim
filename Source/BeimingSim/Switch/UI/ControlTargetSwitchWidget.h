@@ -282,7 +282,7 @@ private:
     /** 人物条目显示名（与 CharRows 一一对应） */
     TArray<FString> CharacterNames;
     int32 SelectedIndex = 0;
-    /** 当前选中的类别页（0=无人机 1=人物 2=车辆占位） */
+    /** 当前选中的类别页（无人机、人物、车辆或地图） */
     int32 SelectedCategory = 0;
     /** 当前选中的人物条目（-1 为未选中） */
     int32 SelectedCharIndex = -1;
