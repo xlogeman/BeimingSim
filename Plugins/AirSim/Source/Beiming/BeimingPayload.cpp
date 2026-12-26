@@ -9,7 +9,8 @@
 #include "Engine/World.h"
 #include "GameFramework/Pawn.h"
 #include "Engine/StaticMeshActor.h"
-#include <sstream>
+#include "Policies/CondensedJsonPrintPolicy.h"
+#include "Serialization/JsonWriter.h"
 
 // BEIMING patch: 挂载状态变更广播（定义见 BeimingPayload.h）
 FOnBeimingPayloadChanged FBeimingPayload::OnPayloadChanged;
@@ -36,21 +37,27 @@ namespace
     }
 
     // 按挂载网格体名查 PayloadSlots.h 映射表得质量 (kg, 未登记默认 1)
-    float ResolveMeshMass(const UStaticMesh* Mesh)
+    const AirSimPayload::PayloadMeshMass* FindPayloadInfo(const UStaticMesh* Mesh)
     {
         if (!Mesh)
         {
-            return 1.0f;
+            return nullptr;
         }
         const FString MeshName = Mesh->GetName();
         for (int32 i = 0; i < AirSimPayload::kMeshMassCount; ++i)
         {
             if (MeshName == AirSimPayload::kMeshMasses[i].mesh_name)
             {
-                return AirSimPayload::kMeshMasses[i].mass_kg;
+                return &AirSimPayload::kMeshMasses[i];
             }
         }
-        return 1.0f;
+        return nullptr;
+    }
+
+    float ResolveMeshMass(const UStaticMesh* Mesh)
+    {
+        const auto* Info = FindPayloadInfo(Mesh);
+        return Info ? Info->mass_kg : 1.0f;
     }
 
     // 清空槽位（卸下/抛投共用）：外设从飞机上消失。
@@ -200,9 +207,11 @@ bool FBeimingPayload::MountOneSlot(APawn* Pawn, const FName& SlotName, const FSt
 
 void FBeimingPayload::BuildSlotStatusJson(const APawn* Pawn, const FString& VehicleName, std::string& OutJson)
 {
-    std::ostringstream json;
-    json << "{\"vehicle\":\"" << TCHAR_TO_UTF8(*VehicleName) << "\",\"slots\":[";
-    bool first_slot = true;
+    FString Result;
+    auto Writer = TJsonWriterFactory<TCHAR, TCondensedJsonPrintPolicy<TCHAR>>::Create(&Result);
+    Writer->WriteObjectStart();
+    Writer->WriteValue(TEXT("vehicle"), VehicleName);
+    Writer->WriteArrayStart(TEXT("slots"));
     for (int32 i = 0; i < AirSimPayload::kSlotCount; ++i)
     {
         const FName slot_name = FName(AirSimPayload::kSlotNames[i]);
@@ -214,21 +223,20 @@ void FBeimingPayload::BuildSlotStatusJson(const APawn* Pawn, const FString& Vehi
         // GetMass 在物理关闭时返回 BodyInstance 的配置/推算质量
         const float mass = mounted && slot ? slot->GetMass() : 0.0f;
 
-        if (!first_slot)
-        {
-            json << ",";
-        }
-        first_slot = false;
-        // 槽位名直接取真源表字面量上报, 不经 FName: FName 比较不分大小写
-        // 但保留首次注册拼写, 若 BP 组件先以 "Socket_left" 注册, ToString
-        // 会吐出大写, 与 dropPayload 的精确字符串比较矛盾 (PIE/打包的 FName
-        // 注册顺序不同, 编辑器下侥幸一致而打包翻车)
-        json << "{\"name\":\"" << TCHAR_TO_UTF8(AirSimPayload::kSlotNames[i]) << "\","
-             << "\"mounted\":" << (mounted ? "true" : "false") << ","
-             << "\"asset\":\"" << (mesh ? TCHAR_TO_UTF8(*mesh->GetName()) : "") << "\","
-             << "\"mass\":" << mass << ","
-             << "\"dropped\":false}"; // 字段保留兼容旧客户端, 抛投后槽位即空挂
+        const auto* Info = FindPayloadInfo(mesh);
+        Writer->WriteObjectStart();
+        Writer->WriteValue(TEXT("name"), FString(AirSimPayload::kSlotNames[i]));
+        Writer->WriteValue(TEXT("mounted"), mounted);
+        Writer->WriteValue(TEXT("asset"), mesh ? mesh->GetName() : FString());
+        Writer->WriteValue(TEXT("mass"), mass);
+        Writer->WriteValue(TEXT("dropped"), false);
+        Writer->WriteValue(TEXT("type"), FString(Info ? Info->type : (mounted ? TEXT("unknown") : TEXT("none"))));
+        Writer->WriteValue(TEXT("device_id"), FString(Info ? Info->device_id : TEXT("")));
+        Writer->WriteValue(TEXT("display_name"), FString(Info ? Info->display_name : TEXT("")));
+        Writer->WriteObjectEnd();
     }
-    json << "]}";
-    OutJson = json.str();
+    Writer->WriteArrayEnd();
+    Writer->WriteObjectEnd();
+    Writer->Close();
+    OutJson = TCHAR_TO_UTF8(*Result);
 }

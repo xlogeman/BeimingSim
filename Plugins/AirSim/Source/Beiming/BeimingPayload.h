@@ -53,7 +53,7 @@ struct AIRSIM_API FBeimingPayload
                              UStaticMesh* NewMesh, const FTransform& RelativeTransform, FString& Error);
 
     /** 拼装挂载状态 JSON（与 getPayloadStatus 契约一致）：
-     *  {"vehicle":"..","slots":[{"name":"..","mounted":..,"asset":"..","mass":..,"dropped":..}]}
+     *  slots 保留 name/mounted/asset/mass/dropped，追加 type/device_id/display_name。
      *  mounted = 槽位有网格体（槽位恒挂接）；dropped 恒为 false（保留字段兼容旧客户端）。
      *  Pawn 为空时输出空 slots 数组。 */
     static void BuildSlotStatusJson(const APawn* Pawn, const FString& VehicleName, std::string& OutJson);
