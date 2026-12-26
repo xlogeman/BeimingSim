@@ -2,12 +2,10 @@
 #include "BeimingInputModeHelper.h"
 #include "Camera/FreeFlyCameraPawn.h"
 #include "Camera/Services/CameraViewService.h"
-#include "Camera/PiP/CameraPiPManager.h"
-#include "Config/SimConfigManager.h"
+#include "UI/Management/SimPanelManager.h"
 #include "Core/ActorQuery.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "Switch/ControlTargetSwitcher.h"
 #include "UI/MainMenu/MainMenuWidget.h"
 #include "AirSimCameraDirector.h"
 #include "PIPCamera.h"
@@ -18,6 +16,7 @@
 
 ABeimingSimPlayerController::ABeimingSimPlayerController()
 {
+    PanelManager = CreateDefaultSubobject<USimPanelManager>(TEXT("PanelManager"));
     bShowMouseCursor = true;
     bEnableClickEvents = true;
     bEnableMouseOverEvents = true;
@@ -43,31 +42,42 @@ void ABeimingSimPlayerController::SetupInputComponent()
     InputComponent->BindKey(EKeys::RightAlt, IE_Pressed, this, &ThisClass::HandleAltPressed);
     InputComponent->BindKey(EKeys::RightAlt, IE_Released, this, &ThisClass::HandleAltReleased);
 
-    // ESC：呼出/收起主菜单覆盖层（与配置面板、Tab 菜单、PiP 菜单的 ESC 绑定并存，
-    // 由 HandleEscapePressed 内部协调：有面板开着时让给各自的收起绑定）
-    InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ThisClass::HandleEscapePressed);
+    PanelManager->BindKeys(*InputComponent);
 }
 
-void ABeimingSimPlayerController::HandleEscapePressed()
+bool ABeimingSimPlayerController::IsMainMenuActive() const
 {
-    // 其它面板/菜单开着时 ESC 归它们（各自的 ESC 绑定负责收起），不弹主菜单
-    const ASimConfigManager* ConfigManager = BeimingQuery::FindFirstActor<ASimConfigManager>(GetWorld());
-    if (ConfigManager && ConfigManager->IsAnyPanelOpen())
-    {
-        return;
-    }
-    const AControlTargetSwitcher* Switcher = BeimingQuery::FindFirstActor<AControlTargetSwitcher>(GetWorld());
-    if (Switcher && Switcher->IsMenuOpen())
-    {
-        return;
-    }
-    const ACameraPiPManager* PiPManager = BeimingQuery::FindFirstActor<ACameraPiPManager>(GetWorld());
-    if (PiPManager && PiPManager->IsCameraMenuOpen())
-    {
-        return;
-    }
+    return MainMenuOverlay && MainMenuOverlay->IsOverlayShownOrFading();
+}
 
-    ToggleMainMenuOverlay();
+void ABeimingSimPlayerController::OnSwitcherToggled(bool bOpen)
+{
+    PanelManager->OnSwitcherToggled(bOpen);
+}
+
+void ABeimingSimPlayerController::RefreshPanelInput(bool bClosingOverlay)
+{
+    bPanelInputActive = (!bClosingOverlay && IsMainMenuActive()) || PanelManager->HasOpenPanels();
+    if (bPanelInputActive)
+    {
+        if (auto* Camera = Cast<AFreeFlyCameraPawn>(GetPawn()))
+        {
+            Camera->CancelLook();
+        }
+        ApplyCharacterMenuInputMode();
+    }
+    else if (bFreeFlyActive)
+    {
+        ApplyFreeFlyIdleInputMode();
+    }
+    else if (!GetPawn() || Cast<AFlyingPawn>(GetPawn()) || Cast<ACarPawn>(GetPawn()))
+    {
+        ApplyVehicleIdleInputMode();
+    }
+    else
+    {
+        ApplyCharacterControlInputMode();
+    }
 }
 
 void ABeimingSimPlayerController::ToggleMainMenuOverlay()
@@ -89,29 +99,14 @@ void ABeimingSimPlayerController::ToggleMainMenuOverlay()
 
     if (!MainMenuOverlay->IsOverlayShownOrFading())
     {
-        // 呼出：带 0.1s 渐显；菜单需要鼠标点击，GameAndUI 且强制显示光标（与载具空闲态一致）
-        FInputModeGameAndUI Mode;
-        Mode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
-        SetInputMode(Mode);
-        bShowMouseCursor = true;
         MainMenuOverlay->ShowOverlay();
+        RefreshPanelInput();
     }
     else
     {
         // 收起：带 0.1s 渐隐；输入模式立即恢复（按当前操控对象，同 F9 切回载具的判定）
         MainMenuOverlay->HideOverlay();
-        if (bFreeFlyActive)
-        {
-            ApplyFreeFlyIdleInputMode();
-        }
-        else if (Cast<AFlyingPawn>(GetPawn()) || Cast<ACarPawn>(GetPawn()))
-        {
-            ApplyVehicleIdleInputMode();
-        }
-        else if (GetPawn())
-        {
-            ApplyCharacterControlInputMode();
-        }
+        RefreshPanelInput(true);
     }
 }
 
@@ -127,6 +122,10 @@ void ABeimingSimPlayerController::SwitchChaseDirection(int Direction)
 
 void ABeimingSimPlayerController::ToggleFreeFlyCamera()
 {
+    if (IsMainMenuActive())
+    {
+        return;
+    }
     if (!bFreeFlyActive)
     {
         // 记录进入前 CameraDirector 的视图模式（如飞机后方的 SpringArmChase 追拍），
@@ -171,7 +170,7 @@ void ABeimingSimPlayerController::ToggleFreeFlyCamera()
         SetControlRotation(SpawnRot);
 
         // 空闲态：光标可见、仅右键按下时捕获；按住右键期间由 SetLookActive 切 GameOnly。
-        ApplyFreeFlyIdleInputMode();
+        RefreshPanelInput();
 
         bFreeFlyActive = true;
         UE_LOG(LogTemp, Log, TEXT("FreeFlyCamera: 已切换到自由视角（F9 切回载具）"));
@@ -234,14 +233,7 @@ void ABeimingSimPlayerController::ToggleFreeFlyCamera()
         bFreeFlyActive = false;
         bSavedDirectorModeValid = false;
 
-        if (bReturnToDrone || SavedCarPawn)
-        {
-            ApplyVehicleIdleInputMode();
-        }
-        else
-        {
-            ApplyCharacterControlInputMode();
-        }
+        RefreshPanelInput();
         UE_LOG(LogTemp, Log, TEXT("FreeFlyCamera: 已切回载具视角"));
     }
 }
@@ -290,6 +282,10 @@ void ABeimingSimPlayerController::ApplyCharacterControlInputMode()
 {
     bAltForcedShow = false;
     FBeimingInputModeHelper::ApplyCharacterControl(this);
+    if (bAltHeld)
+    {
+        HandleAltPressed();
+    }
 }
 
 void ABeimingSimPlayerController::ApplyCharacterMenuInputMode()

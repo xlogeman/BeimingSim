@@ -1,6 +1,5 @@
 #include "ControlTargetSwitcher.h"
 #include "Switch/UI/ControlTargetSwitchWidget.h"
-#include "Camera/PiP/CameraPiPManager.h"
 #include "Character/UI/InventoryPanelController.h"
 #include "Switch/Services/TargetPreviewService.h"
 #include "Switch/Services/ControlPossessionService.h"
@@ -20,7 +19,6 @@
 #include "EngineUtils.h"
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
-#include "Components/InputComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "Blueprint/UserWidget.h"
 #include "TimerManager.h"
@@ -30,7 +28,6 @@
 #include "PIPCamera.h"
 // 仿真配置管理器：菜单内"仿真设置"按钮唤出其居中配置面板
 #include "Config/SimConfigManager.h"
-// 自研 PlayerController：跨类别切换时记录/恢复相机视图模式与输入模式
 #include "Core/BeimingSimPlayerController.h"
 // AirSim SimHUD：配置面板打开前切换"生效 settings 文件"
 #include "SimHUD/SimHUD.h"
@@ -89,7 +86,6 @@ void AControlTargetSwitcher::BeginPlay()
     CreateWidgetInternal();
     FTargetPreviewService::Apply(MenuWidget, DisplayNames, CharacterNames,
         VehicleDisplayName, MapService, CharacterThumbnails);
-    BindTabKey();
     SyncInitialSelection();
 
     if (GEngine)
@@ -141,30 +137,8 @@ void AControlTargetSwitcher::CreateWidgetInternal()
     MenuWidget->AddToViewport(100);
 }
 
-void AControlTargetSwitcher::BindTabKey()
-{
-    APlayerController* PC = GetWorld()->GetFirstPlayerController();
-    if (PC && PC->InputComponent)
-    {
-        PC->InputComponent->BindKey(EKeys::Tab, IE_Pressed, this, &AControlTargetSwitcher::ToggleMenu);
-        // ESC：收起展开中的机型菜单（settings.json 配置面板随 OnMenuToggled 联动收起）
-        PC->InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &AControlTargetSwitcher::CloseMenu);
-    }
-    else
-    {
-        // PlayerController 尚未就绪时稍后重试
-        GetWorldTimerManager().SetTimer(TabBindRetryTimer, this,
-            &AControlTargetSwitcher::BindTabKey, 1.0f, false);
-    }
-}
-
 void AControlTargetSwitcher::ToggleMenu()
 {
-    // 镜头列表开着：先丝滑收起（两面板同位置互斥，V/Tab 各自展开时先收对方）
-    if (ACameraPiPManager* Pip = FindPiPManager())
-    {
-        Pip->CloseCameraMenu();
-    }
     // 兜底：首次打开菜单前若同步重试还没等到 Pawn，此时 Pawn 必然已就绪，做最后一次同步
     if (!bInitialSelectionSynced)
     {
@@ -333,41 +307,6 @@ void AControlTargetSwitcher::OpenSettingsPanel(int32 ModelIndex)
     UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 SimConfigManager，无法打开仿真配置面板"));
 }
 
-void AControlTargetSwitcher::NotifyExternalMenuToggled(bool bOpen)
-{
-    // 镜头菜单与 Tab 菜单同一输入模式规则：任一菜单展开且处于人物操控态时
-    // 显示光标，两者都收起后恢复鼠标捕获（第三人称转视角）
-    if (ActiveCategory == EControlCategory::Character)
-    {
-        if (ABeimingSimPlayerController* MyPC = Cast<ABeimingSimPlayerController>(GetWorld()->GetFirstPlayerController()))
-        {
-            if (bOpen || IsMenuOpen())
-            {
-                MyPC->ApplyCharacterMenuInputMode();
-            }
-            else
-            {
-                MyPC->ApplyCharacterControlInputMode();
-            }
-        }
-    }
-}
-
-bool AControlTargetSwitcher::IsPiPMenuOpen() const
-{
-    const ACameraPiPManager* Pip = PiPManagerRef.Get();
-    return Pip && Pip->IsCameraMenuOpen();
-}
-
-ACameraPiPManager* AControlTargetSwitcher::FindPiPManager()
-{
-    if (!PiPManagerRef)
-    {
-        PiPManagerRef = BeimingQuery::FindFirstActor<ACameraPiPManager>(GetWorld());
-    }
-    return PiPManagerRef.Get();
-}
-
 void AControlTargetSwitcher::OnMenuToggled(bool bOpen)
 {
     // 菜单收起时联动关闭装备/背包面板（与 settings.json 配置面板同策略：仅随菜单存在）
@@ -376,30 +315,9 @@ void AControlTargetSwitcher::OnMenuToggled(bool bOpen)
         CloseInventoryPanel();
         ClosePayloadPanel();
     }
-    // 人物操控态下切换输入模式：菜单展开需要光标点击条目，
-    // 收起后若镜头监视菜单也未展开则恢复鼠标捕获（第三人称转视角）
-    if (ActiveCategory == EControlCategory::Character)
+    if (ABeimingSimPlayerController* PC = Cast<ABeimingSimPlayerController>(GetWorld()->GetFirstPlayerController()))
     {
-        if (ABeimingSimPlayerController* MyPC = Cast<ABeimingSimPlayerController>(GetWorld()->GetFirstPlayerController()))
-        {
-            if (bOpen)
-            {
-                MyPC->ApplyCharacterMenuInputMode();
-            }
-            else if (!IsPiPMenuOpen())
-            {
-                MyPC->ApplyCharacterControlInputMode();
-            }
-        }
-    }
-
-    // 菜单收起（Tab 关闭或点击机型后自动收起）时，联动关闭居中的 settings 配置面板
-    if (!bOpen)
-    {
-        if (ASimConfigManager* ConfigManager = BeimingQuery::FindFirstActor<ASimConfigManager>(GetWorld()))
-        {
-            ConfigManager->CloseSettingsPanel();
-        }
+        PC->OnSwitcherToggled(bOpen);
     }
 }
 

@@ -23,6 +23,7 @@ class BEIMINGSIM_API AFreeFlyCameraPawn : public APawn
 
 public:
     AFreeFlyCameraPawn();
+    void CancelLook() { bLookActive = false; }
 
     virtual void Tick(float DeltaSeconds) override;
     virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;

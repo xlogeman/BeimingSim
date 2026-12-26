@@ -135,9 +135,9 @@ void ABeimingCharacter::OnAttackPressed()
     {
         return;
     }
-    // Alt 按住期间（临时显示光标操作 UI）不响应游戏内攻击
+    // 面板展开或按住 Alt 期间不响应游戏内攻击
     const ABeimingSimPlayerController* BeimingPC = Cast<ABeimingSimPlayerController>(GetController());
-    if (BeimingPC && BeimingPC->IsAltHeld())
+    if (BeimingPC && (BeimingPC->IsAltHeld() || BeimingPC->HasInteractivePanel()))
     {
         return;
     }
@@ -184,11 +184,11 @@ void ABeimingCharacter::Tick(float DeltaTime)
 
     // 视角：直接读引擎累积的鼠标位移（与 FreeFlyCameraPawn 同一路径，
     // Enhanced Input 启用时也稳定可用；俯仰限位由 PlayerController 默认处理）
-    // Alt 按住期间（临时显示光标操作 UI）不转视角，避免动鼠标带得镜头乱转
+    // 面板展开或按住 Alt 期间不转视角，避免动鼠标带得镜头乱转
     float DeltaX = 0.f, DeltaY = 0.f;
     PC->GetInputMouseDelta(DeltaX, DeltaY);
     const ABeimingSimPlayerController* BeimingPC = Cast<ABeimingSimPlayerController>(PC);
-    if (!BeimingPC || !BeimingPC->IsAltHeld())
+    if (!BeimingPC || (!BeimingPC->IsAltHeld() && !BeimingPC->HasInteractivePanel()))
     {
         AddControllerYawInput(DeltaX * LookSensitivity);
         AddControllerPitchInput(-DeltaY * LookSensitivity);

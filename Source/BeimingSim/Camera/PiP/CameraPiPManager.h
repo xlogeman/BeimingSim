@@ -5,7 +5,6 @@
 #include "Camera/PiP/PiPCameraTypes.h"
 #include "CameraPiPManager.generated.h"
 
-class AControlTargetSwitcher;
 class USceneCaptureComponent2D;
 class UTextureRenderTarget2D;
 class UCameraPiPListWidget;
@@ -43,10 +42,10 @@ public:
     /** 收起镜头列表（Tab 菜单展开时的互斥联动入口；已收起时无操作） */
     void CloseCameraMenu();
 
-private:
     /** 展开/收起镜头列表；收起时仅隐藏列表（已打开的画中画窗口不受影响） */
     void ToggleCameraMenu();
 
+private:
     UFUNCTION()
     void HandleCameraPicked(int32 Index);
 
@@ -61,19 +60,6 @@ private:
 
     /** 统一刷新：有效窗口逐个 CaptureScene；镜头失效的窗口自动关闭 */
     void RefreshWindows();
-
-    /** V 键绑定（PlayerController 未就绪时定时重试，同 Tab 菜单策略） */
-    void BindKeys();
-
-    /** 惰性查找 ControlTargetSwitcher（同帧由 GameMode 生成，必然存在） */
-    AControlTargetSwitcher* FindSwitcher();
-
-    /** 镜头菜单开合联动：人物操控态切换输入模式（光标显示/捕获），委托 Switcher 编排 */
-    void NotifyMenuToggled(bool bOpen);
-
-    /** Tab 操控菜单（互斥联动用，惰性查找后缓存） */
-    UPROPERTY()
-    TObjectPtr<AControlTargetSwitcher> SwitcherRef = nullptr;
 
     UPROPERTY()
     TObjectPtr<UCameraPiPListWidget> ListWidget = nullptr;
@@ -91,6 +77,5 @@ private:
     /** 已打开的画中画窗口（多开时按打开顺序级联排布与刷新） */
     TArray<FOpenWindow> OpenWindows;
 
-    FTimerHandle BindKeyRetryTimer;
     FTimerHandle RefreshTimer;
 };

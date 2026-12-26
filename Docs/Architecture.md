@@ -4,7 +4,7 @@
 
 ## 从哪里开始读
 
-[DefaultEngine.ini](../Config/DefaultEngine.ini) 将启动地图设为 MainMenu。进入使用仿真 GameMode 的关卡后，[BeimingSimGameMode](../Source/BeimingSim/Core/BeimingSimGameMode.cpp) 在 BeginPlay 创建操控目标切换器、配置管理器和画中画管理器。排查快捷键时先查看 PlayerController，再看相应管理器的绑定。
+[DefaultEngine.ini](../Config/DefaultEngine.ini) 将启动地图设为 MainMenu。进入使用仿真 GameMode 的关卡后，[BeimingSimGameMode](../Source/BeimingSim/Core/BeimingSimGameMode.cpp) 在 BeginPlay 创建操控目标切换器、配置管理器和画中画管理器。仿真 PlayerController 在 SetupInputComponent 中调用 USimPanelManager::BindKeys，集中绑定面板快捷键。
 
 | 目录 | 负责的功能 | 主要入口 |
 |---|---|---|
@@ -17,15 +17,27 @@
 | World | 地图切换、运行时环境控制 | Services/MapSwitchService、Environment/SimEnvironmentController |
 | Camera | 自由相机、视角恢复与画中画 | FreeFlyCameraPawn、Services/CameraViewService、PiP/ |
 | Walker | NPC 巡逻与寻路 | WalkerNPC、WalkerAIController |
-| UI | 主菜单、通用样式与重建提示 | MainMenu/、Common/ |
+| UI | 面板协调、主菜单、通用样式与重建提示 | Management/SimPanelManager、MainMenu/、Common/ |
 
 ## 常见改动
 
 - **车辆生成异常**。从 ControlTargetSwitcher 的 SwitchToVehicle 跟到 VehicleSpawnService。先检查车辆配置注入，再检查查找或生成结果。接管、车载视角和输入恢复由 Switch/Services/ControlPossessionService 处理。ControlTargetSwitcher 继续维护当前类别、相机引用与菜单高亮。
 - **修改仿真配置**。界面暂存和批量保存入口在 Config/UI/SimSettingsWidget。SimConfigManager 调用 Config/Data 下的服务读写配置。环境参数的实际应用在 World/Environment。项目根目录的 Config 保存 UE 工程配置，与这里的 C++ 目录用途不同。
 - **缩略图和背包**。Switch/Services/TargetPreviewService 从 /Game/Previews 加载各类条目截图。ControlTargetSwitcher 保存人物缩略图引用，点击背包时将对应纹理传给 Character/UI/InventoryPanelController。控制器负责首次创建、复用和关闭背包面板。
-- **新增菜单**。业务面板放在各自领域的 UI 目录。当前 ESC 由 PlayerController、ControlTargetSwitcher、SimConfigManager 和 CameraPiPManager 分别处理，修改时检查关闭顺序、焦点和鼠标恢复。
+- **新增菜单**。业务面板的显示和关闭由各自领域维护。在 [SimPanelManager](../Source/BeimingSim/UI/Management/SimPanelManager.cpp) 注册快捷键、查询打开状态并处理互斥和 ESC。面板自行关闭时也要通知控制器刷新输入。人物与自由相机通过 HasInteractivePanel 读取缓存，无需每帧查找管理器。
 - **修改底层仿真**。先区分项目层的操控和生成逻辑与 Plugins/AirSim 中的飞控、车辆物理。修改 AirLib 后需要单独重编静态库，见 [AirLib 构建说明](../README.md)。
+
+## 面板交互回归清单
+
+| 操作 | 预期结果 |
+|---|---|
+| 人物操控时打开 O，再开 Tab，关闭 Tab | 环境面板仍可点击，关闭 O 后才恢复人物视角 |
+| Tab 打开背包、挂载或设备设置后按 V | Tab 及其子面板收起，镜头列表展开 |
+| 打开监控小窗后按 Tab | 镜头列表收起，监控小窗继续显示 |
+| 同时打开 O 和 V，连续分两次按 ESC | 第一次关闭面板，第二次打开主菜单 |
+| 主菜单打开时按 Tab、O、V 或 F9 | 不在主菜单下方打开面板或切换视角 |
+| 人物按住 Alt 时关闭菜单，再松开 Alt | 松开前仍显示光标，松开后恢复人物输入 |
+| 自由相机右键拖动时打开面板 | 停止转动，关闭面板后可重新右键拖动 |
 
 ## 目录调整后的验证
 

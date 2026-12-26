@@ -164,6 +164,11 @@ void AFreeFlyCameraPawn::SetupPlayerInputComponent(UInputComponent* PlayerInputC
 
 void AFreeFlyCameraPawn::SetLookActive(bool bActive)
 {
+    if (const auto* PC = Cast<ABeimingSimPlayerController>(GetController()); PC && PC->HasInteractivePanel())
+    {
+        CancelLook();
+        return;
+    }
     bLookActive = bActive;
 
     if (bActive)

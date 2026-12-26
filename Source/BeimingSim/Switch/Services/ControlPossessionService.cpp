@@ -29,7 +29,7 @@ void FControlPossessionService::PossessCharacter(APlayerController* PC, APawn* T
     PC->SetViewTarget(Target);
     if (MyPC)
     {
-        MyPC->ApplyCharacterControlInputMode();
+        MyPC->RefreshPanelInput();
     }
 }
 
@@ -42,7 +42,7 @@ APIPCamera* FControlPossessionService::PossessVehicle(APlayerController* PC, ACa
     if (MyPC)
     {
         // 光标可见、可点面板，WASD 仍可操控车辆
-        MyPC->ApplyVehicleIdleInputMode();
+        MyPC->RefreshPanelInput();
     }
     return VehicleViewCamera;
 }
@@ -55,7 +55,7 @@ void FControlPossessionService::PossessDrone(APlayerController* PC, APawn* Drone
     {
         // 恢复切入人物前的视图模式（追拍/FPV 等），再恢复载具空闲输入态
         MyPC->RestoreDirectorViewMode();
-        MyPC->ApplyVehicleIdleInputMode();
+        MyPC->RefreshPanelInput();
     }
     else
     {

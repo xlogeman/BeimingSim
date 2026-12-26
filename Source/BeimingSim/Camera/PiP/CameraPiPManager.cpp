@@ -4,9 +4,7 @@
 #include "Camera/PiP/UI/CameraPiPListWidget.h"
 #include "Camera/PiP/UI/CameraPiPWindowWidget.h"
 
-#include "Switch/ControlTargetSwitcher.h"
 #include "Blueprint/WidgetLayoutLibrary.h"
-#include "Components/InputComponent.h"
 #include "Components/SceneCaptureComponent2D.h"
 #include "Engine/CollisionProfile.h"
 #include "Engine/TextureRenderTarget2D.h"
@@ -48,31 +46,10 @@ void ACameraPiPManager::BeginPlay()
         ListWidget->AddToViewport(90);
     }
 
-    BindKeys();
-
     if (GEngine)
     {
         GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID(), 10.f, FColor::Cyan,
             TEXT("按 V 打开镜头监视（画中画）"));
-    }
-}
-
-void ACameraPiPManager::BindKeys()
-{
-    APlayerController* PC = GetWorld()->GetFirstPlayerController();
-    if (PC && PC->InputComponent)
-    {
-        // V：开合镜头列表（窗口开关走列表条目与标题栏按钮，不占按键）
-        PC->InputComponent->BindKey(EKeys::V, IE_Pressed, this, &ACameraPiPManager::ToggleCameraMenu);
-        // ESC：收起展开中的镜头列表（已展开的画中画窗口不受影响）
-        PC->InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ACameraPiPManager::CloseCameraMenu);
-        UE_LOG(LogTemp, Log, TEXT("[CameraPiP] V/ESC 键绑定成功（PC=%s，InputComponent 就绪）"), *PC->GetName());
-    }
-    else
-    {
-        UE_LOG(LogTemp, Log, TEXT("[CameraPiP] PlayerController 未就绪，1 秒后重试键绑定"));
-        GetWorldTimerManager().SetTimer(BindKeyRetryTimer, this,
-            &ACameraPiPManager::BindKeys, 1.0f, false);
     }
 }
 
@@ -83,20 +60,14 @@ void ACameraPiPManager::ToggleCameraMenu()
         return;
     }
 
-    // Tab 操控菜单开着：先丝滑收起它（滑动动画），再展开镜头列表（两面板同位置互斥）
     if (!ListWidget->IsOpen())
     {
-        if (AControlTargetSwitcher* Switcher = FindSwitcher())
-        {
-            Switcher->CloseMenu();
-        }
         // 每次展开重新扫描：热换装后的相机增减、新增人物/车辆自动纳入
         CurrentEntries.Reset();
         FPiPCameraDiscovery::DiscoverCameras(GetWorld(), CurrentEntries);
         ListWidget->BuildList(CurrentEntries);
     }
     ListWidget->ToggleMenu();
-    NotifyMenuToggled(ListWidget->IsOpen());
 }
 
 void ACameraPiPManager::CloseCameraMenu()
@@ -104,36 +75,12 @@ void ACameraPiPManager::CloseCameraMenu()
     if (ListWidget && ListWidget->IsOpen())
     {
         ListWidget->ToggleMenu();
-        NotifyMenuToggled(false);
     }
 }
 
 bool ACameraPiPManager::IsCameraMenuOpen() const
 {
     return ListWidget && ListWidget->IsOpen();
-}
-
-AControlTargetSwitcher* ACameraPiPManager::FindSwitcher()
-{
-    if (!SwitcherRef)
-    {
-        for (TActorIterator<AControlTargetSwitcher> It(GetWorld()); It; ++It)
-        {
-            SwitcherRef = *It;
-            break;
-        }
-    }
-    return SwitcherRef.Get();
-}
-
-void ACameraPiPManager::NotifyMenuToggled(bool bOpen)
-{
-    // 输入模式联动交由 Switcher 编排（与 Tab 菜单同一套规则：人物操控态
-    // 菜单展开显示光标，全部菜单收起后恢复鼠标捕获转视角）
-    if (AControlTargetSwitcher* Switcher = FindSwitcher())
-    {
-        Switcher->NotifyExternalMenuToggled(bOpen);
-    }
 }
 
 void ACameraPiPManager::HandleCameraPicked(int32 Index)

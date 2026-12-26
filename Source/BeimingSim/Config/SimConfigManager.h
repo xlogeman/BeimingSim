@@ -18,7 +18,7 @@ class USimRebuildOverlay;
  * 仿真配置管理器：管理两个配置面板，把面板配置落到 AirSim 运行时 API 或 settings.json。
  * 由 BeimingSimGameMode 在 BeginPlay 自动生成，无需在关卡中摆放。
  *
- * 本类只做面板生命周期、按键绑定与调用转发；具体实现分在三个服务里：
+ * 本类管理面板生命周期与配置调用。快捷键由 USimPanelManager 绑定，数据处理分在三个服务里。
  * - FSimEnvironmentController：天气/风/暂停/时间预设的运行时 setter（通道 A，即时生效）；
  * - FSimSettingsRepository：settings.json 路径、JSON 解析/写回、SimMode 重建；
  * - FSimSettingsEntryService：条目枚举、参数读写策略（必备传感器 Enabled 强约束、相机 FOV）；
@@ -131,7 +131,8 @@ public:
     UFUNCTION()
     void TogglePanel();
 
-    /** 环境面板或 settings.json 面板是否任一处于展开态（ESC 主菜单等按键协调用） */
+    void CloseAllPanels();
+    /** 环境面板或设备配置面板展开时需要鼠标。 */
     bool IsAnyPanelOpen() const;
 
     /**
@@ -152,19 +153,11 @@ public:
 
 private:
     void CreateWidgetInternal();
-    void BindOpenKey();
-    /** O 键绑定入口（BindKey 要求无参函数）：无参切换配置面板 */
-    UFUNCTION()
-    void TogglePanelFromKey();
-
     /**
      * 写回并重建成功后，联动把无人机外观切到面板对应的机型
      * （"在调什么机型、重建后就是什么机型"）；无机型关联时不做任何事
      */
     void ApplyPendingModelAppearance();
-
-    /** ESC：收起本管理器中所有处于展开状态的面板（settings.json 面板 + 环境面板） */
-    void OnEscapePressed();
 
     // 四个服务只依赖同一个 World / settings 文件，随 Actor 一起销毁
     TUniquePtr<FSimEnvironmentController> EnvironmentController;
@@ -184,7 +177,6 @@ private:
     TObjectPtr<USimRebuildOverlay> RebuildOverlay = nullptr;
 
     FTimerHandle CreateWidgetTimer;
-    FTimerHandle BindRetryTimer;
 
     /**
      * 当前 settings 面板关联的机型名（机型条目"设置"按钮呼出时记录，即菜单显示名）。

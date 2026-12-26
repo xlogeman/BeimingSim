@@ -12,7 +12,6 @@
 // GetActiveVehicleName：SimMode（API provider）与 PawnSimApi（载具名）
 #include "SimMode/SimModeBase.h"
 #include "PawnSimApi.h"
-#include "Components/InputComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "TimerManager.h"
 
@@ -38,8 +37,6 @@ void ASimConfigManager::BeginPlay()
     // 否则 isPaused() 解引用空 physics_world_ 直接崩溃。
     GetWorldTimerManager().SetTimer(CreateWidgetTimer, this,
         &ASimConfigManager::CreateWidgetInternal, 0.5f, false);
-
-    BindOpenKey();
 
     if (GEngine)
     {
@@ -115,24 +112,7 @@ void ASimConfigManager::BeginRebuildNotify()
     }
 }
 
-void ASimConfigManager::BindOpenKey()
-{
-    APlayerController* PC = GetWorld()->GetFirstPlayerController();
-    if (PC && PC->InputComponent)
-    {
-        PC->InputComponent->BindKey(EKeys::O, IE_Pressed, this, &ASimConfigManager::TogglePanelFromKey);
-        // ESC：收起当前打开的配置面板（与 ControlTargetSwitcher 的菜单收起绑定并存，各关各的）
-        PC->InputComponent->BindKey(EKeys::Escape, IE_Pressed, this, &ASimConfigManager::OnEscapePressed);
-    }
-    else
-    {
-        // PlayerController 尚未就绪时稍后重试（与 ControlTargetSwitcher 的 Tab 绑定同一模式）
-        GetWorldTimerManager().SetTimer(BindRetryTimer, this,
-            &ASimConfigManager::BindOpenKey, 1.0f, false);
-    }
-}
-
-void ASimConfigManager::OnEscapePressed()
+void ASimConfigManager::CloseAllPanels()
 {
     // 打开了啥就关啥：settings.json 面板与环境面板互不依赖，各自独立收起
     if (SettingsWidget && SettingsWidget->IsOpen())
@@ -143,11 +123,6 @@ void ASimConfigManager::OnEscapePressed()
     {
         PanelWidget->TogglePanel();
     }
-}
-
-void ASimConfigManager::TogglePanelFromKey()
-{
-    TogglePanel();
 }
 
 void ASimConfigManager::TogglePanel()

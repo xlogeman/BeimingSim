@@ -59,6 +59,12 @@ public:
     /** Alt 当前是否按住（期间视为"用户在操作 UI"，Pawn 应抑制视角/攻击等游戏内鼠标响应） */
     bool IsAltHeld() const { return bAltHeld; }
 
+    void OnSwitcherToggled(bool bOpen);
+    void RefreshPanelInput(bool bClosingOverlay = false);
+    bool HasInteractivePanel() const { return bPanelInputActive; }
+    void ToggleMainMenuOverlay();
+    bool IsMainMenuActive() const;
+
 protected:
     UPROPERTY(Transient)
     TObjectPtr<class AFreeFlyCameraPawn> FreeFlyPawn;
@@ -80,11 +86,12 @@ protected:
     bool bAltHeld = false;
 
 private:
-    /** ESC：无其它面板/菜单打开时切换主菜单覆盖层 */
-    void HandleEscapePressed();
+    // 鼠标事件和人物 Tick 直接读取，避免每帧遍历场景。
+    bool bPanelInputActive = false;
 
-    /** 显隐主菜单覆盖层（显时进入 UI 输入态；隐时按当前操控对象恢复输入模式） */
-    void ToggleMainMenuOverlay();
+    UPROPERTY(Transient)
+    TObjectPtr<class USimPanelManager> PanelManager;
+
 
     /** 主菜单覆盖层（复用 UMainMenuWidget，首次按 ESC 时惰性创建） */
     UPROPERTY(Transient)
