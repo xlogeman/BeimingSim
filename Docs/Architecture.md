@@ -23,9 +23,17 @@
 
 - **车辆生成异常**。从 ControlTargetSwitcher 的 SwitchToVehicle 跟到 VehicleSpawnService。先检查车辆配置注入，再检查查找或生成结果。接管、车载视角和输入恢复由 Switch/Services/ControlPossessionService 处理。ControlTargetSwitcher 继续维护当前类别、相机引用与菜单高亮。
 - **修改仿真配置**。Config/UI/SimSettingsWidget 收集输入并展示保存结果。SimConfigManager 协调落盘与运行时应用。环境参数的实际应用在 World/Environment。项目根目录的 Config 保存 UE 工程配置，与这里的 C++ 目录用途不同。
-- **缩略图和背包**。Switch/Services/TargetPreviewService 从 /Game/Previews 加载各类条目截图。ControlTargetSwitcher 保存人物缩略图引用，点击背包时将对应纹理传给 Character/UI/InventoryPanelController。控制器负责首次创建、复用和关闭背包面板。
+- **缩略图和背包**。Switch/Services/TargetPreviewService 从 /Game/Previews 加载各类条目截图。每个行控件通过 FControlTargetEntryData 持有预览纹理。点击背包时，ControlTargetSwitcher 通过菜单的 GetThumbnail 获取人物纹理并传给 Character/UI/InventoryPanelController。控制器负责首次创建、复用和关闭背包面板。
 - **新增菜单**。业务面板的显示和关闭由各自领域维护。在 [SimPanelManager](../Source/BeimingSim/UI/Management/SimPanelManager.cpp) 注册快捷键、查询打开状态并处理互斥和 ESC。面板自行关闭时也要通知控制器刷新输入。人物与自由相机通过 HasInteractivePanel 读取缓存，无需每帧查找管理器。
 - **修改底层仿真**。先区分项目层的操控和生成逻辑与 Plugins/AirSim 中的飞控、车辆物理。修改 AirLib 后需要单独重编静态库，见 [AirLib 构建说明](../README.md)。
+
+## Tab 切换菜单
+
+- **修改已有类别的条目**。在 [ControlTargetSwitcher](../Source/BeimingSim/Switch/ControlTargetSwitcher.cpp) 的 CreateWidgetInternal 中按业务数组的顺序传入条目。TargetPreviewService::BuildEntries 匹配截图及可选机型信息。SetEntries 会清除旧行并重新绑定事件，刷新后如顺序变化，应按当前目标重新调用 HighlightEntry。
+- **新增类别**。在 Core/Types/ControlTypes.h 的 EControlCategory 末尾追加枚举，并在 [ControlTargetSwitchWidget](../Source/BeimingSim/Switch/UI/ControlTargetSwitchWidget.cpp) 的 TargetTabs 同位置配置标题、容器名、默认说明和行尾按钮。再接入数据来源、HandleEntryClicked 分发与业务委托。页签仅切换展示，操控权交接仍由业务层处理。
+- **调整提示框**。[ControlTargetTooltipWidget](../Source/BeimingSim/Switch/UI/ControlTargetTooltipWidget.cpp) 负责图片、描述和参数行。菜单根据悬停行确定位置并限制纵向边界。当前地图不可再次加载，当前无人机仍允许点击接管。
+
+UE 自动化测试 [BeimingSim.Switch.Menu](../Source/BeimingSim/Switch/Tests/ControlTargetSwitchTests.cpp) 直接创建 UMG 控件并触发行事件。实际关卡中还应检查多分辨率下的悬停位置、页签滚动和收起后的键盘焦点。
 
 ## 配置编辑与保存
 

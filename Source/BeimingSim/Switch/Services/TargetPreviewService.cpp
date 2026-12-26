@@ -1,6 +1,4 @@
 #include "TargetPreviewService.h"
-#include "Switch/UI/ControlTargetSwitchWidget.h"
-#include "World/Services/MapSwitchService.h"
 #include "Engine/Texture.h"
 
 static UTexture* LoadPreviewTexture(const FString& EntryName)
@@ -19,37 +17,21 @@ static UTexture* LoadPreviewTexture(const FString& EntryName)
     return nullptr;
 }
 
-void FTargetPreviewService::Apply(UControlTargetSwitchWidget* MenuWidget,
-    const TArray<FString>& DisplayNames, const TArray<FString>& CharacterNames,
-    const FString& VehicleDisplayName, const UMapSwitchService* MapService,
-    TArray<TObjectPtr<UTexture>>& CharacterThumbnails)
+TArray<FControlTargetEntryData> FTargetPreviewService::BuildEntries(const TArray<FString>& Names,
+    const TMap<FString, FDroneModelInfo>* ModelInfos)
 {
-    if (!MenuWidget)
+    TArray<FControlTargetEntryData> Entries;
+    Entries.Reserve(Names.Num());
+    for (const FString& Name : Names)
     {
-        return;
-    }
-    // 全部条目预览图改为加载编辑器导入的截图（/Game/Previews/<名称>）：
-    // 拍摄角度/光照在编辑器里一次性控制，运行期不再生成临时实例拍照。
-    // 缺图的条目由条目控件显示占位底色，不影响其余条目
-    for (int32 i = 0; i < DisplayNames.Num(); ++i)
-    {
-        MenuWidget->SetEntryThumbnail(i, LoadPreviewTexture(DisplayNames[i]));
-    }
-    // 人物缩略图数组保留：装备/背包面板的预览复用同一份
-    CharacterThumbnails.Reset();
-    for (int32 i = 0; i < CharacterNames.Num(); ++i)
-    {
-        UTexture* Texture = LoadPreviewTexture(CharacterNames[i]);
-        CharacterThumbnails.Add(Texture);
-        MenuWidget->SetCharacterThumbnail(i, Texture);
-    }
-    // 车辆类别目前固定一条（Index 恒 0）
-    MenuWidget->SetVehicleThumbnail(0, LoadPreviewTexture(VehicleDisplayName));
-    if (MapService)
-    {
-        for (int32 i = 0; i < MapService->GetDisplayNames().Num(); ++i)
+        auto& Entry = Entries.AddDefaulted_GetRef();
+        Entry.Name = Name;
+        Entry.Thumbnail = LoadPreviewTexture(Name);
+        if (const auto* Info = ModelInfos ? ModelInfos->Find(Name) : nullptr)
         {
-            MenuWidget->SetMapThumbnail(i, LoadPreviewTexture(MapService->GetDisplayNames()[i]));
+            Entry.Description = Info->Description;
+            Entry.Params = Info->Params;
         }
     }
+    return Entries;
 }

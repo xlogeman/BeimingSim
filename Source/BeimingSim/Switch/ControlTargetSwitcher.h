@@ -13,7 +13,6 @@ class UInventoryPanelController;
 class UControlTargetSwitchWidget;
 class UMapSwitchService;
 class UPayloadPanelController;
-class UTexture;
 class USkeletalMesh;
 
 /**
@@ -261,10 +260,6 @@ private:
     /** 与 CharacterClasses 一一对应：已生成并常驻的人物 Pawn（跨类别切换保留，不销毁） */
     UPROPERTY(Transient)
     TArray<TObjectPtr<APawn>> SpawnedCharacters;
-
-    /** 与 CharacterClasses 一一对应的人物预览截图（装备/背包面板预览复用，可能为空） */
-    UPROPERTY(Transient)
-    TArray<TObjectPtr<UTexture>> CharacterThumbnails;
 
     // 人物资产预热的硬引用（UPROPERTY 引用阻止 GC）：资产被回收后首次切人物
     // 会整链同步重载（蓝图类/网格/动画），游戏线程卡顿可达数秒，足以令地面站

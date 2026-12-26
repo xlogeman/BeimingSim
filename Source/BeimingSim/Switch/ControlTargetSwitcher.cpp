@@ -73,7 +73,7 @@ void AControlTargetSwitcher::BeginPlay()
         {
             if (MenuWidget)
             {
-                MenuWidget->HighlightMap(Index);
+                MenuWidget->HighlightEntry(EControlCategory::Map, Index);
             }
         },
         [this]()
@@ -84,8 +84,6 @@ void AControlTargetSwitcher::BeginPlay()
     FCharacterAssetPrewarmer::Prewarm(CharacterClasses, PrewarmedClasses, PrewarmedMeshes,
         PrewarmedAnimClasses);
     CreateWidgetInternal();
-    FTargetPreviewService::Apply(MenuWidget, DisplayNames, CharacterNames,
-        VehicleDisplayName, MapService, CharacterThumbnails);
     SyncInitialSelection();
 
     if (GEngine)
@@ -107,9 +105,10 @@ void AControlTargetSwitcher::CreateWidgetInternal()
         return;
     }
 
-    MenuWidget->BuildMenu(DisplayNames, CharacterNames);
-    // BEIMING patch: 混合载具 —— 车辆类别固定条目（点击时按需生成/复用 ACarPawn）
-    MenuWidget->SetVehicleEntries({ VehicleDisplayName });
+    MenuWidget->BuildMenu();
+    MenuWidget->SetEntries(EControlCategory::Drone, FTargetPreviewService::BuildEntries(DisplayNames, &ModelInfos));
+    MenuWidget->SetEntries(EControlCategory::Character, FTargetPreviewService::BuildEntries(CharacterNames));
+    MenuWidget->SetEntries(EControlCategory::Vehicle, FTargetPreviewService::BuildEntries({ VehicleDisplayName }));
     MenuWidget->OnModelPicked.AddDynamic(this, &AControlTargetSwitcher::ApplyModel);
     MenuWidget->OnSettingsRequested.AddDynamic(this, &AControlTargetSwitcher::OpenSettingsPanel);
     MenuWidget->OnPayloadRequested.AddDynamic(this, &AControlTargetSwitcher::OpenPayloadPanel);
@@ -122,18 +121,10 @@ void AControlTargetSwitcher::CreateWidgetInternal()
     // 地图条目：点击后流送切换子关卡（SimMode/载具常驻主关卡，不重建、API 不重启）
     if (MapService)
     {
-        MenuWidget->SetMapEntries(MapService->GetDisplayNames());
+        MenuWidget->SetEntries(EControlCategory::Map, FTargetPreviewService::BuildEntries(MapService->GetDisplayNames()));
     }
     MenuWidget->OnMapPicked.AddDynamic(this, &AControlTargetSwitcher::OnMapPicked);
-    MenuWidget->HighlightMap(MapService ? MapService->GetCurrentMapIndex() : INDEX_NONE);
-    // 填充各机型的介绍与参数（悬停弹窗内容），未配置的机型由控件内部兜底
-    for (int32 i = 0; i < DisplayNames.Num(); ++i)
-    {
-        if (const FDroneModelInfo* Info = ModelInfos.Find(DisplayNames[i]))
-        {
-            MenuWidget->SetEntryInfo(i, *Info);
-        }
-    }
+    MenuWidget->HighlightEntry(EControlCategory::Map, MapService ? MapService->GetCurrentMapIndex() : INDEX_NONE);
     MenuWidget->AddToViewport(100);
 }
 
@@ -145,7 +136,7 @@ void AControlTargetSwitcher::ToggleMenu()
         GetWorldTimerManager().ClearTimer(SyncSelectionTimer);
         if (MenuWidget)
         {
-            MenuWidget->HighlightSelected(FindDronePawn() ? GetCurrentModelIndex() : -1);
+            MenuWidget->HighlightEntry(EControlCategory::Drone, FindDronePawn() ? GetCurrentModelIndex() : -1);
         }
         bInitialSelectionSynced = true;
     }
@@ -179,7 +170,7 @@ void AControlTargetSwitcher::SyncInitialSelection()
         CurrentModelIndex = FSwitchTargetDiscovery::InferModelIndex(FindDronePawn(), DiscoveredClasses);
         if (MenuWidget)
         {
-            MenuWidget->HighlightSelected(GetCurrentModelIndex());
+            MenuWidget->HighlightEntry(EControlCategory::Drone, GetCurrentModelIndex());
         }
         bInitialSelectionSynced = true;
         return;
@@ -190,7 +181,7 @@ void AControlTargetSwitcher::SyncInitialSelection()
     {
         if (MenuWidget)
         {
-            MenuWidget->HighlightSelected(-1);
+            MenuWidget->HighlightEntry(EControlCategory::Drone, -1);
         }
         bInitialSelectionSynced = true;
         UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 等待 %d 次仍未找到 AFlyingPawn，初始选中态未同步"),
@@ -236,7 +227,7 @@ bool AControlTargetSwitcher::ApplyModelAppearance(const FString& ModelName)
     {
         if (MenuWidget)
         {
-            MenuWidget->HighlightSelected(Index);
+            MenuWidget->HighlightEntry(EControlCategory::Drone, Index);
         }
         return true;
     }
@@ -256,7 +247,7 @@ bool AControlTargetSwitcher::ApplyModelAppearance(const FString& ModelName)
     CurrentModelIndex = Index;
     if (MenuWidget)
     {
-        MenuWidget->HighlightSelected(Index);
+        MenuWidget->HighlightEntry(EControlCategory::Drone, Index);
     }
     if (GEngine)
     {
@@ -393,7 +384,7 @@ void AControlTargetSwitcher::ApplyModel(int32 Index)
     }
     if (MenuWidget)
     {
-        MenuWidget->HighlightSelected(Index);
+        MenuWidget->HighlightEntry(EControlCategory::Drone, Index);
     }
 
     if (GEngine)
@@ -414,7 +405,7 @@ void AControlTargetSwitcher::OnCharacterInventoryRequested(int32 Index)
     {
         InventoryController = NewObject<UInventoryPanelController>(this);
     }
-    UTexture* Preview = CharacterThumbnails.IsValidIndex(Index) ? CharacterThumbnails[Index].Get() : nullptr;
+    UTexture* Preview = MenuWidget ? MenuWidget->GetThumbnail(EControlCategory::Character, Index) : nullptr;
     InventoryController->Open(GetWorld(), CharacterNames[Index], Preview);
 }
 
@@ -487,7 +478,7 @@ void AControlTargetSwitcher::SwitchToCharacter(int32 Index)
     if (MenuWidget)
     {
         MenuWidget->SetCategory(EControlCategory::Character);
-        MenuWidget->HighlightCharacter(Index);
+        MenuWidget->HighlightEntry(EControlCategory::Character, Index);
     }
 
     const FString& Name = CharacterNames.IsValidIndex(Index) ? CharacterNames[Index] : TEXT("人物");
@@ -542,7 +533,7 @@ void AControlTargetSwitcher::SwitchToVehicle()
     if (MenuWidget)
     {
         MenuWidget->SetCategory(EControlCategory::Vehicle);
-        MenuWidget->HighlightVehicle(0);
+        MenuWidget->HighlightEntry(EControlCategory::Vehicle, 0);
     }
 
     if (GEngine)
@@ -574,7 +565,7 @@ void AControlTargetSwitcher::SwitchToDrone()
     if (MenuWidget)
     {
         MenuWidget->SetCategory(EControlCategory::Drone);
-        MenuWidget->HighlightSelected(GetCurrentModelIndex());
+        MenuWidget->HighlightEntry(EControlCategory::Drone, GetCurrentModelIndex());
     }
 
     if (GEngine)

@@ -20,10 +20,11 @@
 using namespace SimPanelStyle;
 using namespace ControlSwitchStyle;
 
-void UControlTargetEntryWidget::SetupEntry(int32 InIndex, const FString& InLabel, bool bInShowSettings,
+void UControlTargetEntryWidget::SetupEntry(int32 InIndex, FControlTargetEntryData InData, bool bInShowSettings,
     bool bInShowBackpack, bool bInShowPayload)
 {
     EntryIndex = InIndex;
+    Data = MoveTemp(InData);
 
     EntryButton = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(),
         *FString::Printf(TEXT("EntryButton%d"), InIndex));
@@ -61,7 +62,7 @@ void UControlTargetEntryWidget::SetupEntry(int32 InIndex, const FString& InLabel
     ImgSlot->SetVerticalAlignment(VAlign_Center);
 
     // 名称：Fill 槽位下超长名字不挤压行尾按钮，超出宽度用省略号截断
-    NameLabel = MakeLabel(WidgetTree, InLabel, 16, FLinearColor::White, true);
+    NameLabel = MakeLabel(WidgetTree, Data.Name, 16, FLinearColor::White, true);
     NameLabel->SetTextOverflowPolicy(ETextOverflowPolicy::Ellipsis);
     UHorizontalBoxSlot* LabelSlot = Row->AddChildToHorizontalBox(NameLabel);
     LabelSlot->SetVerticalAlignment(VAlign_Center);
@@ -153,6 +154,7 @@ void UControlTargetEntryWidget::SetupEntry(int32 InIndex, const FString& InLabel
     EntryButton->OnHovered.AddDynamic(this, &UControlTargetEntryWidget::HandleEntryHovered);
     EntryButton->OnUnhovered.AddDynamic(this, &UControlTargetEntryWidget::HandleEntryUnhovered);
 
+    SetThumbnail(Data.Thumbnail.Get());
     ApplyStyle();
 }
 
