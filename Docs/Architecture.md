@@ -21,8 +21,9 @@
 
 ## 常见改动
 
-- **车辆生成异常**。从 ControlTargetSwitcher 的 SwitchToVehicle 跟到 VehicleSpawnService。先检查车辆配置注入，再检查查找或生成结果。接管与视角恢复仍在 PossessVehicle 中协调。
+- **车辆生成异常**。从 ControlTargetSwitcher 的 SwitchToVehicle 跟到 VehicleSpawnService。先检查车辆配置注入，再检查查找或生成结果。接管、车载视角和输入恢复由 Switch/Services/ControlPossessionService 处理。ControlTargetSwitcher 继续维护当前类别、相机引用与菜单高亮。
 - **修改仿真配置**。界面暂存和批量保存入口在 Config/UI/SimSettingsWidget。SimConfigManager 调用 Config/Data 下的服务读写配置。环境参数的实际应用在 World/Environment。项目根目录的 Config 保存 UE 工程配置，与这里的 C++ 目录用途不同。
+- **缩略图和背包**。Switch/Services/TargetPreviewService 从 /Game/Previews 加载各类条目截图。ControlTargetSwitcher 保存人物缩略图引用，点击背包时将对应纹理传给 Character/UI/InventoryPanelController。控制器负责首次创建、复用和关闭背包面板。
 - **新增菜单**。业务面板放在各自领域的 UI 目录。当前 ESC 由 PlayerController、ControlTargetSwitcher、SimConfigManager 和 CameraPiPManager 分别处理，修改时检查关闭顺序、焦点和鼠标恢复。
 - **修改底层仿真**。先区分项目层的操控和生成逻辑与 Plugins/AirSim 中的飞控、车辆物理。修改 AirLib 后需要单独重编静态库，见 [AirLib 构建说明](../README.md)。
 
@@ -30,4 +31,4 @@
 
 1. 搜索旧 include 路径，检查移动后的源文件和头文件是否都被 Git 识别。若 IDE 仍显示旧目录，重新生成工程文件。
 2. 构建 BeimingSimEditor 的 Development / Win64 目标。
-3. 在编辑器中从主菜单进入仿真，依次切换人物、车辆、无人机，检查相机和输入恢复。再验证地图切换、机型配置切换及天气调整。
+3. 在编辑器中从主菜单进入仿真，依次切换人物、车辆、无人机，检查相机和输入恢复。重复打开和关闭不同人物的背包，检查预览图与人物是否对应、缺图时能否正常显示。再验证地图切换、机型配置切换及天气调整。

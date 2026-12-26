@@ -1,7 +1,9 @@
 #include "ControlTargetSwitcher.h"
 #include "Switch/UI/ControlTargetSwitchWidget.h"
 #include "Camera/PiP/CameraPiPManager.h"
-#include "Character/UI/CharacterInventoryWidget.h"
+#include "Character/UI/InventoryPanelController.h"
+#include "Switch/Services/TargetPreviewService.h"
+#include "Switch/Services/ControlPossessionService.h"
 // BEIMING patch: 外设挂载面板生命周期收拢在 PayloadPanelController
 #include "Drone/UI/PayloadPanelController.h"
 #include "Switch/Services/SwitchTargetDiscovery.h"
@@ -13,8 +15,6 @@
 // BEIMING: 地图流送切换 / 车辆生成服务（纯逻辑下沉）
 #include "World/Services/MapSwitchService.h"
 #include "Car/Services/VehicleSpawnService.h"
-// BEIMING: 跨模块共享的载具视角恢复策略（与 F9 自由视角切回共用车载相机回退链）
-#include "Camera/Services/CameraViewService.h"
 #include "Core/ActorQuery.h"
 #include "Character/Services/CharacterAssetPrewarmer.h"
 #include "EngineUtils.h"
@@ -27,11 +27,7 @@
 
 // AirSim 多旋翼 Pawn（跨类别切换时判定是否切回无人机）
 #include "Vehicles/Multirotor/FlyingPawn.h"
-// BEIMING patch: 混合载具 —— AirSim PhysXCar 车（车辆类别切换目标）
-#include "Vehicles/Car/CarPawn.h"
 #include "PIPCamera.h"
-// settings 单例：取 DefaultCar 的 PawnBP 路径给车辆条目缩略图临时实例
-#include "common/AirSimSettings.hpp"
 // 仿真配置管理器：菜单内"仿真设置"按钮唤出其居中配置面板
 #include "Config/SimConfigManager.h"
 // 自研 PlayerController：跨类别切换时记录/恢复相机视图模式与输入模式
@@ -91,7 +87,8 @@ void AControlTargetSwitcher::BeginPlay()
     FCharacterAssetPrewarmer::Prewarm(CharacterClasses, PrewarmedClasses, PrewarmedMeshes,
         PrewarmedAnimClasses);
     CreateWidgetInternal();
-    ApplyPreviewThumbnails();
+    FTargetPreviewService::Apply(MenuWidget, DisplayNames, CharacterNames,
+        VehicleDisplayName, MapService, CharacterThumbnails);
     BindTabKey();
     SyncInitialSelection();
 
@@ -99,54 +96,6 @@ void AControlTargetSwitcher::BeginPlay()
     {
         GEngine->AddOnScreenDebugMessage((uint64)GetUniqueID(), 10.f, FColor::Cyan,
             TEXT("按 Tab 打开操控对象选择菜单"));
-    }
-}
-
-UTexture* AControlTargetSwitcher::LoadPreviewTexture(const FString& EntryName)
-{
-    // 预览图约定：/Game/Previews/<条目名>.png 导入的纹理资产。
-    // 资产名不允许空格（UE 导入 PNG 时自动把空格换成下划线），按同一规则配对
-    const FString AssetName = EntryName.Replace(TEXT(" "), TEXT("_"));
-    const FSoftObjectPath TexturePath(
-        FString::Printf(TEXT("/Game/Previews/%s.%s"), *AssetName, *AssetName));
-    if (UTexture* Texture = Cast<UTexture>(TexturePath.TryLoad()))
-    {
-        return Texture;
-    }
-    UE_LOG(LogTemp, Log, TEXT("ControlSwitcher: 未找到预览图 /Game/Previews/%s，条目 %s 显示占位底色"),
-        *AssetName, *EntryName);
-    return nullptr;
-}
-
-void AControlTargetSwitcher::ApplyPreviewThumbnails()
-{
-    if (!MenuWidget)
-    {
-        return;
-    }
-    // 全部条目预览图改为加载编辑器导入的截图（/Game/Previews/<名称>）：
-    // 拍摄角度/光照在编辑器里一次性控制，运行期不再生成临时实例拍照。
-    // 缺图的条目由条目控件显示占位底色，不影响其余条目
-    for (int32 i = 0; i < DisplayNames.Num(); ++i)
-    {
-        MenuWidget->SetEntryThumbnail(i, LoadPreviewTexture(DisplayNames[i]));
-    }
-    // 人物缩略图数组保留：装备/背包面板的预览复用同一份
-    CharacterThumbnails.Reset();
-    for (int32 i = 0; i < CharacterNames.Num(); ++i)
-    {
-        UTexture* Texture = LoadPreviewTexture(CharacterNames[i]);
-        CharacterThumbnails.Add(Texture);
-        MenuWidget->SetCharacterThumbnail(i, Texture);
-    }
-    // 车辆类别目前固定一条（Index 恒 0）
-    MenuWidget->SetVehicleThumbnail(0, LoadPreviewTexture(VehicleDisplayName));
-    if (MapService)
-    {
-        for (int32 i = 0; i < MapService->GetDisplayNames().Num(); ++i)
-        {
-            MenuWidget->SetMapThumbnail(i, LoadPreviewTexture(MapService->GetDisplayNames()[i]));
-        }
     }
 }
 
@@ -239,10 +188,7 @@ bool AControlTargetSwitcher::IsMenuOpen() const
 
 void AControlTargetSwitcher::CloseMenu()
 {
-    if (InventoryWidget && InventoryWidget->IsPanelOpen())
-    {
-        InventoryWidget->ClosePanel();
-    }
+    CloseInventoryPanel();
     ClosePayloadPanel();
     if (IsMenuOpen() && MenuWidget)
     {
@@ -546,25 +492,19 @@ void AControlTargetSwitcher::OnCharacterInventoryRequested(int32 Index)
     {
         return;
     }
-    if (!InventoryWidget)
+    if (!InventoryController)
     {
-        InventoryWidget = CreateWidget<UCharacterInventoryWidget>(GetWorld(), UCharacterInventoryWidget::StaticClass());
+        InventoryController = NewObject<UInventoryPanelController>(this);
     }
-    if (!InventoryWidget)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 人物装备/背包面板创建失败"));
-        return;
-    }
-    // 接口阶段：面板只负责展示与点击广播，装备/卸装逻辑由后续 InventoryService 实现
     UTexture* Preview = CharacterThumbnails.IsValidIndex(Index) ? CharacterThumbnails[Index].Get() : nullptr;
-    InventoryWidget->OpenPanel(CharacterNames[Index], Preview);
+    InventoryController->Open(GetWorld(), CharacterNames[Index], Preview);
 }
 
 void AControlTargetSwitcher::CloseInventoryPanel()
 {
-    if (InventoryWidget && InventoryWidget->IsPanelOpen())
+    if (InventoryController)
     {
-        InventoryWidget->ClosePanel();
+        InventoryController->Close();
     }
 }
 
@@ -617,27 +557,12 @@ void AControlTargetSwitcher::SwitchToCharacter(int32 Index)
         return;
     }
 
-    // 从无人机切来时记录当前视图模式（如 SpringArmChase 追拍），切回时原样恢复。
-    // 注意：Possession 只影响"谁吃键盘鼠标"，AirSim 的 RPC API/地面站控制
-    // 走 PawnSimApi 路线，全程不受影响——无人机原地待命
-    ABeimingSimPlayerController* MyPC = Cast<ABeimingSimPlayerController>(PC);
-    if (MyPC && ActiveCategory != EControlCategory::Character)
+    if (ActiveCategory != EControlCategory::Character)
     {
-        MyPC->CaptureDirectorViewMode();
+        FControlPossessionService::CaptureView(PC);
     }
-    // 从车辆切来时关闭车载相机的屏幕显示（切走后不再占渲染）
-    if (VehicleViewCamera)
-    {
-        VehicleViewCamera->disableMain();
-        VehicleViewCamera = nullptr;
-    }
-    PC->Possess(Target);
-    // 人物自带 SpringArm 相机组件（C++ 类）或蓝图相机，ViewTarget 指向 Pawn 即用其相机
-    PC->SetViewTarget(Target);
-    if (MyPC)
-    {
-        MyPC->ApplyCharacterControlInputMode();
-    }
+    FControlPossessionService::ReleaseCarView(VehicleViewCamera);
+    FControlPossessionService::PossessCharacter(PC, Target);
 
     ActiveCategory = EControlCategory::Character;
     ActiveCharIndex = Index;
@@ -673,14 +598,10 @@ void AControlTargetSwitcher::SwitchToVehicle()
     {
         return;
     }
-    // 切走前记录当前相机视图模式（如 SpringArmChase 追拍），切回无人机时原样恢复；
-    // 注意必须先记录再改 ActiveCategory，否则下方 PossessVehicle 会因类别判断跳过记录
-    if (ABeimingSimPlayerController* MyPC = Cast<ABeimingSimPlayerController>(PC))
+    // 在生成车辆前记录视角，供切回无人机时恢复。
+    if (ActiveCategory != EControlCategory::Vehicle)
     {
-        if (ActiveCategory != EControlCategory::Vehicle)
-        {
-            MyPC->CaptureDirectorViewMode();
-        }
+        FControlPossessionService::CaptureView(PC);
     }
 
     // BEIMING patch: 车辆专属配置路线（无重建、无卡顿）—— Documents/AirSim/
@@ -697,30 +618,7 @@ void AControlTargetSwitcher::SwitchToVehicle()
     {
         return;
     }
-    PossessVehicle(Car);
-}
-
-void AControlTargetSwitcher::PossessVehicle(ACarPawn* Car)
-{
-    APlayerController* PC = GetWorld()->GetFirstPlayerController();
-    if (!PC || !Car)
-    {
-        return;
-    }
-    // 跨类别切换统一走 Possession：车常驻场景，无人机/地面站控制不受影响。
-    // 视图模式记录已在 SwitchToVehicle 入口完成（须先于 ActiveCategory 修改）。
-    // 视角用车载相机（第三人称追尾优先）：ViewTarget 指向 APIPCamera 并打开屏幕显示；
-    // 切走时在 SwitchToDrone/SwitchToCharacter 关掉，避免双重渲染。
-    // 车载相机回退链在 FCameraViewService（与 F9 切回车辆共用）
-    ABeimingSimPlayerController* MyPC = Cast<ABeimingSimPlayerController>(PC);
-    PC->Possess(Car);
-    FCameraViewService::RestoreCarView(PC, Car);
-    VehicleViewCamera = FCameraViewService::FindCarViewCamera(Car);
-    if (MyPC)
-    {
-        // 光标可见、可点面板，WASD 仍可操控车辆
-        MyPC->ApplyVehicleIdleInputMode();
-    }
+    VehicleViewCamera = FControlPossessionService::PossessVehicle(PC, Car);
 
     ActiveCategory = EControlCategory::Vehicle;
     if (MenuWidget)
@@ -743,12 +641,7 @@ void AControlTargetSwitcher::SwitchToDrone()
     {
         return;
     }
-    // 从车辆切回时关闭车载相机的屏幕显示（切走后不再占渲染）
-    if (VehicleViewCamera)
-    {
-        VehicleViewCamera->disableMain();
-        VehicleViewCamera = nullptr;
-    }
+    FControlPossessionService::ReleaseCarView(VehicleViewCamera);
     AFlyingPawn* Drone = FindDronePawn();
     APlayerController* PC = GetWorld()->GetFirstPlayerController();
     if (!Drone || !PC)
@@ -757,18 +650,7 @@ void AControlTargetSwitcher::SwitchToDrone()
         return;
     }
 
-    ABeimingSimPlayerController* MyPC = Cast<ABeimingSimPlayerController>(PC);
-    PC->Possess(Drone);
-    if (MyPC)
-    {
-        // 恢复切入人物前的视图模式（追拍/FPV 等），再恢复载具空闲输入态
-        MyPC->RestoreDirectorViewMode();
-        MyPC->ApplyVehicleIdleInputMode();
-    }
-    else
-    {
-        PC->SetViewTarget(Drone);
-    }
+    FControlPossessionService::PossessDrone(PC, Drone);
 
     ActiveCategory = EControlCategory::Drone;
     if (MenuWidget)

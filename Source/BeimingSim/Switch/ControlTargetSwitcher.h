@@ -8,10 +8,9 @@
 
 class ACameraPiPManager;
 class AFlyingPawn;
-class ACarPawn;
 class APIPCamera;
 class APawn;
-class UCharacterInventoryWidget;
+class UInventoryPanelController;
 class UControlTargetSwitchWidget;
 class UMapSwitchService;
 class UPayloadPanelController;
@@ -29,7 +28,7 @@ class USkeletalMesh;
  * （人物 Pawn 生成/出生点）、FSettingsFileSwitcher（配置切换）、
  * FCharacterAssetPrewarmer（人物资产预热）；外设挂载面板生命周期在
  * UPayloadPanelController（Drone/UI/PayloadPanelController.h）。
- * 条目预览图为 /Game/Previews/<条目名> 导入的截图纹理（见 LoadPreviewTexture）。
+ * 条目预览图为 /Game/Previews/<条目名> 导入的截图纹理（见 FTargetPreviewService）。
  *
  * 类别切换（BEIMING）：菜单顶部有类别页签（无人机 / 人物 / 车辆 / 地图）。
  * 跨类别切换走 Possession 路线——所有 Pawn 常驻场景，只切换 PlayerController
@@ -181,8 +180,6 @@ private:
     void SwitchToCharacter(int32 Index);
     /** 切到车辆操控：settings_car.json 有车条目则注入单例后生成（无重建），否则默认配置生成，再 Possession */
     void SwitchToVehicle();
-    /** Possession 接管车辆 + 车载相机 ViewTarget + 输入模式 + 菜单高亮（车辆生成成功后调用） */
-    void PossessVehicle(ACarPawn* Car);
     /** 切回无人机操控：恢复切入前的 CameraDirector 视图模式与载具输入态 */
     void SwitchToDrone();
     UFUNCTION()
@@ -197,10 +194,6 @@ private:
     void OnMapPicked(int32 Index);
     /** 同步初始选中态；无人机 Pawn 由 AirSim SimMode 延迟生成，未就绪时定时重试 */
     void SyncInitialSelection();
-    /** 按 /Game/Previews/<条目名> 加载编辑器导入的预览截图纹理（缺图返回 nullptr，条目显示占位底色） */
-    UTexture* LoadPreviewTexture(const FString& EntryName);
-    /** 把全部条目（机型/人物/车辆/地图）的预览截图刷进菜单（BeginPlay 时菜单就绪后调用一次） */
-    void ApplyPreviewThumbnails();
     AFlyingPawn* FindDronePawn() const;
     /** 获取当前机型对应的菜单下标（显式跟踪 CurrentModelIndex；未同步时返回 -1） */
     int32 GetCurrentModelIndex() const;
@@ -241,9 +234,9 @@ private:
     UPROPERTY()
     TObjectPtr<ACameraPiPManager> PiPManagerRef = nullptr;
 
-    /** 人物装备/背包面板（首次点击背包按钮时创建，之后复用） */
+    /** 人物装备/背包面板控制器（首次点击背包按钮时创建，之后复用） */
     UPROPERTY()
-    TObjectPtr<UCharacterInventoryWidget> InventoryWidget = nullptr;
+    TObjectPtr<UInventoryPanelController> InventoryController = nullptr;
 
     /** 外设挂载面板控制器（首次点击挂载按钮时惰性创建，Outer 挂在本 Actor） */
     UPROPERTY(Transient)
