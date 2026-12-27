@@ -21,7 +21,7 @@ using namespace SimPanelStyle;
 using namespace ControlSwitchStyle;
 
 void UControlTargetEntryWidget::SetupEntry(int32 InIndex, FControlTargetEntryData InData, bool bInShowSettings,
-    bool bInShowBackpack, bool bInShowPayload)
+    bool bInShowBackpack)
 {
     EntryIndex = InIndex;
     Data = MoveTemp(InData);
@@ -118,17 +118,6 @@ void UControlTargetEntryWidget::SetupEntry(int32 InIndex, FControlTargetEntryDat
             TEXT("设置：打开该机型的仿真参数配置"));
         SettingsButton->OnClicked.AddDynamic(this, &UControlTargetEntryWidget::HandleSettingsClicked);
         Row->AddChildToHorizontalBox(SettingsButton)->SetVerticalAlignment(VAlign_Center);
-    }
-
-    if (bInShowPayload)
-    {
-        // 行尾"挂载"按钮：打开该机型的外设挂载面板（无图标时回退文字标签）
-        PayloadButton = MakeIconButton(TEXT("挂载"), nullptr,
-            TEXT("挂载：打开该机型的外设挂载面板"));
-        PayloadButton->OnClicked.AddDynamic(this, &UControlTargetEntryWidget::HandlePayloadClicked);
-        UHorizontalBoxSlot* PayloadSlot = Row->AddChildToHorizontalBox(PayloadButton);
-        PayloadSlot->SetPadding(FMargin(8, 0, 0, 0));
-        PayloadSlot->SetVerticalAlignment(VAlign_Center);
     }
 
     if (bInShowBackpack)
@@ -232,11 +221,6 @@ void UControlTargetEntryWidget::HandleEntryUnhovered()
 void UControlTargetEntryWidget::HandleSettingsClicked()
 {
     OnEntrySettings.Broadcast(EntryIndex);
-}
-
-void UControlTargetEntryWidget::HandlePayloadClicked()
-{
-    OnEntryPayload.Broadcast(EntryIndex);
 }
 
 void UControlTargetEntryWidget::HandleBackpackClicked()

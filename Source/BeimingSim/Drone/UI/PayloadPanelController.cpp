@@ -6,17 +6,11 @@
 // 外设挂载服务（游戏侧直调 BeimingPayload 共享核心）
 #include "Drone/Services/DronePayloadService.h"
 #include "Beiming/BeimingPayload.h" // 订阅挂载状态变更广播（RPC 分离/挂载时自动刷新）
-#include "Core/ActorQuery.h"
-#include "Vehicles/Multirotor/FlyingPawn.h" // FindFirstActor 与服务调用需完整类型
+#include "Core/BeimingSimPlayerController.h"
+#include "Vehicles/Multirotor/FlyingPawn.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
 #include "Blueprint/UserWidget.h"
-
-// 面板操作目标固定为当前机型 Pawn（菜单里只有一架无人机）
-AFlyingPawn* FindDronePawn(UObject* Context)
-{
-    return BeimingQuery::FindFirstActor<AFlyingPawn>(Context->GetWorld());
-}
 
 bool UPayloadPanelController::IsPanelOpen() const
 {
@@ -46,7 +40,6 @@ void UPayloadPanelController::OpenPanel(const FString& PanelTitle)
     {
         Widget->OnUnmountRequested.AddDynamic(this, &UPayloadPanelController::HandleUnmount);
         Widget->OnMountRequested.AddDynamic(this, &UPayloadPanelController::HandleMount);
-        Widget->OnCloseRequested.AddDynamic(this, &UPayloadPanelController::HandleClose);
     }
     if (!bPayloadChangeBound)
     {
@@ -75,7 +68,7 @@ void UPayloadPanelController::RefreshPanel()
     }
 
     // 挂架状态（与 PayloadSlots.h 槽位顺序一一对应：0=左 1=右）
-    AFlyingPawn* Pawn = FindDronePawn(this);
+    AFlyingPawn* Pawn = Cast<AFlyingPawn>(GetTypedOuter<ABeimingSimPlayerController>()->GetPawn());
     TArray<FDronePayloadService::FDroneSlotStatus> Statuses;
     FDronePayloadService::GetSlotStatuses(Pawn, Statuses);
 
@@ -120,7 +113,7 @@ void UPayloadPanelController::HandleUnmount(int32 SlotIndex)
 {
     FString Error;
     // 卸下语义：外设从场景中消失，槽位清空（不生成落体；分离仅由外部 RPC 触发）
-    if (FDronePayloadService::UnmountSlot(FindDronePawn(this), SlotIndex, Error))
+    if (FDronePayloadService::UnmountSlot(Cast<AFlyingPawn>(GetTypedOuter<ABeimingSimPlayerController>()->GetPawn()), SlotIndex, Error))
     {
         UE_LOG(LogTemp, Log, TEXT("PayloadPanel: 挂架 %d 已卸下"), SlotIndex);
     }
@@ -148,7 +141,7 @@ void UPayloadPanelController::HandleMount(int32 ItemIndex, int32 SlotIndex)
         return;
     }
     FString Error;
-    if (FDronePayloadService::MountSlot(FindDronePawn(this), SlotIndex, Mesh, Error))
+    if (FDronePayloadService::MountSlot(Cast<AFlyingPawn>(GetTypedOuter<ABeimingSimPlayerController>()->GetPawn()), SlotIndex, Mesh, Error))
     {
         UE_LOG(LogTemp, Log, TEXT("PayloadPanel: %s 已装入挂架 %d"), *Items[ItemIndex].DisplayName, SlotIndex);
     }
@@ -167,11 +160,6 @@ void UPayloadPanelController::BeginDestroy()
         bPayloadChangeBound = false;
     }
     Super::BeginDestroy();
-}
-
-void UPayloadPanelController::HandleClose()
-{
-    ClosePanel();
 }
 
 void UPayloadPanelController::HandlePayloadChanged()

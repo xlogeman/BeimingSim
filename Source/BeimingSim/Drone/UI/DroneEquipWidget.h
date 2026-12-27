@@ -7,6 +7,7 @@
 class UBorder;
 class UButton;
 class UCanvasPanel;
+class UCanvasPanelSlot;
 class UTextBlock;
 class UVerticalBox;
 
@@ -38,12 +39,12 @@ private:
 };
 
 /**
- * 外设挂载面板（纯 C++ 构建 UMG，风格对齐角色背包面板）：
- * 居中面板 = 标题行（机型名 + 关闭按钮）+ 左右两个挂架卡片 + 可装外设清单。
+ * 外设挂载面板（纯 C++ 构建 UMG，风格对齐监控列表）：
+ * 右侧滑出面板 = 标题行（机型名）+ 左右两个挂架卡片 + 可装外设清单。
  * 挂架卡片显示当前挂载物（资产名/质量）与状态，提供"卸下"（外设从场景消失，
  * 不生成落体）操作；清单每行提供"装入左/右挂架"按钮（全新生成语义）。
  * "分离"（生成独立落体实体）不在此面板触发，仅由外部 RPC 协议 detachPayload 触发。
- * 面板只负责展示与广播，实际卸下/装入由 ControlTargetSwitcher 调
+ * 面板只负责展示与广播，实际卸下/装入由 UPayloadPanelController 调
  * FDronePayloadService 执行后回调 RefreshStatus 刷新显示。
  */
 UCLASS()
@@ -55,16 +56,12 @@ public:
     /** SlotIndex 遵循 PayloadSlots.h 槽位顺序（0=左 1=右） */
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPayloadUnmountRequested, int32, SlotIndex);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_TwoParams(FOnPayloadMountRequested, int32, ItemIndex, int32, SlotIndex);
-    DECLARE_DYNAMIC_MULTICAST_DELEGATE(FOnPayloadCloseRequested);
 
     /** 点击挂架卡片"卸下"（外设从场景中消失，不生成落体） */
     FOnPayloadUnmountRequested OnUnmountRequested;
 
     /** 点击清单条目"装入左/右挂架"（ItemIndex 对应可装清单顺序） */
     FOnPayloadMountRequested OnMountRequested;
-
-    /** 请求关闭面板（关闭按钮/遮罩点击） */
-    FOnPayloadCloseRequested OnCloseRequested;
 
     /** 构建界面；需在 AddToViewport 之前调用一次 */
     void BuildPanel();
@@ -82,12 +79,14 @@ public:
     bool IsPanelOpen() const { return bOpen; }
 
 protected:
-    UFUNCTION() void HandleCloseClicked();
-    UFUNCTION() void HandleDimClicked();
+    virtual void NativeTick(const FGeometry& MyGeometry, float InDeltaTime) override;
     UFUNCTION() void HandleUnmountAction(int32 ParamA, int32 ParamB);
     UFUNCTION() void HandleMountAction(int32 ParamA, int32 ParamB);
 
 private:
+    UPROPERTY()
+    TObjectPtr<UCanvasPanelSlot> PanelSlot = nullptr;
+
     /** 构建一个挂架卡片（Border + 标题/状态/按钮行），返回 Border */
     UBorder* MakeSlotCard(const FString& Title, int32 SlotIndex);
 

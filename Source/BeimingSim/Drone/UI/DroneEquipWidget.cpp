@@ -2,7 +2,6 @@
 
 #include "UI/Common/SimPanelStyle.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
-#include "Styling/CoreStyle.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -10,7 +9,7 @@
 #include "Components/CanvasPanelSlot.h"
 #include "Components/HorizontalBox.h"
 #include "Components/HorizontalBoxSlot.h"
-#include "Components/SizeBox.h"
+#include "Components/ScrollBox.h"
 #include "Components/Spacer.h"
 #include "Components/TextBlock.h"
 #include "Components/VerticalBox.h"
@@ -20,6 +19,9 @@ using namespace SimPanelStyle;
 
 namespace
 {
+    constexpr float EquipWidth = 460.f;
+    constexpr float ClosedX = EquipWidth + 60.f;
+
     // 挂架卡片配色：装备区同款蓝底
     const FLinearColor SlotCardBg(0.07f, 0.09f, 0.15f, 0.55f);
     const FLinearColor SlotSectionOutline(0.30f, 0.36f, 0.48f, 0.45f);
@@ -65,24 +67,7 @@ void UDroneEquipWidget::BuildPanel()
     RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("RootCanvas"));
     WidgetTree->RootWidget = RootCanvas;
 
-    // 半透明遮罩：点击任意处关闭（样式对齐角色背包面板）
-    UBorder* DimBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Dim"));
-    DimBorder->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.45f), 0.f));
-    UButton* DimBtn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass(), TEXT("DimBtn"));
-    FButtonStyle DimStyle = FCoreStyle::Get().GetWidgetStyle<FButtonStyle>("Button");
-    DimStyle.Normal = FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 0.f);
-    DimStyle.Hovered = FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 0.f);
-    DimStyle.Pressed = FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.f), 0.f);
-    DimBtn->SetStyle(DimStyle);
-    DimBtn->SetToolTipText(FText::FromString(TEXT("点击空白处关闭")));
-    DimBtn->OnClicked.AddDynamic(this, &UDroneEquipWidget::HandleDimClicked);
-    DimBorder->SetContent(DimBtn);
-    UCanvasPanelSlot* DimSlot = RootCanvas->AddChildToCanvas(DimBorder);
-    DimSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
-    DimSlot->SetOffsets(FMargin(0.f));
-    DimSlot->SetZOrder(0);
-
-    // 居中主面板
+    RootCanvas->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
     PanelBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Panel"));
     PanelBorder->SetBrush(FSlateRoundedBoxBrush(PanelBg, PanelRadius, Accent, 1.f));
     PanelBorder->SetPadding(FMargin(20.f, 16.f));
@@ -90,16 +75,9 @@ void UDroneEquipWidget::BuildPanel()
     UVerticalBox* Box = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("Box"));
     PanelBorder->SetContent(Box);
 
-    // 标题行：标题 + 关闭按钮
-    UHorizontalBox* TitleRow = WidgetTree->ConstructWidget<UHorizontalBox>(UHorizontalBox::StaticClass(), TEXT("TitleRow"));
     TitleLabel = MakeLabel(WidgetTree, TEXT("外设挂载"), 20, FLinearColor::White, true);
-    UHorizontalBoxSlot* TitleSlot = TitleRow->AddChildToHorizontalBox(TitleLabel);
-    TitleSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
-    TitleSlot->SetVerticalAlignment(VAlign_Center);
-    UButton* CloseBtn = MakeButton(WidgetTree, TEXT("关闭"), /*bPrimary*/ false);
-    CloseBtn->OnClicked.AddDynamic(this, &UDroneEquipWidget::HandleCloseClicked);
-    TitleRow->AddChildToHorizontalBox(CloseBtn)->SetVerticalAlignment(VAlign_Center);
-    Box->AddChildToVerticalBox(TitleRow)->SetPadding(FMargin(0, 0, 0, 10));
+    TitleLabel->SetAutoWrapText(true);
+    Box->AddChildToVerticalBox(TitleLabel)->SetPadding(FMargin(0, 0, 0, 10));
 
     // 强调色下划线
     {
@@ -129,13 +107,15 @@ void UDroneEquipWidget::BuildPanel()
     Box->AddChildToVerticalBox(MakeLabel(WidgetTree, TEXT("可装外设"), 15, ParamLabelColor, true))
         ->SetPadding(FMargin(0, 0, 0, 8));
     CatalogBox = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("CatalogBox"));
-    Box->AddChildToVerticalBox(CatalogBox);
+    UScrollBox* CatalogScroll = WidgetTree->ConstructWidget<UScrollBox>();
+    CatalogScroll->AddChild(CatalogBox);
+    Box->AddChildToVerticalBox(CatalogScroll)->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
 
-    UCanvasPanelSlot* PanelSlot = RootCanvas->AddChildToCanvas(PanelBorder);
-    // 锚屏幕中心、以面板中心点定位（AutoSize 面板天然居中）
-    PanelSlot->SetAnchors(FAnchors(0.5f, 0.5f));
-    PanelSlot->SetAlignment(FVector2D(0.5f, 0.5f));
-    PanelSlot->SetAutoSize(true);
+    PanelSlot = RootCanvas->AddChildToCanvas(PanelBorder);
+    PanelSlot->SetAnchors(FAnchors(1.f, 0.1f));
+    PanelSlot->SetAlignment(FVector2D(1.f, 0.f));
+    PanelSlot->SetPosition(FVector2D(ClosedX, 80.f));
+    PanelSlot->SetSize(FVector2D(EquipWidth, 520.f));
     PanelSlot->SetZOrder(10);
 }
 
@@ -192,7 +172,7 @@ void UDroneEquipWidget::OpenPanel(const FString& InModelName)
     {
         AddToViewport(200);
     }
-    SetVisibility(ESlateVisibility::Visible);
+    SetVisibility(ESlateVisibility::SelfHitTestInvisible);
     bOpen = true;
 }
 
@@ -259,21 +239,30 @@ void UDroneEquipWidget::RefreshCatalog(const TArray<FString>& InItemNames, const
 void UDroneEquipWidget::ClosePanel()
 {
     bOpen = false;
-    if (IsInViewport())
+    // 收起期间立即放行鼠标，保留 Tick 直到滑出屏幕。
+    SetVisibility(ESlateVisibility::HitTestInvisible);
+}
+
+void UDroneEquipWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+    Super::NativeTick(MyGeometry, InDeltaTime);
+    if (!PanelSlot)
     {
-        RemoveFromViewport();
+        return;
     }
-}
 
-void UDroneEquipWidget::HandleCloseClicked()
-{
-    OnCloseRequested.Broadcast();
-    ClosePanel();
-}
-
-void UDroneEquipWidget::HandleDimClicked()
-{
-    HandleCloseClicked();
+    const float TargetX = bOpen ? -16.f : ClosedX;
+    const float CurrentX = PanelSlot->GetPosition().X;
+    const float NextX = FMath::FInterpTo(CurrentX, TargetX, InDeltaTime, 10.f);
+    const bool bFinished = FMath::IsNearlyEqual(NextX, TargetX, 0.5f);
+    if (CurrentX != TargetX)
+    {
+        PanelSlot->SetPosition(FVector2D(bFinished ? TargetX : NextX, 80.f));
+    }
+    if (!bOpen && bFinished)
+    {
+        SetVisibility(ESlateVisibility::Collapsed);
+    }
 }
 
 void UDroneEquipWidget::HandleUnmountAction(int32 ParamA, int32 ParamB)

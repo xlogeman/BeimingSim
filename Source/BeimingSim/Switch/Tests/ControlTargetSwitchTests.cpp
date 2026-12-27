@@ -57,7 +57,7 @@ bool FControlTargetMenuTest::RunTest(const FString&)
     auto* Drone = CastChecked<UControlTargetEntryWidget>(Drones->GetChildAt(0));
     auto* Character = CastChecked<UControlTargetEntryWidget>(Characters->GetChildAt(0));
     auto* Car = CastChecked<UControlTargetEntryWidget>(Vehicles->GetChildAt(0));
-    TestTrue(TEXT("drone actions"), Drone->OnEntrySettings.IsBound() && Drone->OnEntryPayload.IsBound());
+    TestTrue(TEXT("drone settings"), Drone->OnEntrySettings.IsBound());
     TestTrue(TEXT("character action"), Character->OnEntryBackpack.IsBound() && !Character->OnEntrySettings.IsBound());
     TestFalse(TEXT("vehicle has no backpack"), Car->OnEntryBackpack.IsBound());
     Menu->ToggleMenu();

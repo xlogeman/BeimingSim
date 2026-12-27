@@ -12,7 +12,6 @@ class APawn;
 class UInventoryPanelController;
 class UControlTargetSwitchWidget;
 class UMapSwitchService;
-class UPayloadPanelController;
 class USkeletalMesh;
 
 /**
@@ -24,8 +23,6 @@ class USkeletalMesh;
  * 各领域服务分工如下。FSwitchTargetDiscovery（扫描、机型类推断）、
  * FDroneAppearanceApplier（换装）、FCharacterSpawnService
  * （人物 Pawn 生成/出生点）、FSettingsFileSwitcher（配置切换）、
- * FCharacterAssetPrewarmer（人物资产预热）；外设挂载面板生命周期在
- * UPayloadPanelController（Drone/UI/PayloadPanelController.h）。
  * 条目预览图为 /Game/Previews/<条目名> 导入的截图纹理（见 FTargetPreviewService）。
  *
  * 类别切换（BEIMING）：菜单顶部有类别页签（无人机 / 人物 / 车辆 / 地图）。
@@ -53,6 +50,7 @@ public:
 
     /** 菜单是否处于展开状态（ESC 关闭逻辑用） */
     bool IsMenuOpen() const;
+    FString GetCurrentDroneName() const;
 
     /** 收起菜单（已收起时无操作）；settings.json 配置面板随 OnMenuToggled 联动收起 */
     void CloseMenu();
@@ -206,24 +204,12 @@ private:
     /** 关闭装备/背包面板（ESC / 菜单收起联动） */
     void CloseInventoryPanel();
 
-    /** 某机型条目行尾"挂载"按钮：唤出该机型的外设挂载面板（保持菜单展开）。
-     *  面板生命周期（widget 创建/绑定/刷新）全在 UPayloadPanelController */
-    UFUNCTION()
-    void OpenPayloadPanel(int32 ModelIndex);
-
-    /** 关闭外设挂载面板（ESC / 菜单收起联动） */
-    void ClosePayloadPanel();
-
     UPROPERTY()
     UControlTargetSwitchWidget* MenuWidget = nullptr;
 
     /** 人物装备/背包面板控制器（首次点击背包按钮时创建，之后复用） */
     UPROPERTY()
     TObjectPtr<UInventoryPanelController> InventoryController = nullptr;
-
-    /** 外设挂载面板控制器（首次点击挂载按钮时惰性创建，Outer 挂在本 Actor） */
-    UPROPERTY(Transient)
-    TObjectPtr<UPayloadPanelController> PayloadPanel = nullptr;
 
     /**
      * 扫描结果：可用的无人机蓝图"生成的类"（第 0 项固定为 AirSim 默认机型）。

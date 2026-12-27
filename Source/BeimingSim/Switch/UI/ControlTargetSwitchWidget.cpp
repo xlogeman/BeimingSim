@@ -33,13 +33,12 @@ namespace
         const TCHAR* Description;
         bool bSettings = false;
         bool bBackpack = false;
-        bool bPayload = false;
     };
 
     // 声明顺序与 EControlCategory 一致。页签、列表和行尾操作使用同一份配置。
     constexpr FTargetTab TargetTabs[] = {
         { EControlCategory::Drone, TEXT("无人机"), TEXT("DroneListBox"),
-          TEXT("暂无介绍（可在 ControlTargetSwitcher 的 ModelInfos 中配置）"), true, false, true },
+          TEXT("暂无介绍（可在 ControlTargetSwitcher 的 ModelInfos 中配置）"), true },
         { EControlCategory::Character, TEXT("人物"), TEXT("CharListBox"),
           TEXT("点击切换到该角色操控（第三人称）。无人机原地待命，地面站控制不受影响。"), false, true },
         { EControlCategory::Vehicle, TEXT("车辆"), TEXT("VehicleListBox"),
@@ -191,14 +190,13 @@ void UControlTargetSwitchWidget::SetEntries(EControlCategory Category, TArray<FC
         Old->OnEntryHovered.RemoveAll(this);
         Old->OnEntryUnhovered.RemoveAll(this);
         Old->OnEntrySettings.RemoveAll(this);
-        Old->OnEntryPayload.RemoveAll(this);
         Old->OnEntryBackpack.RemoveAll(this);
     }
     List.Box->ClearChildren();
     for (int32 i = 0; i < Entries.Num(); ++i)
     {
         auto* Row = CreateWidget<UControlTargetEntryWidget>(this);
-        Row->SetupEntry(i, MoveTemp(Entries[i]), Tab.bSettings, Tab.bBackpack, Tab.bPayload);
+        Row->SetupEntry(i, MoveTemp(Entries[i]), Tab.bSettings, Tab.bBackpack);
         Row->OnEntryClicked.AddUObject(this, &ThisClass::HandleEntryClicked, Category);
         Row->OnEntryHovered.AddUObject(this, &ThisClass::HandleEntryHovered, Category);
         Row->OnEntryUnhovered.AddDynamic(this, &ThisClass::HandleEntryUnhovered);
@@ -209,10 +207,6 @@ void UControlTargetSwitchWidget::SetEntries(EControlCategory Category, TArray<FC
         if (Tab.bBackpack)
         {
             Row->OnEntryBackpack.AddDynamic(this, &ThisClass::HandleCharacterBackpack);
-        }
-        if (Tab.bPayload)
-        {
-            Row->OnEntryPayload.AddDynamic(this, &ThisClass::HandleEntryPayload);
         }
         auto* RowSlot = List.Box->AddChildToVerticalBox(Row);
         RowSlot->SetPadding(FMargin(0, 4));
@@ -401,15 +395,6 @@ void UControlTargetSwitchWidget::HandleEntrySettings(int32 Index)
     if (CanInteract(EControlCategory::Drone, Index))
     {
         OnSettingsRequested.Broadcast(Index);
-    }
-}
-
-void UControlTargetSwitchWidget::HandleEntryPayload(int32 Index)
-{
-    // 挂载按钮：广播后菜单保持展开（与"设置"按钮一致的交互），面板由 Switcher 唤出
-    if (CanInteract(EControlCategory::Drone, Index))
-    {
-        OnPayloadRequested.Broadcast(Index);
     }
 }
 

@@ -3,8 +3,6 @@
 #include "Character/UI/InventoryPanelController.h"
 #include "Switch/Services/TargetPreviewService.h"
 #include "Switch/Services/ControlPossessionService.h"
-// BEIMING patch: 外设挂载面板生命周期收拢在 PayloadPanelController
-#include "Drone/UI/PayloadPanelController.h"
 #include "Switch/Services/SwitchTargetDiscovery.h"
 #include "Drone/Services/DroneAppearanceApplier.h"
 #include "Character/Services/CharacterSpawnService.h"
@@ -111,7 +109,6 @@ void AControlTargetSwitcher::CreateWidgetInternal()
     MenuWidget->SetEntries(EControlCategory::Vehicle, FTargetPreviewService::BuildEntries({ VehicleDisplayName }));
     MenuWidget->OnModelPicked.AddDynamic(this, &AControlTargetSwitcher::ApplyModel);
     MenuWidget->OnSettingsRequested.AddDynamic(this, &AControlTargetSwitcher::OpenSettingsPanel);
-    MenuWidget->OnPayloadRequested.AddDynamic(this, &AControlTargetSwitcher::OpenPayloadPanel);
     MenuWidget->OnMenuToggled.AddDynamic(this, &AControlTargetSwitcher::OnMenuToggled);
     // 页签点击只切换菜单显示（Widget 内部处理），不直接切操控对象；
     // 实际切换只发生在点击具体条目时（与机型一致的交互）
@@ -154,7 +151,6 @@ bool AControlTargetSwitcher::IsMenuOpen() const
 void AControlTargetSwitcher::CloseMenu()
 {
     CloseInventoryPanel();
-    ClosePayloadPanel();
     if (IsMenuOpen() && MenuWidget)
     {
         MenuWidget->ToggleMenu();
@@ -304,7 +300,6 @@ void AControlTargetSwitcher::OnMenuToggled(bool bOpen)
     if (!bOpen)
     {
         CloseInventoryPanel();
-        ClosePayloadPanel();
     }
     if (ABeimingSimPlayerController* PC = Cast<ABeimingSimPlayerController>(GetWorld()->GetFirstPlayerController()))
     {
@@ -417,31 +412,10 @@ void AControlTargetSwitcher::CloseInventoryPanel()
     }
 }
 
-void AControlTargetSwitcher::OpenPayloadPanel(int32 ModelIndex)
+FString AControlTargetSwitcher::GetCurrentDroneName() const
 {
-    AFlyingPawn* Pawn = FindDronePawn();
-    if (!Pawn)
-    {
-        UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 AFlyingPawn，外设挂载面板未打开"));
-        return;
-    }
-    if (!PayloadPanel)
-    {
-        PayloadPanel = NewObject<UPayloadPanelController>(this);
-    }
-    // 面板操作目标固定为当前机型 Pawn（菜单里只有一架无人机）；标题用当前机型显示名
-    const FString ModelName = DisplayNames.IsValidIndex(GetCurrentModelIndex())
-                                  ? DisplayNames[GetCurrentModelIndex()]
-                                  : (DisplayNames.IsValidIndex(ModelIndex) ? DisplayNames[ModelIndex] : FString());
-    PayloadPanel->OpenPanel(ModelName);
-}
-
-void AControlTargetSwitcher::ClosePayloadPanel()
-{
-    if (PayloadPanel)
-    {
-        PayloadPanel->ClosePanel();
-    }
+    const int32 Index = GetCurrentModelIndex();
+    return DisplayNames.IsValidIndex(Index) ? DisplayNames[Index] : FString();
 }
 
 void AControlTargetSwitcher::OnCharacterPicked(int32 Index)
