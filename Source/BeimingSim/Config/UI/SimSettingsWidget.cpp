@@ -36,6 +36,14 @@ void USimSettingsWidget::BuildPanel(ASimConfigManager* InManager)
     RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("RootCanvas"));
     WidgetTree->RootWidget = RootCanvas;
 
+    DimBorder = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Dim"));
+    DimBorder->SetBrush(FSlateRoundedBoxBrush(FLinearColor(0.f, 0.f, 0.f, 0.45f), 0.f));
+    DimBorder->SetVisibility(ESlateVisibility::Collapsed);
+    UCanvasPanelSlot* DimSlot = RootCanvas->AddChildToCanvas(DimBorder);
+    DimSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+    DimSlot->SetOffsets(FMargin(0.f));
+    DimSlot->SetZOrder(0);
+
     UBorder* Panel = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("Panel"));
     Panel->SetBrush(FSlateRoundedBoxBrush(PanelBg, PanelRadius, Accent, 1.f));
     Panel->SetPadding(FMargin(14.f, 12.f));
@@ -197,6 +205,10 @@ void USimSettingsWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTi
         {
             CurrentAlpha = FMath::FInterpTo(CurrentAlpha, TargetAlpha, InDeltaTime, 14.f);
             PanelRoot->SetRenderOpacity(CurrentAlpha);
+            DimBorder->SetRenderOpacity(CurrentAlpha);
+            // 遮罩参与鼠标命中测试，阻止点击穿透到下层的 Tab 菜单。
+            DimBorder->SetVisibility(bOpen || CurrentAlpha > 0.05f
+                ? ESlateVisibility::Visible : ESlateVisibility::Collapsed);
             PanelRoot->SetVisibility(CurrentAlpha > 0.05f
                 ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
         }

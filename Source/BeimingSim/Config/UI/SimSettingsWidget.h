@@ -120,6 +120,9 @@ private:
     TObjectPtr<UBorder> PanelRoot = nullptr;
 
     UPROPERTY()
+    TObjectPtr<UBorder> DimBorder = nullptr;
+
+    UPROPERTY()
     TObjectPtr<UTextBlock> StatusLabel = nullptr;
 
     /** 面板标题（选中载具条目时附加显示机型名） */

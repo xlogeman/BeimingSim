@@ -77,6 +77,7 @@ void UCharacterInventoryWidget::BuildPanel()
 
     UCanvasPanelSlot* DimSlot = RootCanvas->AddChildToCanvas(DimBorder);
     DimSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+    DimSlot->SetOffsets(FMargin(0.f));
     DimSlot->SetZOrder(0);
 
     // 居中主面板

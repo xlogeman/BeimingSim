@@ -26,6 +26,7 @@ void USimConfirmDialogWidget::BuildInto(UCanvasPanel* HostCanvas, int32 BaseZOrd
     Overlay->SetVisibility(ESlateVisibility::Collapsed);
     UCanvasPanelSlot* OverlaySlot = Root->AddChildToCanvas(Overlay);
     OverlaySlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+    OverlaySlot->SetOffsets(FMargin(0.f));
 
     Box = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("ConfirmBox"));
     Box->SetBrush(FSlateRoundedBoxBrush(PanelBg, PanelRadius, DangerBg, 1.f));
@@ -36,6 +37,7 @@ void USimConfirmDialogWidget::BuildInto(UCanvasPanel* HostCanvas, int32 BaseZOrd
     BoxSlot->SetAnchors(FAnchors(0.5f, 0.5f));
     BoxSlot->SetAlignment(FVector2D(0.5f, 0.5f));
     BoxSlot->SetAutoSize(true);
+    BoxSlot->SetZOrder(1);
 
     UVerticalBox* Content = WidgetTree->ConstructWidget<UVerticalBox>(UVerticalBox::StaticClass(), TEXT("ConfirmContent"));
     Box->SetContent(Content);
@@ -62,6 +64,7 @@ void USimConfirmDialogWidget::BuildInto(UCanvasPanel* HostCanvas, int32 BaseZOrd
     // 子 Widget 挂宿主画布并铺满（BaseZOrder 应盖过主面板）
     UCanvasPanelSlot* SelfSlot = HostCanvas->AddChildToCanvas(this);
     SelfSlot->SetAnchors(FAnchors(0.f, 0.f, 1.f, 1.f));
+    SelfSlot->SetOffsets(FMargin(0.f));
     SelfSlot->SetZOrder(BaseZOrder);
 }
 
@@ -71,8 +74,8 @@ void USimConfirmDialogWidget::Open(const FText& Message)
     {
         MessageLabel->SetText(Message);
     }
-    // 遮罩与小框显隐同步（原为两个独立 Canvas 子项，现同处本子 Widget 根画布）
-    const ESlateVisibility Vis = ESlateVisibility::SelfHitTestInvisible;
+    // 遮罩参与命中测试，阻止点击下层设置面板。
+    const ESlateVisibility Vis = ESlateVisibility::Visible;
     if (Overlay)
     {
         Overlay->SetVisibility(Vis);
