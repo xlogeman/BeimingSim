@@ -3,17 +3,6 @@
 #include "Config/Data/SimSettingsRepository.h"
 #include "Config/Data/SimSettingsDeviceTemplates.h"
 #include "Dom/JsonObject.h"
-#include "Serialization/JsonSerializer.h"
-
-// 注：包装函数需避免与其它 cpp 匿名命名空间里的同名函数在 Unity Build 中重名冲突，
-// 本文件直接调用 FSimSettingsRepository 的静态 JSON 工具。
-
-bool FSimSettingsDeviceService::AddVehicleSensor(const FString& VehicleName,
-    const FString& SensorName, int32 SensorType, const TArray<FSimSettingParam>& Params)
-{
-    const auto Root = Repository.LoadSettingsRoot();
-    return Root && StageAddVehicleSensor(Root, VehicleName, SensorName, SensorType, Params) && Repository.PersistRoot(Root);
-}
 
 bool FSimSettingsDeviceService::StageAddVehicleSensor(const TSharedPtr<FJsonObject>& Root,
     const FString& VehicleName,
@@ -52,13 +41,6 @@ bool FSimSettingsDeviceService::StageAddVehicleSensor(const TSharedPtr<FJsonObje
     }
     Sensors->SetField(SensorName, MakeShared<FJsonValueObject>(SensorObj));
     return true;
-}
-
-bool FSimSettingsDeviceService::AddVehicleCamera(const FString& VehicleName,
-    const FString& CameraName, int32 ImageType, const TArray<FSimSettingParam>& Params)
-{
-    const auto Root = Repository.LoadSettingsRoot();
-    return Root && StageAddVehicleCamera(Root, VehicleName, CameraName, ImageType, Params) && Repository.PersistRoot(Root);
 }
 
 bool FSimSettingsDeviceService::StageAddVehicleCamera(const TSharedPtr<FJsonObject>& Root,
@@ -209,9 +191,7 @@ bool FSimSettingsDeviceService::RemoveVehicleDevice(const FSimSettingsEntry& Ent
 
     (*GroupPtr)->RemoveField(Entry.Path[3]);
 
-    FString OutText;
-    FSimSettingsRepository::SerializeSettings(Root, OutText);
-    if (!Repository.PersistSettingsText(OutText))
+    if (!Repository.PersistRoot(Root))
     {
         return false;
     }

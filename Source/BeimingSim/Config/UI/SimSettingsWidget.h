@@ -25,8 +25,7 @@ class UVerticalBox;
  * settings.json 配置面板（纯 C++ 构建 UMG，无需 WBP 资产，样式与 ControlTargetSwitchWidget 一致）。
  * 由机型选择菜单内各机型条目的"设置"按钮呼出，屏幕居中显示（淡入淡出）。
  * 仅编辑 settings.json：下拉框选择可编辑对象条目（根设置/载具/相机/传感器…），
- * 修改参数后"保存"一次写入文件，再经 ApplySavedSettingsHot
- * 原地热换装生效（设备热插拔/参数更新，无卡顿；失败回退重建 SimMode）。
+ * 参数修改和新增设备一起保存，确认删除已有设备时立即写盘。
  * 从某机型条目呼出且 settings 中存在同名载具条目时，自动选中该载具。
  * 环境调节（天气/风/FOV/时间等）在独立的 SimEnvironmentWidget（O 键呼出）。
  *
@@ -63,7 +62,7 @@ protected:
     UFUNCTION() void OnSave();
     UFUNCTION() void OnCloseClicked();
 
-    // ---- settings 对象编辑区（写回 settings.json → ApplySavedSettingsHot 热换装生效）----
+    // ---- settings 对象编辑区 ----
     UFUNCTION() void OnEntrySelected(FString SelectedItem, ESelectInfo::Type SelectionType);
     UFUNCTION() void OnAddDeviceClicked();
     /** 弹确认框（校验可删后），真正删除在确认按钮回调 OnConfirmRemoveClicked */
@@ -97,8 +96,7 @@ private:
      */
     bool CollectEditedParams(TArray<FSimSettingParam>& OutParams) const;
     /**
-     * 把当前条目的未保存修改暂存到 EditSession（切换条目/保存前调用，保证多条目
-     * 修改一次"保存并重建"全部落盘）。无实际修改时不暂存
+     * 切换条目或保存前，仅将有改动的参数暂存到 EditSession。
      */
     void StashCurrentEntryEdits();
     void SetStatusText(const FString& Text);

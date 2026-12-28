@@ -282,18 +282,6 @@ bool ASimConfigManager::SaveEdits(FSimSettingsEditSession& Session, FString& Err
     return true;
 }
 
-bool ASimConfigManager::ApplyEntryParams(const FSimSettingsEntry& Entry, const TArray<FSimSettingParam>& Params)
-{
-    // 写回成功后，联动把外观切到面板关联机型（EntryProvider 只负责落盘，生效由 ApplySavedSettingsHot 统一热换装）
-    const bool bOk = EntryProvider.IsValid() &&
-        EntryProvider->ApplyEntryParams(Entry, Params);
-    if (bOk)
-    {
-        ApplyPendingModelAppearance();
-    }
-    return bOk;
-}
-
 bool ASimConfigManager::ApplySavedSettingsHot()
 {
     // 保存后的统一生效路线：重新解析当前生效 settings 文件并原地热换装
@@ -308,32 +296,6 @@ bool ASimConfigManager::ApplySavedSettingsHot()
     UE_LOG(LogTemp, Warning, TEXT("SimConfig: settings 热生效失败，回退重建 SimMode"));
     BeginRebuildNotify();
     return SettingsRepository.IsValid() && SettingsRepository->RecreateSimMode();
-}
-
-bool ASimConfigManager::AddVehicleSensor(const FString& VehicleName, const FString& SensorName,
-    int32 SensorType, const TArray<FSimSettingParam>& Params, bool bHotApply)
-{
-    // DeviceProvider 只负责落盘（不再内部重建）；bHotApply 时走热生效路线
-    //（批量写入场景传 false，由调用方统一做一次热生效，避免背靠背 PX4 重连卡死）
-    const bool bOk = DeviceProvider.IsValid() && DeviceProvider->AddVehicleSensor(VehicleName, SensorName, SensorType, Params);
-    if (bOk && bHotApply)
-    {
-        ApplyPendingModelAppearance();
-        ApplySavedSettingsHot();
-    }
-    return bOk;
-}
-
-bool ASimConfigManager::AddVehicleCamera(const FString& VehicleName, const FString& CameraName,
-    int32 ImageType, const TArray<FSimSettingParam>& Params, bool bHotApply)
-{
-    const bool bOk = DeviceProvider.IsValid() && DeviceProvider->AddVehicleCamera(VehicleName, CameraName, ImageType, Params);
-    if (bOk && bHotApply)
-    {
-        ApplyPendingModelAppearance();
-        ApplySavedSettingsHot();
-    }
-    return bOk;
 }
 
 bool ASimConfigManager::CanRemoveVehicleDevice(const FSimSettingsEntry& Entry) const

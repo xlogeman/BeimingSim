@@ -28,7 +28,7 @@ void GetDeviceDefaultParams(int32 DeviceCode, TArray<FSimSettingParam>& OutParam
 void GetSensorDefaultParams(int32 SensorType, TArray<FSimSettingParam>& OutParams)
 {
     OutParams.Reset();
-    // 必备传感器（1-4）不提供 Enabled 开关，模板不带 Enabled（ApplyEntryParams 会强制写 true）
+    // 必备传感器（1-4）不提供 Enabled 开关，模板不带 Enabled（写入草稿时强制设为 true）
     const bool bEssential = IsEssentialSensorType(SensorType);
     if (!bEssential)
     {

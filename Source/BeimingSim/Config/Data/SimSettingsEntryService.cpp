@@ -4,7 +4,6 @@
 #include "Config/Data/SimCameraCaptureCodec.h"
 #include "Config/Data/SimSettingsDeviceTemplates.h"
 #include "Dom/JsonObject.h"
-#include "Serialization/JsonSerializer.h"
 
 #include "common/AirSimSettings.hpp"
 
@@ -272,13 +271,6 @@ void FSimSettingsEntryService::GetEntryParams(const FSimSettingsEntry& Entry, TA
         // 注入 FOV_Degrees/Width/Height 伪参数行（编解码见 SimCameraCaptureCodec）
         SimCameraCaptureCodec::InjectPseudoParams(Target, Root, OutParams);
     }
-}
-
-bool FSimSettingsEntryService::ApplyEntryParams(const FSimSettingsEntry& Entry,
-    const TArray<FSimSettingParam>& Params)
-{
-    const auto Root = Repository.LoadSettingsRoot();
-    return Root && StageApplyEntryParams(Root, Entry, Params) && Repository.PersistRoot(Root);
 }
 
 bool FSimSettingsEntryService::StageApplyEntryParams(const TSharedPtr<FJsonObject>& Root,

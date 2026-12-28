@@ -9,7 +9,7 @@ class FSimSettingsRepository;
 /**
  * settings.json 载具设备增删服务：向 Vehicles.<VehicleName>.Sensors/Cameras
  * 添加传感器/相机、重名预检、按保护规则删除（必备传感器 Enabled 强约束、bSynthetic 条目）。
- * 只负责单次落盘，生效由调用方统一热换装。
+ * 新增设备只修改草稿，删除已有设备立即写盘。
  * 读写文件时通过 FSimSettingsRepository，不直接访问 UI 或 World。
  */
 class FSimSettingsDeviceService
@@ -24,24 +24,6 @@ public:
         const FString& CameraName, int32 ImageType, const TArray<FSimSettingParam>& Params);
 
     explicit FSimSettingsDeviceService(FSimSettingsRepository& InRepository) : Repository(InRepository) {}
-
-    /**
-     * 给载具添加一个新传感器设备：在 Vehicles.<VehicleName>.Sensors 下创建
-     * <SensorName> 对象，写入 Params 参数列表（UI 从类型默认模板生成全部参数行、
-     * 用户改值后传入；Params 为空时回落固定默认模板），单次落盘（生效由调用方统一热换装）。
-     * 同名设备已存在时失败返回 false。
-     */
-    bool AddVehicleSensor(const FString& VehicleName, const FString& SensorName,
-        int32 SensorType, const TArray<FSimSettingParam>& Params = {});
-
-    /**
-     * 给载具添加一个新相机设备（RGB/深度等）：在 Vehicles.<VehicleName>.Cameras 下创建
-     * <CameraName> 对象（Enabled + 单个 CaptureSettings 场景项）。Width/Height/FOV_Degrees
-     * 取 Params 中同名键的值（缺省 256/144/90），单次落盘（生效由调用方统一热换装）。
-     * 同名相机已存在时失败返回 false。
-     */
-    bool AddVehicleCamera(const FString& VehicleName, const FString& CameraName,
-        int32 ImageType, const TArray<FSimSettingParam>& Params = {});
 
     /**
      * 删除一个设备条目：从 settings.json 中移除该对象（载具级 Sensors/Cameras 下的设备）。

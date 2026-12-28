@@ -26,9 +26,6 @@ public:
     bool PersistRoot(const TSharedPtr<FJsonObject>& Root) const;
     static bool ReplaceSettingsFile(const FString& Path, const FString& Text);
 
-    /** 写入新文本 → 同步到 Settings 单例 */
-    bool PersistSettingsText(const FString& NewText) const;
-
     /** 找到 ASimHUD 并原地重建 SimMode（API server 一并重启） */
     bool RecreateSimMode() const;
 
@@ -43,6 +40,9 @@ public:
      */
     static void ApplyParamToObject(const FSimSettingParam& Param, FJsonObject& Target);
 
+private:
+    bool PersistSettingsText(const FString& NewText) const;
+
     /**
      * 自定义 settings.json 序列化：2 空格缩进（引擎 PrettyJsonPrintPolicy 为 4 空格），
      * 数值以 %.12g 截断（去掉 0.040000000000000001 这类双精度展开尾巴，同时保留
@@ -50,7 +50,6 @@ public:
      */
     static void SerializeSettings(const TSharedPtr<FJsonObject>& Root, FString& OutText);
 
-private:
     static FString WriteJsonValue(const TSharedPtr<FJsonValue>& Value, int32 Depth, bool bPretty);
     static FString JsonEscape(const FString& Str);
     /** 当前生效 settings 文件与 SimMode 重建都挂在 ASimHUD 上（数据源头），缓存弱引用避免每次全场景扫描 */
