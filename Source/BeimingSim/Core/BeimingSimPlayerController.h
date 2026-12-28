@@ -21,6 +21,7 @@ class BEIMINGSIM_API ABeimingSimPlayerController : public APlayerController
 public:
     ABeimingSimPlayerController();
 
+    virtual void BeginPlay() override;
     virtual void SetupInputComponent() override;
 
     /** 在载具操控与自由飞行观察相机之间切换 */

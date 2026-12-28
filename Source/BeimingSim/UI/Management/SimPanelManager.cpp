@@ -1,4 +1,5 @@
 #include "SimPanelManager.h"
+#include "SimToolbarWidget.h"
 #include "Drone/UI/PayloadPanelController.h"
 #include "Vehicles/Multirotor/FlyingPawn.h"
 #include "Engine/Engine.h"
@@ -14,6 +15,21 @@ using BeimingQuery::FindFirstActor;
 ABeimingSimPlayerController* USimPanelManager::Controller() const
 {
     return CastChecked<ABeimingSimPlayerController>(GetOuter());
+}
+
+void USimPanelManager::ShowToolbar()
+{
+    auto* Bar = CreateWidget<USimToolbarWidget>(Controller());
+    if (!Bar)
+    {
+        return;
+    }
+    Bar->Build();
+    Bar->AddAction(TEXT("镜头"), TEXT("V"), TEXT("Camera"))->OnClicked.AddDynamic(this, &ThisClass::ToggleCameras);
+    Bar->AddAction(TEXT("挂载"), TEXT("B"), TEXT("Payload"))->OnClicked.AddDynamic(this, &ThisClass::TogglePayload);
+    Bar->AddAction(TEXT("环境"), TEXT("O"), TEXT("Environment"))->OnClicked.AddDynamic(this, &ThisClass::ToggleEnvironment);
+    Bar->AddAction(TEXT("切换"), TEXT("Tab"), TEXT("Switch"))->OnClicked.AddDynamic(this, &ThisClass::ToggleSwitcher);
+    Bar->AddToPlayerScreen(80);
 }
 
 void USimPanelManager::BindKeys(UInputComponent& Input)

@@ -27,6 +27,12 @@
 - **新增菜单**。业务面板的显示和关闭由各自领域维护。在 [SimPanelManager](../Source/BeimingSim/UI/Management/SimPanelManager.cpp) 注册快捷键、查询打开状态并处理互斥和 ESC。面板自行关闭时也要通知控制器刷新输入。人物与自由相机通过 HasInteractivePanel 读取缓存，无需每帧查找管理器。
 - **修改底层仿真**。先区分项目层的操控和生成逻辑与 Plugins/AirSim 中的飞控、车辆物理。修改 AirLib 后需要单独重编静态库，见 [AirLib 构建说明](../README.md)。
 
+## 仿真右上角工具栏
+
+本地仿真控制器在 BeginPlay 调用 SimPanelManager::ShowToolbar。镜头、挂载、环境、切换与 V、B、O、Tab 共用回调。人物操控时按住 Alt 显示光标。工具栏放在业务面板下层，空白区域不拦截鼠标。
+
+将透明方形 PNG 通过 UE 导入 `/Game/UI/HUD/Icons`，纹理依次命名为 `T_Icon_Camera`、`T_Icon_Payload`、`T_Icon_Environment`、`T_Icon_Switch`。重新进入仿真关卡后，有纹理的按钮显示图标，缺图时显示中文名称。快捷键始终保留。此目录已加入打包配置。
+
 ## Tab 切换菜单
 
 - **修改已有类别的条目**。在 [ControlTargetSwitcher](../Source/BeimingSim/Switch/ControlTargetSwitcher.cpp) 的 CreateWidgetInternal 中按业务数组的顺序传入条目。TargetPreviewService::BuildEntries 匹配截图及可选机型信息。SetEntries 会清除旧行并重新绑定事件，刷新后如顺序变化，应按当前目标重新调用 HighlightEntry。

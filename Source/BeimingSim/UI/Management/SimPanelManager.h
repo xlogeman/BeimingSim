@@ -16,6 +16,7 @@ class USimPanelManager : public UObject
     GENERATED_BODY()
 
 public:
+    void ShowToolbar();
     void BindKeys(UInputComponent& Input);
     void OnSwitcherToggled(bool bOpen);
     bool HasOpenPanels() const;
@@ -23,9 +24,13 @@ public:
 private:
     ABeimingSimPlayerController* Controller() const;
     void HandleEscape();
+    UFUNCTION()
     void ToggleSwitcher();
+    UFUNCTION()
     void ToggleCameras();
+    UFUNCTION()
     void ToggleEnvironment();
+    UFUNCTION()
     void TogglePayload();
     void ClosePayload();
 

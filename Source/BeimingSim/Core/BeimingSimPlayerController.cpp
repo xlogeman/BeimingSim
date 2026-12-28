@@ -22,6 +22,15 @@ ABeimingSimPlayerController::ABeimingSimPlayerController()
     bEnableMouseOverEvents = true;
 }
 
+void ABeimingSimPlayerController::BeginPlay()
+{
+    Super::BeginPlay();
+    if (IsLocalController())
+    {
+        PanelManager->ShowToolbar();
+    }
+}
+
 void ABeimingSimPlayerController::SetupInputComponent()
 {
     Super::SetupInputComponent();
