@@ -1,6 +1,7 @@
 #include "Config/UI/SimEnvironmentWidget.h"
 #include "Config/SimConfigManager.h"
 #include "UI/Common/SimPanelStyle.h"
+#include "Core/BeimingSimPlayerController.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -58,8 +59,8 @@ void USimEnvironmentWidget::BuildPanel(ASimConfigManager* InManager)
     Panel->SetContent(Box);
 
     // 标题 + 强调色下划线
-    Box->AddChildToVerticalBox(MakeLabel(TEXT("仿真环境"), 20, FLinearColor::White, true))
-        ->SetPadding(FMargin(4, 0, 0, 6));
+    AddClosableHeader(WidgetTree, Box, MakeLabel(TEXT("仿真环境"), 20, FLinearColor::White, true), FMargin(4, 0, 0, 6))
+        ->OnClicked.AddDynamic(this, &ThisClass::HandleCloseClicked);
     UBorder* AccentBar = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("AccentBar"));
     AccentBar->SetBrush(FSlateRoundedBoxBrush(Accent, 2.f));
     USpacer* BarFill = WidgetTree->ConstructWidget<USpacer>(USpacer::StaticClass(), TEXT("BarFill"));
@@ -323,5 +324,18 @@ void USimEnvironmentWidget::SetStatusText(const FString& Text)
     if (StatusLabel)
     {
         StatusLabel->SetText(FText::FromString(Text));
+    }
+}
+
+void USimEnvironmentWidget::HandleCloseClicked()
+{
+    if (!bOpen)
+    {
+        return;
+    }
+    TogglePanel();
+    if (auto* PC = Cast<ABeimingSimPlayerController>(GetOwningPlayer()))
+    {
+        PC->RefreshPanelInput();
     }
 }

@@ -137,6 +137,38 @@ namespace SimPanelStyle
     }
 
     /** 分区标题行：强调色竖条 + 标题 */
+    inline UButton* MakeCloseButton(UWidgetTree* Tree)
+    {
+        auto* Button = MakeButton(Tree, TEXT("×"));
+        FButtonStyle Style;
+        Style.SetNormal(FSlateRoundedBoxBrush(DangerBg, 16.f));
+        Style.SetHovered(FSlateRoundedBoxBrush(DangerHoverBg, 16.f));
+        Style.SetPressed(FSlateRoundedBoxBrush(DangerPressBg, 16.f));
+        Style.SetNormalPadding(FMargin(0));
+        Style.SetPressedPadding(FMargin(0, 1, 0, 0));
+        Button->SetStyle(Style);
+        Button->SetToolTipText(FText::FromString(TEXT("关闭")));
+        CastChecked<UTextBlock>(Button->GetContent())->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 18));
+        return Button;
+    }
+
+    inline UButton* AddClosableHeader(UWidgetTree* Tree, UVerticalBox* Parent, UWidget* Title, FMargin Padding)
+    {
+        auto* Row = Tree->ConstructWidget<UHorizontalBox>();
+        Parent->AddChildToVerticalBox(Row)->SetPadding(Padding);
+        auto* TitleSlot = Row->AddChildToHorizontalBox(Title);
+        TitleSlot->SetSize(FSlateChildSize(ESlateSizeRule::Fill));
+        TitleSlot->SetVerticalAlignment(VAlign_Center);
+        TitleSlot->SetPadding(FMargin(0, 0, 8, 0));
+        auto* Button = MakeCloseButton(Tree);
+        auto* Size = Tree->ConstructWidget<USizeBox>();
+        Size->SetWidthOverride(32);
+        Size->SetHeightOverride(32);
+        Size->SetContent(Button);
+        Row->AddChildToHorizontalBox(Size)->SetVerticalAlignment(VAlign_Center);
+        return Button;
+    }
+
     inline void AddSectionHeader(UWidgetTree* Tree, UVerticalBox* Parent, const FString& Title)
     {
         UHorizontalBox* Row = Tree->ConstructWidget<UHorizontalBox>();

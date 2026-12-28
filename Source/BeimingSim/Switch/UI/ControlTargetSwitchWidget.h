@@ -51,6 +51,9 @@ class BEIMINGSIM_API UControlTargetSwitchWidget : public UUserWidget
 {
     GENERATED_BODY()
 
+    UFUNCTION()
+    void HandleCloseClicked();
+
 public:
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnDroneModelPicked, int32, Index);
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnSettingsRequested, int32, ModelIndex);

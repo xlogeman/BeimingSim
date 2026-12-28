@@ -3,6 +3,7 @@
 #include "Camera/PiP/PiPCameraTypes.h"
 
 #include "UI/Common/SimPanelStyle.h"
+#include "Core/BeimingSimPlayerController.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -115,8 +116,8 @@ void UCameraPiPListWidget::BuildPanel()
     UVerticalBox* Layout = WidgetTree->ConstructWidget<UVerticalBox>();
 
     UTextBlock* TitleLabel = MakeLabel(WidgetTree, TEXT("镜头监视"), 18, FLinearColor::White, true);
-    UVerticalBoxSlot* TitleSlot = Layout->AddChildToVerticalBox(TitleLabel);
-    TitleSlot->SetPadding(FMargin(2, 0, 0, 8));
+    AddClosableHeader(WidgetTree, Layout, TitleLabel, FMargin(2, 0, 0, 8))
+        ->OnClicked.AddDynamic(this, &ThisClass::HandleCloseClicked);
 
     ListScroll = WidgetTree->ConstructWidget<UScrollBox>(UScrollBox::StaticClass());
     UVerticalBoxSlot* ScrollSlot = Layout->AddChildToVerticalBox(ListScroll);
@@ -147,5 +148,18 @@ void UCameraPiPListWidget::NativeTick(const FGeometry& MyGeometry, float InDelta
     {
         CurrentX = FMath::FInterpTo(CurrentX, TargetX, InDeltaTime, 10.f);
         PanelSlot->SetPosition(FVector2D(CurrentX, 80.f));
+    }
+}
+
+void UCameraPiPListWidget::HandleCloseClicked()
+{
+    if (!bOpen)
+    {
+        return;
+    }
+    ToggleMenu();
+    if (auto* PC = Cast<ABeimingSimPlayerController>(GetOwningPlayer()))
+    {
+        PC->RefreshPanelInput();
     }
 }

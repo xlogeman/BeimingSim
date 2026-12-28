@@ -1,6 +1,7 @@
 #include "Drone/UI/DroneEquipWidget.h"
 
 #include "UI/Common/SimPanelStyle.h"
+#include "Core/BeimingSimPlayerController.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -77,7 +78,8 @@ void UDroneEquipWidget::BuildPanel()
 
     TitleLabel = MakeLabel(WidgetTree, TEXT("外设挂载"), 20, FLinearColor::White, true);
     TitleLabel->SetAutoWrapText(true);
-    Box->AddChildToVerticalBox(TitleLabel)->SetPadding(FMargin(0, 0, 0, 10));
+    AddClosableHeader(WidgetTree, Box, TitleLabel, FMargin(0, 0, 0, 10))
+        ->OnClicked.AddDynamic(this, &ThisClass::HandleCloseClicked);
 
     // 强调色下划线
     {
@@ -273,4 +275,17 @@ void UDroneEquipWidget::HandleUnmountAction(int32 ParamA, int32 ParamB)
 void UDroneEquipWidget::HandleMountAction(int32 ParamA, int32 ParamB)
 {
     OnMountRequested.Broadcast(ParamA, ParamB);
+}
+
+void UDroneEquipWidget::HandleCloseClicked()
+{
+    if (!bOpen)
+    {
+        return;
+    }
+    ClosePanel();
+    if (auto* PC = Cast<ABeimingSimPlayerController>(GetOwningPlayer()))
+    {
+        PC->RefreshPanelInput();
+    }
 }

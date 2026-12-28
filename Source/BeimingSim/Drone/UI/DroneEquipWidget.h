@@ -52,6 +52,9 @@ class BEIMINGSIM_API UDroneEquipWidget : public UUserWidget
 {
     GENERATED_BODY()
 
+    UFUNCTION()
+    void HandleCloseClicked();
+
 public:
     /** SlotIndex 遵循 PayloadSlots.h 槽位顺序（0=左 1=右） */
     DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FOnPayloadUnmountRequested, int32, SlotIndex);

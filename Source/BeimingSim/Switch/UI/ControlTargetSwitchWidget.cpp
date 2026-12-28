@@ -88,8 +88,8 @@ void UControlTargetSwitchWidget::BuildMenu()
     Panel->SetContent(Box);
 
     // 标题
-    Box->AddChildToVerticalBox(MakeLabel(TEXT("选择操控对象"), 20, FLinearColor::White))
-        ->SetPadding(FMargin(4, 0, 0, 6));
+    AddClosableHeader(WidgetTree, Box, MakeLabel(TEXT("选择操控对象"), 20, FLinearColor::White), FMargin(4, 0, 0, 6))
+        ->OnClicked.AddDynamic(this, &ThisClass::HandleCloseClicked);
 
     // 强调色下划线
     UBorder* AccentBar = WidgetTree->ConstructWidget<UBorder>(UBorder::StaticClass(), TEXT("AccentBar"));
@@ -456,4 +456,13 @@ void UControlTargetSwitchWidget::HandleTabScrollLeft()
 void UControlTargetSwitchWidget::HandleTabScrollRight()
 {
     NudgeTabScroll(1.f);
+}
+
+void UControlTargetSwitchWidget::HandleCloseClicked()
+{
+    if (!bOpen)
+    {
+        return;
+    }
+    ToggleMenu();
 }

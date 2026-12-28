@@ -29,6 +29,9 @@ class BEIMINGSIM_API USimEnvironmentWidget : public UUserWidget
 {
     GENERATED_BODY()
 
+    UFUNCTION()
+    void HandleCloseClicked();
+
 public:
     /** 构建面板并绑定管理器，需在 AddToViewport 之前调用 */
     void BuildPanel(ASimConfigManager* InManager);

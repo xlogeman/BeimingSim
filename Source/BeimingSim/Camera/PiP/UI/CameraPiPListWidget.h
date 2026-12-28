@@ -25,6 +25,9 @@ class BEIMINGSIM_API UCameraPiPListWidget : public UUserWidget
 {
     GENERATED_BODY()
 
+    UFUNCTION()
+    void HandleCloseClicked();
+
 public:
     /**
      * 构建面板内容（WidgetTree 一次性构建）。必须在 CreateWidget 之后、

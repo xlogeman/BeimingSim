@@ -97,6 +97,15 @@ UWidget* UMainMenuWidget::BuildMainPanel()
     UVerticalBox* Box = WidgetTree->ConstructWidget<UVerticalBox>();
     if (bOverlayMode)
     {
+        auto* Close = MakeCloseButton(WidgetTree);
+        Close->OnClicked.AddDynamic(this, &ThisClass::OnResumeClicked);
+        auto* CloseSlot = Panel->AddChildToCanvas(Close);
+        CloseSlot->SetAnchors(FAnchors(1.f, 0.f));
+        CloseSlot->SetAlignment(FVector2D(1.f, 0.f));
+        CloseSlot->SetPosition(FVector2D(-24.f, 22.f));
+        CloseSlot->SetSize(FVector2D(32.f, 32.f));
+        CloseSlot->SetZOrder(1);
+
         UButton* Resume = nullptr;
         AddMenuButton(Box, Resume, TEXT("返回仿真"), true);
         Resume->OnClicked.AddDynamic(this, &ThisClass::OnResumeClicked);
