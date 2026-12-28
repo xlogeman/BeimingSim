@@ -32,7 +32,7 @@ protected:
 
 public:
     /** 构建整棵控件树，必须在 AddToViewport 之前调用（Slate 构建后再加控件不会上屏） */
-    void BuildUI();
+    void BuildUI(bool bAsOverlay = false);
 
     /** 覆盖层用途（仿真中 ESC 呼出）：带 0.1s 渐显/渐隐的显隐切换 */
     void ShowOverlay();
@@ -41,8 +41,8 @@ public:
     /** 当前是否可见或正在渐显/渐隐（决定 ESC 应呼出还是收起） */
     bool IsOverlayShownOrFading() const;
 
-    /** 覆盖层模式（仿真中 ESC 呼出）："进入仿真"按钮改为"返回菜单"（切回主菜单地图） */
-    void SetOverlayMode();
+    UFUNCTION()
+    void OnResumeClicked();
 
 protected:
 

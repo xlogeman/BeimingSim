@@ -21,8 +21,11 @@
 #include "UI/Common/SimPanelStyle.h"
 #include "UI/MainMenu/MainMenuSettingsWidget.h"
 
-void UMainMenuWidget::BuildUI()
+#include "Core/BeimingSimPlayerController.h"
+
+void UMainMenuWidget::BuildUI(bool bAsOverlay)
 {
+    bOverlayMode = bAsOverlay;
     // 根：全屏画布，不加任何底色遮罩，直接透出 MainMenu 地图场景作为背景。
     // 注意：纯 C++ 建树必须在 AddToViewport 之前（与 SimRebuildOverlay::BuildOverlay 同理），
     // NativeConstruct 时 Slate 已按空树构建完成，再加控件不会上屏。
@@ -92,9 +95,21 @@ UWidget* UMainMenuWidget::BuildMainPanel()
 
     // 左下角按钮列
     UVerticalBox* Box = WidgetTree->ConstructWidget<UVerticalBox>();
-    AddMenuButton(Box, EnterSimButton, TEXT("进入仿真"), true);
-    AddMenuButton(Box, SettingsButton, TEXT("设置"), false);
-    AddMenuButton(Box, DevInfoButton, TEXT("开发者信息"), false);
+    if (bOverlayMode)
+    {
+        UButton* Resume = nullptr;
+        AddMenuButton(Box, Resume, TEXT("返回仿真"), true);
+        Resume->OnClicked.AddDynamic(this, &ThisClass::OnResumeClicked);
+        AddMenuButton(Box, SettingsButton, TEXT("设置"), false);
+        AddMenuButton(Box, DevInfoButton, TEXT("开发者信息"), false);
+        AddMenuButton(Box, EnterSimButton, TEXT("返回菜单"), false);
+    }
+    else
+    {
+        AddMenuButton(Box, EnterSimButton, TEXT("进入仿真"), true);
+        AddMenuButton(Box, SettingsButton, TEXT("设置"), false);
+        AddMenuButton(Box, DevInfoButton, TEXT("开发者信息"), false);
+    }
     AddMenuButton(Box, QuitButton, TEXT("退出仿真"), false);
 
     UCanvasPanelSlot* BoxSlot = Panel->AddChildToCanvas(Box);
@@ -335,13 +350,11 @@ void UMainMenuWidget::OnEnterSimClicked()
     StartPageFade(this, nullptr);
 }
 
-void UMainMenuWidget::SetOverlayMode()
+void UMainMenuWidget::OnResumeClicked()
 {
-    bOverlayMode = true;
-
-    if (UTextBlock* Label = Cast<UTextBlock>(EnterSimButton ? EnterSimButton->GetContent() : nullptr))
+    if (auto* PC = Cast<ABeimingSimPlayerController>(GetOwningPlayer()); PC && PC->IsMainMenuActive())
     {
-        Label->SetText(FText::FromString(TEXT("返回菜单")));
+        PC->ToggleMainMenuOverlay();
     }
 }
 
