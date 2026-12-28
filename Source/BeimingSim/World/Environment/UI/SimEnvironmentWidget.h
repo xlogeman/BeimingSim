@@ -2,10 +2,8 @@
 
 #include "CoreMinimal.h"
 #include "Blueprint/UserWidget.h"
-#include "Config/SimConfigManager.h"
 #include "SimEnvironmentWidget.generated.h"
 
-class ASimConfigManager;
 class UButton;
 class UCheckBox;
 class UCanvasPanel;
@@ -33,11 +31,8 @@ class BEIMINGSIM_API USimEnvironmentWidget : public UUserWidget
     void HandleCloseClicked();
 
 public:
-    /** 构建面板并绑定管理器，需在 AddToViewport 之前调用 */
-    void BuildPanel(ASimConfigManager* InManager);
-
-    /** 回读天气与暂停状态刷新控件；风没有回读接口，保持用户输入 */
-    void RefreshFromWorld();
+    static USimEnvironmentWidget* CreatePanel(APlayerController* Owner);
+    void BuildPanel();
 
     /** 展开/收起面板（带滑动动画） */
     void TogglePanel();
@@ -86,7 +81,8 @@ private:
     UButton* MakeButton(const FString& Text, bool bPrimary = false);
     void AddSectionHeader(UVerticalBox* Parent, const FString& Title);
     void OnSliderChanged(ESliderIndex Index, float Value);
-    /** 把当前面板状态（天气/风/暂停）即时应用到 AirSim 运行时 */
+    void RefreshFromWorld();
+    void ApplyTimePreset(int32 Index, const TCHAR* Message);
     void ApplyLiveNow();
     void UpdateValueLabel(ESliderIndex Index);
     void SetStatusText(const FString& Text);
@@ -108,8 +104,6 @@ private:
 
     UPROPERTY()
     TObjectPtr<UTextBlock> StatusLabel = nullptr;
-
-    TWeakObjectPtr<ASimConfigManager> Manager;
 
     bool bOpen = false;
     static constexpr float ClosedX = 400.f + 60.f;

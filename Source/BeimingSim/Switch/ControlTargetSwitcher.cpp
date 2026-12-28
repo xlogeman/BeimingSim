@@ -285,10 +285,15 @@ void AControlTargetSwitcher::OpenSettingsPanel(int32 ModelIndex)
     }
 
     // 保持机型菜单展开，直接唤出居中的仿真配置面板，并尝试选中该机型对应的载具配置条目
-    // （配置面板由 SimConfigManager 在 BeginPlay 创建，GameMode 同一批生成，必然已就绪）
     if (ASimConfigManager* ConfigManager = BeimingQuery::FindFirstActor<ASimConfigManager>(GetWorld()))
     {
-        ConfigManager->OpenSettingsPanel(PreferEntryName);
+        ConfigManager->OpenSettingsPanel(PreferEntryName, FSimpleDelegate::CreateWeakLambda(this, [this, PreferEntryName]()
+        {
+            if (!PreferEntryName.IsEmpty())
+            {
+                ApplyModelAppearance(PreferEntryName);
+            }
+        }));
         return;
     }
     UE_LOG(LogTemp, Warning, TEXT("ControlSwitcher: 未找到 SimConfigManager，无法打开仿真配置面板"));

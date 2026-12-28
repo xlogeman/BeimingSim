@@ -5,10 +5,46 @@
 #include "SimMode/SimModeBase.h"
 #include "Weather/WeatherLib.h"
 
+namespace
+{
+    ASimModeBase* ReadyEnvironmentSim(UWorld* World)
+    {
+        // SimMode 构造时已注册，物理世界要到 BeginPlay 后才能查询暂停状态。
+        auto* Sim = ASimModeBase::getSimMode();
+        return World && IsValid(Sim) && Sim->GetWorld() == World && Sim->HasActorBegunPlay() ? Sim : nullptr;
+    }
+}
+
+bool FSimEnvironmentController::ReadState(FState& Out) const
+{
+    auto* Sim = ReadyEnvironmentSim(World);
+    if (!Sim)
+    {
+        return false;
+    }
+    Out.Rain = UWeatherLib::getWeatherParamScalar(World, EWeatherParamScalar::WEATHER_PARAM_SCALAR_RAIN);
+    Out.Snow = UWeatherLib::getWeatherParamScalar(World, EWeatherParamScalar::WEATHER_PARAM_SCALAR_SNOW);
+    Out.Dust = UWeatherLib::getWeatherParamScalar(World, EWeatherParamScalar::WEATHER_PARAM_SCALAR_DUST);
+    Out.Fog = UWeatherLib::getWeatherParamScalar(World, EWeatherParamScalar::WEATHER_PARAM_SCALAR_FOG);
+    Out.bPaused = Sim->isPaused();
+    return true;
+}
+
+bool FSimEnvironmentController::SetPaused(bool bPaused) const
+{
+    if (auto* Sim = ReadyEnvironmentSim(World))
+    {
+        Sim->pause(bPaused);
+        return true;
+    }
+    return false;
+}
+
 void FSimEnvironmentController::ApplyLive(bool bWeatherEnabled, float Rain, float Snow, float Dust, float Fog,
     const FVector& WindNed, bool bPaused) const
 {
-    if (!World)
+    auto* Sim = ReadyEnvironmentSim(World);
+    if (!Sim)
     {
         return;
     }
@@ -23,27 +59,17 @@ void FSimEnvironmentController::ApplyLive(bool bWeatherEnabled, float Rain, floa
     UWeatherLib::setWeatherParamScalar(World, EWeatherParamScalar::WEATHER_PARAM_SCALAR_DUST, Dust);
     UWeatherLib::setWeatherParamScalar(World, EWeatherParamScalar::WEATHER_PARAM_SCALAR_FOG, Fog);
 
-    if (ASimModeBase* Sim = ASimModeBase::getSimMode())
-    {
-        // 风：与 RPC API simSetWind 相同入口，NED 框 m/s，作用于物理引擎
-        Sim->setWind(msr::airlib::Vector3r(WindNed.X, WindNed.Y, WindNed.Z));
-
-        // 暂停（AirSim 侧暂停物理，渲染与 UI 继续走）
-        Sim->pause(bPaused);
-    }
-    else
-    {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 未找到 AirSim SimMode，风/暂停未应用"));
-    }
+    Sim->setWind(msr::airlib::Vector3r(WindNed.X, WindNed.Y, WindNed.Z));
+    Sim->pause(bPaused);
 }
 
-void FSimEnvironmentController::ApplyTimeOfDay(int32 PresetIndex) const
+bool FSimEnvironmentController::ApplyTimeOfDay(int32 PresetIndex) const
 {
-    ASimModeBase* Sim = ASimModeBase::getSimMode();
+    ASimModeBase* Sim = ReadyEnvironmentSim(World);
     if (!Sim)
     {
-        UE_LOG(LogTemp, Warning, TEXT("SimConfig: 未找到 AirSim SimMode，时间模拟未应用"));
-        return;
+        UE_LOG(LogTemp, Warning, TEXT("SimEnvironment: 未找到 AirSim SimMode，时间模拟未应用"));
+        return false;
     }
 
     // start_datetime 格式 %Y-%m-%d %H:%M:%S（固定日期，太阳位置随时刻变化）
@@ -62,4 +88,5 @@ void FSimEnvironmentController::ApplyTimeOfDay(int32 PresetIndex) const
     {
         Sim->setTimeOfDay(false, "", false, 1.f, 60.f, true);
     }
+    return true;
 }

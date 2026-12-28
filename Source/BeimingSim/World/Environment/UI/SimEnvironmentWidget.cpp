@@ -1,5 +1,6 @@
-#include "Config/UI/SimEnvironmentWidget.h"
-#include "Config/SimConfigManager.h"
+#include "World/Environment/UI/SimEnvironmentWidget.h"
+#include "World/Environment/SimEnvironmentController.h"
+#include "GameFramework/PlayerController.h"
 #include "UI/Common/SimPanelStyle.h"
 #include "UI/Management/SimPanelManager.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
@@ -19,10 +20,6 @@
 #include "Components/VerticalBoxSlot.h"
 #include "Blueprint/WidgetTree.h"
 
-// AirSim 运行时 API：天气/暂停回读
-#include "SimMode/SimModeBase.h"
-#include "Weather/WeatherLib.h"
-
 using namespace SimPanelStyle;
 
 namespace
@@ -34,10 +31,19 @@ namespace
     constexpr float PanelTopY = 80.f;
 }
 
-void USimEnvironmentWidget::BuildPanel(ASimConfigManager* InManager)
+USimEnvironmentWidget* USimEnvironmentWidget::CreatePanel(APlayerController* Owner)
 {
-    Manager = InManager;
+    auto* Panel = CreateWidget<USimEnvironmentWidget>(Owner);
+    if (Panel)
+    {
+        Panel->BuildPanel();
+        Panel->AddToViewport(101);
+    }
+    return Panel;
+}
 
+void USimEnvironmentWidget::BuildPanel()
+{
     RootCanvas = WidgetTree->ConstructWidget<UCanvasPanel>(UCanvasPanel::StaticClass(), TEXT("RootCanvas"));
     WidgetTree->RootWidget = RootCanvas;
 
@@ -140,7 +146,7 @@ void USimEnvironmentWidget::BuildPanel(ASimConfigManager* InManager)
     Box->AddChildToVerticalBox(MakeLabel(TEXT("O 展开 / 收起"), 12, FLinearColor::Gray))
         ->SetPadding(FMargin(4, 8, 0, 0));
 
-    // 统一绑定滑条回调（AddDynamic 限制同 L104 注释）
+    // 统一绑定滑条回调（AddDynamic 限制同时间按钮处注释）
     Sliders[Rain]->OnValueChanged.AddDynamic(this, &USimEnvironmentWidget::OnSlider0);
     Sliders[Snow]->OnValueChanged.AddDynamic(this, &USimEnvironmentWidget::OnSlider1);
     Sliders[Dust]->OnValueChanged.AddDynamic(this, &USimEnvironmentWidget::OnSlider2);
@@ -148,31 +154,25 @@ void USimEnvironmentWidget::BuildPanel(ASimConfigManager* InManager)
     Sliders[WindX]->OnValueChanged.AddDynamic(this, &USimEnvironmentWidget::OnSlider4);
     Sliders[WindY]->OnValueChanged.AddDynamic(this, &USimEnvironmentWidget::OnSlider5);
     Sliders[WindZ]->OnValueChanged.AddDynamic(this, &USimEnvironmentWidget::OnSlider6);
-
-    RefreshFromWorld();
 }
 
 void USimEnvironmentWidget::RefreshFromWorld()
 {
-    if (UWorld* World = GetWorld())
+    FSimEnvironmentController::FState State;
+    if (!FSimEnvironmentController(GetWorld()).ReadState(State))
     {
-        // 滑条下标 → 天气参数枚举（枚举顺序不同，需显式映射）
-        const EWeatherParamScalar Params[] = {
-            EWeatherParamScalar::WEATHER_PARAM_SCALAR_RAIN,
-            EWeatherParamScalar::WEATHER_PARAM_SCALAR_SNOW,
-            EWeatherParamScalar::WEATHER_PARAM_SCALAR_DUST,
-            EWeatherParamScalar::WEATHER_PARAM_SCALAR_FOG,
-        };
-        for (int32 i = Rain; i <= Fog; ++i)
-        {
-            Sliders[i]->SetValue(UWeatherLib::getWeatherParamScalar(World, Params[i - Rain]));
-            UpdateValueLabel(static_cast<ESliderIndex>(i));
-        }
+        SetStatusText(TEXT("仿真尚未就绪"));
+        return;
     }
-    if (ASimModeBase* Sim = ASimModeBase::getSimMode())
+    Sliders[Rain]->SetValue(State.Rain);
+    Sliders[Snow]->SetValue(State.Snow);
+    Sliders[Dust]->SetValue(State.Dust);
+    Sliders[Fog]->SetValue(State.Fog);
+    for (int32 i = Rain; i <= Fog; ++i)
     {
-        PauseCheck->SetIsChecked(Sim->isPaused());
+        UpdateValueLabel(static_cast<ESliderIndex>(i));
     }
+    PauseCheck->SetIsChecked(State.bPaused);
     // 风没有回读接口，保持用户上次输入
     UpdateValueLabel(WindX);
     UpdateValueLabel(WindY);
@@ -221,23 +221,18 @@ void USimEnvironmentWidget::OnSliderChanged(ESliderIndex Index, float Value)
 
 void USimEnvironmentWidget::OnPauseChanged(bool bChecked)
 {
-    if (ASimModeBase* Sim = ASimModeBase::getSimMode())
+    if (FSimEnvironmentController(GetWorld()).SetPaused(bChecked))
     {
-        Sim->pause(bChecked);
         SetStatusText(bChecked ? TEXT("仿真已暂停") : TEXT("仿真已恢复"));
     }
 }
 
 void USimEnvironmentWidget::ApplyLiveNow()
 {
-    if (!Manager.IsValid())
-    {
-        return;
-    }
     // 天气随滑条值整体应用：四项均为 0 时自动关闭特效，否则启用
     const bool bWeatherEnabled = Sliders[Rain]->GetValue() > 0.f || Sliders[Snow]->GetValue() > 0.f
         || Sliders[Dust]->GetValue() > 0.f || Sliders[Fog]->GetValue() > 0.f;
-    Manager->ApplyLive(
+    FSimEnvironmentController(GetWorld()).ApplyLive(
         bWeatherEnabled,
         Sliders[Rain]->GetValue(),
         Sliders[Snow]->GetValue(),
@@ -247,13 +242,16 @@ void USimEnvironmentWidget::ApplyLiveNow()
         PauseCheck ? PauseCheck->IsChecked() : false);
 }
 
-void USimEnvironmentWidget::OnTimeMorning() { if (Manager.IsValid()) { Manager->ApplyTimeOfDay(0); SetStatusText(TEXT("时间已设为清晨 06:30")); } }
-void USimEnvironmentWidget::OnTimeNoon()    { if (Manager.IsValid()) { Manager->ApplyTimeOfDay(1); SetStatusText(TEXT("时间已设为正午 12:00")); } }
-void USimEnvironmentWidget::OnTimeEvening() { if (Manager.IsValid()) { Manager->ApplyTimeOfDay(2); SetStatusText(TEXT("时间已设为黄昏 18:30")); } }
-void USimEnvironmentWidget::OnTimeNight()   { if (Manager.IsValid()) { Manager->ApplyTimeOfDay(3); SetStatusText(TEXT("时间已设为夜晚 22:00")); } }
-void USimEnvironmentWidget::OnTimeDisable() { if (Manager.IsValid()) { Manager->ApplyTimeOfDay(-1); SetStatusText(TEXT("时间模拟已关闭")); } }
+void USimEnvironmentWidget::ApplyTimePreset(int32 Index, const TCHAR* Message)
+{
+    SetStatusText(FSimEnvironmentController(GetWorld()).ApplyTimeOfDay(Index) ? Message : TEXT("仿真尚未就绪"));
+}
 
-// ---- 控件工厂 ----
+void USimEnvironmentWidget::OnTimeMorning() { ApplyTimePreset(0, TEXT("时间已设为清晨 06:30")); }
+void USimEnvironmentWidget::OnTimeNoon()    { ApplyTimePreset(1, TEXT("时间已设为正午 12:00")); }
+void USimEnvironmentWidget::OnTimeEvening() { ApplyTimePreset(2, TEXT("时间已设为黄昏 18:30")); }
+void USimEnvironmentWidget::OnTimeNight()   { ApplyTimePreset(3, TEXT("时间已设为夜晚 22:00")); }
+void USimEnvironmentWidget::OnTimeDisable() { ApplyTimePreset(-1, TEXT("时间模拟已关闭")); }
 
 UTextBlock* USimEnvironmentWidget::MakeLabel(const FString& Text, int32 FontSize, FLinearColor Color, bool bBold) const
 {

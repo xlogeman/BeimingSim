@@ -27,7 +27,7 @@ class UVerticalBox;
  * 仅编辑 settings.json：下拉框选择可编辑对象条目（根设置/载具/相机/传感器…），
  * 参数修改和新增设备一起保存，确认删除已有设备时立即写盘。
  * 从某机型条目呼出且 settings 中存在同名载具条目时，自动选中该载具。
- * 环境调节（天气/风/FOV/时间等）在独立的 SimEnvironmentWidget（O 键呼出）。
+ * 环境调节（天气/风/暂停/时间等）在独立的 SimEnvironmentWidget（O 键呼出）。
  *
  * 每个参数由独立的 USimSettingsParamRowWidget 持有值控件，
  * 面板不再维护 SensorChecks/SensorTexts/SensorRowTypes 三条下标对齐数组。

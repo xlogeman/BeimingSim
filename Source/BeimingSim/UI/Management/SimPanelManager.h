@@ -22,6 +22,7 @@ public:
     void ShowToolbar();
     void BindKeys(UInputComponent& Input);
     static void NotifyPanelChanged(const UUserWidget& Widget, ESimPanel Panel, bool bOpen);
+    static void NotifySettingsSaved(const UUserWidget& Widget);
     void RefreshState();
     void ToggleMainMenuOverlay();
     bool IsMainMenuActive() const;
@@ -56,4 +57,7 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<UPayloadPanelController> PayloadPanel;
+
+    UPROPERTY(Transient)
+    TObjectPtr<class USimEnvironmentWidget> EnvironmentPanel;
 };

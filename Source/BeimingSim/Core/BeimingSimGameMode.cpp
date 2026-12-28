@@ -22,7 +22,7 @@ void ABeimingSimGameMode::BeginPlay()
     GetWorld()->SpawnActor<AControlTargetSwitcher>(
         AControlTargetSwitcher::StaticClass(), FTransform::Identity, Params);
 
-    // 生成仿真配置管理器（O 呼出配置面板，即时应用/写回 settings.json 并重建 SimMode）
+    // 生成仿真配置管理器（设备设置与 settings.json 保存）
     GetWorld()->SpawnActor<ASimConfigManager>(
         ASimConfigManager::StaticClass(), FTransform::Identity, Params);
 

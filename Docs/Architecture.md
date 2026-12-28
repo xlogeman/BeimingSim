@@ -14,7 +14,7 @@
 | Car | 车辆配置注入、查找和生成 | Services/VehicleSpawnService |
 | Drone | 机型切换、外观替换、挂载与分离 | Services/DroneAirframeHotSwap、Services/DronePayloadService |
 | Config | 仿真配置文件切换、设备和参数读写、配置界面 | Services/SettingsFileSwitcher、SimConfigManager、Data/ |
-| World | 地图切换、运行时环境控制 | Services/MapSwitchService、Environment/SimEnvironmentController |
+| World | 地图切换、运行时环境控制 | Services/MapSwitchService、Environment/SimEnvironmentController、Environment/UI/SimEnvironmentWidget |
 | Camera | 自由相机、视角恢复与画中画 | FreeFlyCameraPawn、Services/CameraViewService、PiP/ |
 | Walker | NPC 巡逻与寻路 | WalkerNPC、WalkerAIController |
 | UI | 面板协调、主菜单、通用样式与重建提示 | Management/SimPanelManager、MainMenu/、Common/ |
@@ -22,7 +22,7 @@
 ## 常见改动
 
 - **车辆生成异常**。从 ControlTargetSwitcher 的 SwitchToVehicle 跟到 VehicleSpawnService。先检查车辆配置注入，再检查查找或生成结果。接管、车载视角和输入恢复由 Switch/Services/ControlPossessionService 处理。ControlTargetSwitcher 继续维护当前类别、相机引用与菜单高亮。
-- **修改仿真配置**。Config/UI/SimSettingsWidget 收集输入并展示保存结果。SimConfigManager 协调落盘与运行时应用。环境参数的实际应用在 World/Environment。项目根目录的 Config 保存 UE 工程配置，与这里的 C++ 目录用途不同。
+- **修改仿真配置**。Config/UI/SimSettingsWidget 收集输入并展示保存结果。SimConfigManager 协调落盘与运行时应用。运行时环境调节独立于配置文件。项目根目录的 Config 保存 UE 工程配置，与这里的 C++ 目录用途不同。
 - **缩略图和背包**。Switch/Services/TargetPreviewService 从 /Game/Previews 加载各类条目截图。每个行控件通过 FControlTargetEntryData 持有预览纹理。点击背包时，ControlTargetSwitcher 通过菜单的 GetThumbnail 获取人物纹理并传给 Character/UI/InventoryPanelController。控制器负责首次创建、复用和关闭背包面板。
 - **新增菜单**。业务面板的显示和关闭由各自领域维护。在 [SimPanelManager](../Source/BeimingSim/UI/Management/SimPanelManager.cpp) 注册快捷键、查询打开状态并处理互斥和 ESC。在开关状态实际改变后调用 `USimPanelManager::NotifyPanelChanged`，按钮和快捷键共用同一条通知路径。人物与自由相机通过 HasInteractivePanel 读取缓存，无需每帧查找管理器。
 - **修改底层仿真**。先区分项目层的操控和生成逻辑与 Plugins/AirSim 中的飞控、车辆物理。修改 AirLib 后需要单独重编静态库，见 [AirLib 构建说明](../README.md)。
@@ -32,6 +32,12 @@
 - [SimPanelPolicy](../Source/BeimingSim/UI/Management/SimPanelPolicy.h) 定义互斥和输入规则。切换（Tab）、镜头（V）、环境（O）、挂载（B）均从右侧滑出，同一时间只能打开一个。切换菜单关闭时连带收起设备设置和背包，独立画中画小窗不参与互斥。
 - SimPanelManager 负责主菜单覆盖层、工具栏与面板联动。连续关闭多个面板时，只在最外层通知结束后查询实际状态。PlayerController 根据当前操控对象应用输入模式，切换视角或操控目标时通过 `RefreshPanelInput()` 重新应用。
 - 主菜单渐隐开始时恢复操控，动画结束后才允许工具栏重新显示。自动化测试 `BeimingSim.UI.PanelPolicy` 覆盖互斥和输入规则，实际焦点及动画按下方清单验证。
+
+## 环境面板
+
+首次按 O 或点击工具栏环境按钮时，SimPanelManager 调用 [SimEnvironmentWidget::CreatePanel](../Source/BeimingSim/World/Environment/UI/SimEnvironmentWidget.cpp)，随后复用同一个面板。每次打开都回读天气和暂停状态，风速保留上次输入。环境面板不读取或写入 settings.json。
+
+[SimEnvironmentController](../Source/BeimingSim/World/Environment/SimEnvironmentController.cpp) 统一访问 AirSim。SimMode 的静态指针可能早于物理世界就绪，访问前检查它属于当前世界且已完成 BeginPlay。自动化测试 `BeimingSim.UI.EnvironmentPanel` 在编辑器世界验证面板可以独立开关。
 
 ## 仿真工具栏
 
@@ -55,6 +61,8 @@ UE 自动化测试 [BeimingSim.Switch.Menu](../Source/BeimingSim/Switch/Tests/Co
 2. [SimSettingsSaveService](../Source/BeimingSim/Config/Services/SimSettingsSaveService.cpp) 读取一次当前文件，在独立 JSON 草稿上应用参数和设备。数值输入、条目定位或设备重名检查失败时丢弃草稿，保留暂存供修正。
 3. [SimSettingsRepository](../Source/BeimingSim/Config/Data/SimSettingsRepository.cpp) 校验序列化结果，在目标目录写入 UTF-8 临时文件。Windows 下通过同卷替换提交，成功后才同步 AirLib Settings。此流程没有跨进程版本锁，编辑期间应避免其它程序同时写同一文件。
 4. SimConfigManager::SaveEdits 在落盘后清空暂存，统一调用一次 ApplySavedSettingsHot。热应用失败会尝试重建 SimMode。若无法发起重建，面板提示配置已保存，避免把已写入的设备当作待新增项重试。
+5. ControlTargetSwitcher 打开设置时传入弱绑定回调。配置热生效成功后，回调同步关联机型的外观与菜单高亮。即时删除设备也会触发该回调，设置面板保持打开。
+6. 用户保存成功且没有运行时错误时，SimSettingsWidget 通知 SimPanelManager 一起关闭设置和切换菜单。单独关闭设置时保留切换菜单。Config 不需要查找切换器。
 
 在 UE 自动化面板搜索 `BeimingSim.Config` 可运行 [配置测试](../Source/BeimingSim/Config/Tests/SimSettingsSaveTests.cpp)。测试使用内存草稿和 Saved 目录下的临时文件。实际机型的热应用、重建及相机刷新需在仿真关卡验证。
 

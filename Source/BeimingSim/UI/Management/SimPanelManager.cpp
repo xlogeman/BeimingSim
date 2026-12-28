@@ -1,5 +1,6 @@
 #include "SimPanelManager.h"
 #include "SimToolbarWidget.h"
+#include "World/Environment/UI/SimEnvironmentWidget.h"
 #include "UI/MainMenu/MainMenuWidget.h"
 #include "Drone/UI/PayloadPanelController.h"
 #include "Vehicles/Multirotor/FlyingPawn.h"
@@ -33,6 +34,10 @@ void USimPanelManager::ShowToolbar()
     Bar->AddAction(TEXT("切换"), TEXT("Tab"), TEXT("Switch"))->OnClicked.AddDynamic(this, &ThisClass::ToggleSwitcher);
     Bar->AddToPlayerScreen(80);
     Toolbar = Bar;
+    if (GEngine)
+    {
+        GEngine->AddOnScreenDebugMessage(static_cast<uint64>(GetUniqueID()), 10.f, FColor::Cyan, TEXT("按 O 打开仿真环境面板"));
+    }
 }
 
 void USimPanelManager::SetToolbarVisible(bool bVisible)
@@ -60,7 +65,8 @@ bool USimPanelManager::HasOpenPanels() const
     const auto* Switcher = FindFirstActor<AControlTargetSwitcher>(World);
     const auto* Cameras = FindFirstActor<ACameraPiPManager>(World);
     // 独立的监控小窗不占用菜单输入。
-    return (PayloadPanel && PayloadPanel->IsPanelOpen()) || (Config && Config->IsAnyPanelOpen()) || (Switcher && Switcher->IsMenuOpen())
+    return (PayloadPanel && PayloadPanel->IsPanelOpen()) || (EnvironmentPanel && EnvironmentPanel->IsOpen())
+        || (Config && Config->IsSettingsPanelOpen()) || (Switcher && Switcher->IsMenuOpen())
         || (Cameras && Cameras->IsCameraMenuOpen());
 }
 
@@ -69,6 +75,14 @@ void USimPanelManager::NotifyPanelChanged(const UUserWidget& Widget, ESimPanel P
     if (auto* PC = Cast<ABeimingSimPlayerController>(Widget.GetOwningPlayer()))
     {
         PC->GetPanelManager()->OnPanelChanged(Panel, bOpen);
+    }
+}
+
+void USimPanelManager::NotifySettingsSaved(const UUserWidget& Widget)
+{
+    if (auto* PC = Cast<ABeimingSimPlayerController>(Widget.GetOwningPlayer()))
+    {
+        PC->GetPanelManager()->ClosePanels(ESimPanel::Settings | ESimPanel::Switcher);
     }
 }
 
@@ -117,24 +131,24 @@ void USimPanelManager::ToggleMainMenuOverlay()
 
 void USimPanelManager::ClosePanels(ESimPanel Panels)
 {
+    // 关闭切换菜单会同步收起子面板，只在最外层恢复输入。
+    const bool bNested = bCoordinating;
+    TGuardValue<bool> Guard(bCoordinating, true);
     using P = ESimPanel;
     UWorld* World = Controller()->GetWorld();
     if (EnumHasAnyFlags(Panels, P::Payload))
     {
         ClosePayload();
     }
-    if (EnumHasAnyFlags(Panels, P::Settings | P::Environment))
+    if (EnumHasAnyFlags(Panels, P::Environment) && EnvironmentPanel && EnvironmentPanel->IsOpen())
+    {
+        EnvironmentPanel->TogglePanel();
+    }
+    if (EnumHasAnyFlags(Panels, P::Settings))
     {
         if (auto* Config = FindFirstActor<ASimConfigManager>(World))
         {
-            if (EnumHasAnyFlags(Panels, P::Environment))
-            {
-                Config->CloseEnvironmentPanel();
-            }
-            if (EnumHasAnyFlags(Panels, P::Settings))
-            {
-                Config->CloseSettingsPanel();
-            }
+            Config->CloseSettingsPanel();
         }
     }
     if (EnumHasAnyFlags(Panels, P::Cameras))
@@ -151,6 +165,10 @@ void USimPanelManager::ClosePanels(ESimPanel Panels)
             Switcher->CloseMenu();
         }
     }
+    if (!bNested)
+    {
+        RefreshState();
+    }
 }
 
 void USimPanelManager::HandleEscape()
@@ -160,21 +178,12 @@ void USimPanelManager::HandleEscape()
         ToggleMainMenuOverlay();
         return;
     }
-    TGuardValue<bool> Guard(bCoordinating, true);
     ClosePanels(SimPanelPolicy::SidePanels | ESimPanel::Settings);
-    RefreshState();
 }
 
 void USimPanelManager::OnPanelChanged(ESimPanel Panel, bool bOpen)
 {
-    // 关闭切换菜单也会同步通知，继续收起其子面板，最外层才刷新输入。
-    const bool bNested = bCoordinating;
-    TGuardValue<bool> Guard(bCoordinating, true);
     ClosePanels(SimPanelPolicy::PanelsToClose(Panel, bOpen));
-    if (!bNested)
-    {
-        RefreshState();
-    }
 }
 
 void USimPanelManager::ToggleSwitcher()
@@ -201,12 +210,17 @@ void USimPanelManager::ToggleCameras()
 
 void USimPanelManager::ToggleEnvironment()
 {
-    if (!IsMainMenuActive())
+    if (IsMainMenuActive())
     {
-        if (auto* Config = FindFirstActor<ASimConfigManager>(Controller()->GetWorld()))
-        {
-            Config->TogglePanel();
-        }
+        return;
+    }
+    if (!EnvironmentPanel)
+    {
+        EnvironmentPanel = USimEnvironmentWidget::CreatePanel(Controller());
+    }
+    if (EnvironmentPanel)
+    {
+        EnvironmentPanel->TogglePanel();
     }
 }
 

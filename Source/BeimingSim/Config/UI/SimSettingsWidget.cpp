@@ -614,9 +614,7 @@ void USimSettingsWidget::OnSave()
         SetStatusText(Error);
         return;
     }
-    TogglePanel();
-    // 菜单联动收起收在 SimConfigManager 协调层，Widget 不直接操控 Switch 模块
-    Manager->CloseSwitcherMenu();
+    USimPanelManager::NotifySettingsSaved(*this);
 }
 
 // ---- 控件工厂 ----

@@ -13,9 +13,17 @@ class FSimEnvironmentController
 public:
     explicit FSimEnvironmentController(UWorld* InWorld) : World(InWorld) {}
 
+    struct FState
+    {
+        float Rain, Snow, Dust, Fog;
+        bool bPaused;
+    };
+
+    bool ReadState(FState& Out) const;
+    bool SetPaused(bool bPaused) const;
     void ApplyLive(bool bWeatherEnabled, float Rain, float Snow, float Dust, float Fog,
         const FVector& WindNed, bool bPaused) const;
-    void ApplyTimeOfDay(int32 PresetIndex) const;
+    bool ApplyTimeOfDay(int32 PresetIndex) const;
 
 private:
     UWorld* World = nullptr;
