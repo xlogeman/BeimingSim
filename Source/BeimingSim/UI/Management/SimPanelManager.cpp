@@ -1,5 +1,6 @@
 #include "SimPanelManager.h"
 #include "SimToolbarWidget.h"
+#include "UI/MainMenu/MainMenuWidget.h"
 #include "Drone/UI/PayloadPanelController.h"
 #include "Vehicles/Multirotor/FlyingPawn.h"
 #include "Engine/Engine.h"
@@ -63,97 +64,148 @@ bool USimPanelManager::HasOpenPanels() const
         || (Cameras && Cameras->IsCameraMenuOpen());
 }
 
-void USimPanelManager::HandleEscape()
+void USimPanelManager::NotifyPanelChanged(const UUserWidget& Widget, ESimPanel Panel, bool bOpen)
 {
-    auto* PC = Controller();
-    if (!HasOpenPanels())
+    if (auto* PC = Cast<ABeimingSimPlayerController>(Widget.GetOwningPlayer()))
     {
-        PC->ToggleMainMenuOverlay();
-        return;
+        PC->GetPanelManager()->OnPanelChanged(Panel, bOpen);
+    }
+}
+
+void USimPanelManager::RefreshState()
+{
+    const auto State = SimPanelPolicy::Resolve(HasOpenPanels(), IsMainMenuActive(),
+        MainMenuOverlay && MainMenuOverlay->IsOverlayClosing());
+    SetToolbarVisible(State.bShowToolbar);
+    Controller()->ApplyPanelInput(State.bPanelInput);
+}
+
+bool USimPanelManager::IsMainMenuActive() const
+{
+    return MainMenuOverlay && MainMenuOverlay->IsOverlayShownOrFading();
+}
+
+void USimPanelManager::ToggleMainMenuOverlay()
+{
+    if (!IsValid(MainMenuOverlay))
+    {
+        MainMenuOverlay = CreateWidget<UMainMenuWidget>(Controller());
+        if (!MainMenuOverlay)
+        {
+            return;
+        }
+        MainMenuOverlay->BuildUI(/*bAsOverlay=*/true);
+        MainMenuOverlay->SetVisibility(ESlateVisibility::Hidden);
+        MainMenuOverlay->AddToViewport(200);
+        // 渐隐开始时已恢复操控，结束时只需要恢复工具栏。
+        MainMenuOverlay->OnOverlayHidden.BindWeakLambda(this, [this]()
+        {
+            SetToolbarVisible(!HasOpenPanels());
+        });
     }
 
-    ClosePayload();
-    UWorld* World = PC->GetWorld();
-    if (auto* Config = FindFirstActor<ASimConfigManager>(World))
+    if (!IsMainMenuActive())
     {
-        Config->CloseAllPanels();
+        MainMenuOverlay->ShowOverlay();
     }
-    if (auto* Cameras = FindFirstActor<ACameraPiPManager>(World))
+    else
     {
-        Cameras->CloseCameraMenu();
+        MainMenuOverlay->HideOverlay();
     }
-    if (auto* Switcher = FindFirstActor<AControlTargetSwitcher>(World); Switcher && Switcher->IsMenuOpen())
+    RefreshState();
+}
+
+void USimPanelManager::ClosePanels(ESimPanel Panels)
+{
+    using P = ESimPanel;
+    UWorld* World = Controller()->GetWorld();
+    if (EnumHasAnyFlags(Panels, P::Payload))
     {
-        Switcher->CloseMenu(); // OnSwitcherToggled 统一恢复输入
+        ClosePayload();
+    }
+    if (EnumHasAnyFlags(Panels, P::Settings | P::Environment))
+    {
+        if (auto* Config = FindFirstActor<ASimConfigManager>(World))
+        {
+            if (EnumHasAnyFlags(Panels, P::Environment))
+            {
+                Config->CloseEnvironmentPanel();
+            }
+            if (EnumHasAnyFlags(Panels, P::Settings))
+            {
+                Config->CloseSettingsPanel();
+            }
+        }
+    }
+    if (EnumHasAnyFlags(Panels, P::Cameras))
+    {
+        if (auto* Cameras = FindFirstActor<ACameraPiPManager>(World))
+        {
+            Cameras->CloseCameraMenu();
+        }
+    }
+    if (EnumHasAnyFlags(Panels, P::Switcher))
+    {
+        if (auto* Switcher = FindFirstActor<AControlTargetSwitcher>(World); Switcher && Switcher->IsMenuOpen())
+        {
+            Switcher->CloseMenu();
+        }
+    }
+}
+
+void USimPanelManager::HandleEscape()
+{
+    if (!HasOpenPanels())
+    {
+        ToggleMainMenuOverlay();
         return;
     }
-    PC->RefreshPanelInput();
+    TGuardValue<bool> Guard(bCoordinating, true);
+    ClosePanels(SimPanelPolicy::SidePanels | ESimPanel::Settings);
+    RefreshState();
+}
+
+void USimPanelManager::OnPanelChanged(ESimPanel Panel, bool bOpen)
+{
+    // 关闭切换菜单也会同步通知，继续收起其子面板，最外层才刷新输入。
+    const bool bNested = bCoordinating;
+    TGuardValue<bool> Guard(bCoordinating, true);
+    ClosePanels(SimPanelPolicy::PanelsToClose(Panel, bOpen));
+    if (!bNested)
+    {
+        RefreshState();
+    }
 }
 
 void USimPanelManager::ToggleSwitcher()
 {
-    auto* PC = Controller();
-    if (!PC->IsMainMenuActive())
+    if (!IsMainMenuActive())
     {
-        if (auto* Switcher = FindFirstActor<AControlTargetSwitcher>(PC->GetWorld()))
+        if (auto* Switcher = FindFirstActor<AControlTargetSwitcher>(Controller()->GetWorld()))
         {
             Switcher->ToggleMenu();
         }
     }
 }
 
-void USimPanelManager::OnSwitcherToggled(bool bOpen)
-{
-    auto* PC = Controller();
-    if (bOpen)
-    {
-        ClosePayload();
-        if (auto* Cameras = FindFirstActor<ACameraPiPManager>(PC->GetWorld()))
-        {
-            Cameras->CloseCameraMenu();
-        }
-    }
-    else if (auto* Config = FindFirstActor<ASimConfigManager>(PC->GetWorld()))
-    {
-        Config->CloseSettingsPanel();
-    }
-    PC->RefreshPanelInput();
-}
-
 void USimPanelManager::ToggleCameras()
 {
-    auto* PC = Controller();
-    if (PC->IsMainMenuActive())
+    if (!IsMainMenuActive())
     {
-        return;
-    }
-    ClosePayload();
-    UWorld* World = PC->GetWorld();
-    if (auto* Cameras = FindFirstActor<ACameraPiPManager>(World))
-    {
-        Cameras->ToggleCameraMenu();
-        if (Cameras->IsCameraMenuOpen())
+        if (auto* Cameras = FindFirstActor<ACameraPiPManager>(Controller()->GetWorld()))
         {
-            if (auto* Switcher = FindFirstActor<AControlTargetSwitcher>(World); Switcher && Switcher->IsMenuOpen())
-            {
-                Switcher->CloseMenu();
-                return;
-            }
+            Cameras->ToggleCameraMenu();
         }
-        PC->RefreshPanelInput();
     }
 }
 
 void USimPanelManager::ToggleEnvironment()
 {
-    auto* PC = Controller();
-    if (!PC->IsMainMenuActive())
+    if (!IsMainMenuActive())
     {
-        if (auto* Config = FindFirstActor<ASimConfigManager>(PC->GetWorld()))
+        if (auto* Config = FindFirstActor<ASimConfigManager>(Controller()->GetWorld()))
         {
-            ClosePayload();
             Config->TogglePanel();
-            PC->RefreshPanelInput();
         }
     }
 }
@@ -171,21 +223,19 @@ void USimPanelManager::OnPawnChanged(APawn* OldPawn, APawn* NewPawn)
     if (OldPawn != NewPawn && PayloadPanel && PayloadPanel->IsPanelOpen())
     {
         ClosePayload();
-        Controller()->RefreshPanelInput();
     }
 }
 
 void USimPanelManager::TogglePayload()
 {
     auto* PC = Controller();
-    if (PC->IsMainMenuActive())
+    if (IsMainMenuActive())
     {
         return;
     }
     if (PayloadPanel && PayloadPanel->IsPanelOpen())
     {
         ClosePayload();
-        PC->RefreshPanelInput();
         return;
     }
     auto* Drone = Cast<AFlyingPawn>(PC->GetPawn());
@@ -200,23 +250,10 @@ void USimPanelManager::TogglePayload()
 
     UWorld* World = PC->GetWorld();
     auto* Switcher = FindFirstActor<AControlTargetSwitcher>(World);
-    if (Switcher && Switcher->IsMenuOpen())
-    {
-        Switcher->CloseMenu();
-    }
-    if (auto* Cameras = FindFirstActor<ACameraPiPManager>(World))
-    {
-        Cameras->CloseCameraMenu();
-    }
-    if (auto* Config = FindFirstActor<ASimConfigManager>(World))
-    {
-        Config->CloseAllPanels();
-    }
     if (!PayloadPanel)
     {
         PayloadPanel = NewObject<UPayloadPanelController>(PC);
     }
     const FString Name = Switcher ? Switcher->GetCurrentDroneName() : FString();
     PayloadPanel->OpenPanel(Name.IsEmpty() ? Drone->GetName() : Name);
-    PC->RefreshPanelInput();
 }

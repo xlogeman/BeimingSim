@@ -295,6 +295,7 @@ void UControlTargetSwitchWidget::HideTooltip()
 void UControlTargetSwitchWidget::ToggleMenu()
 {
     bOpen = !bOpen;
+    SetVisibility(bOpen ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::HitTestInvisible);
     HideTooltip();
     // 收起只移动面板，焦点会留在屏幕外的按钮上，空格可能再次触发点击。
     if (!bOpen && (HasKeyboardFocus() || HasFocusedDescendants()))

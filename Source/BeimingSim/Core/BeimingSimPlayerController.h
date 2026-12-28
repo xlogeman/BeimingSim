@@ -60,8 +60,9 @@ public:
     /** Alt 当前是否按住（期间视为"用户在操作 UI"，Pawn 应抑制视角/攻击等游戏内鼠标响应） */
     bool IsAltHeld() const { return bAltHeld; }
 
-    void OnSwitcherToggled(bool bOpen);
-    void RefreshPanelInput(bool bClosingOverlay = false);
+    class USimPanelManager* GetPanelManager() const { return PanelManager.Get(); }
+    void RefreshPanelInput();
+    void ApplyPanelInput(bool bInteractive);
     bool HasInteractivePanel() const { return bPanelInputActive; }
     void ToggleMainMenuOverlay();
     bool IsMainMenuActive() const;
@@ -92,9 +93,4 @@ private:
 
     UPROPERTY(Transient)
     TObjectPtr<class USimPanelManager> PanelManager;
-
-
-    /** 主菜单覆盖层（复用 UMainMenuWidget，首次按 ESC 时惰性创建） */
-    UPROPERTY(Transient)
-    TObjectPtr<class UMainMenuWidget> MainMenuOverlay;
 };

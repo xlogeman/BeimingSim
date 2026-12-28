@@ -40,6 +40,8 @@ public:
 
     /** 当前是否可见或正在渐显/渐隐（决定 ESC 应呼出还是收起） */
     bool IsOverlayShownOrFading() const;
+    bool IsOverlayClosing() const { return OverlayFade == EOverlayFade::Out; }
+    FSimpleDelegate OnOverlayHidden;
 
     UFUNCTION()
     void OnResumeClicked();

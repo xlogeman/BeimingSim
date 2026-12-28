@@ -3,7 +3,7 @@
 #include "Camera/PiP/PiPCameraTypes.h"
 
 #include "UI/Common/SimPanelStyle.h"
-#include "Core/BeimingSimPlayerController.h"
+#include "UI/Management/SimPanelManager.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/CanvasPanel.h"
@@ -91,8 +91,10 @@ void UCameraPiPListWidget::HandleEntryClicked(int32 Index)
 void UCameraPiPListWidget::ToggleMenu()
 {
     bOpen = !bOpen;
+    SetVisibility(bOpen ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::HitTestInvisible);
     // 与 Tab 菜单同节奏：展开贴右缘留 16px 边距，收起滑出屏幕右侧（纯位移，不切可见性）
     TargetX = bOpen ? -16.f : PanelWidth + 60.f;
+    USimPanelManager::NotifyPanelChanged(*this, ESimPanel::Cameras, bOpen);
 }
 
 // WidgetTree 必须在 AddToViewport（Slate 定型）之前构建，且构造函数阶段
@@ -158,8 +160,4 @@ void UCameraPiPListWidget::HandleCloseClicked()
         return;
     }
     ToggleMenu();
-    if (auto* PC = Cast<ABeimingSimPlayerController>(GetOwningPlayer()))
-    {
-        PC->RefreshPanelInput();
-    }
 }

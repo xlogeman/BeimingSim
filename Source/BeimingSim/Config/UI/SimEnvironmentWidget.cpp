@@ -1,7 +1,7 @@
 #include "Config/UI/SimEnvironmentWidget.h"
 #include "Config/SimConfigManager.h"
 #include "UI/Common/SimPanelStyle.h"
-#include "Core/BeimingSimPlayerController.h"
+#include "UI/Management/SimPanelManager.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Components/Border.h"
 #include "Components/Button.h"
@@ -27,12 +27,11 @@ using namespace SimPanelStyle;
 
 namespace
 {
-    // 面板专属尺寸常量（配色与通用控件样式见 Config/SimPanelStyle.h）
+    // 面板专属尺寸常量（配色与通用控件样式见 UI/Common/SimPanelStyle.h）
     constexpr float NameWidth = 110.f;
     constexpr float ValueWidth = 52.f;
     constexpr float ScrollHeight = 445.f;
-    // 面板顶部距屏幕上方的固定距离（整体位置下移，不再贴顶）
-    constexpr float PanelTopY = 260.f;
+    constexpr float PanelTopY = 80.f;
 }
 
 void USimEnvironmentWidget::BuildPanel(ASimConfigManager* InManager)
@@ -47,10 +46,10 @@ void USimEnvironmentWidget::BuildPanel(ASimConfigManager* InManager)
     Panel->SetPadding(FMargin(14.f, 12.f));
     Panel->SetHorizontalAlignment(HAlign_Fill);
 
-    // 锚定屏幕左上角，以面板左上点为轴定位（滑出方向为屏幕左侧，垂直位置整体下移）
+    // 与 Tab、V、B 共用右侧滑出位置。
     PanelSlot = RootCanvas->AddChildToCanvas(Panel);
-    PanelSlot->SetAnchors(FAnchors(0.f, 0.f));
-    PanelSlot->SetAlignment(FVector2D(0.f, 0.f));
+    PanelSlot->SetAnchors(FAnchors(1.f, 0.1f));
+    PanelSlot->SetAlignment(FVector2D(1.f, 0.f));
     PanelSlot->SetAutoSize(true);
     PanelSlot->SetPosition(FVector2D(CurrentX, PanelTopY));
     PanelSlot->SetZOrder(60);
@@ -184,11 +183,13 @@ void USimEnvironmentWidget::RefreshFromWorld()
 void USimEnvironmentWidget::TogglePanel()
 {
     bOpen = !bOpen;
-    TargetX = bOpen ? 16.f : -(PanelWidth + 60.f);
+    SetVisibility(bOpen ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::HitTestInvisible);
+    TargetX = bOpen ? -16.f : ClosedX;
     if (bOpen)
     {
         RefreshFromWorld();
     }
+    USimPanelManager::NotifyPanelChanged(*this, ESimPanel::Environment, bOpen);
 }
 
 void USimEnvironmentWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -197,7 +198,7 @@ void USimEnvironmentWidget::NativeTick(const FGeometry& MyGeometry, float InDelt
 
     if (PanelSlot && !FMath::IsNearlyEqual(CurrentX, TargetX, 0.5f))
     {
-        CurrentX = FMath::FInterpTo(CurrentX, TargetX, InDeltaTime, 12.f);
+        CurrentX = FMath::FInterpTo(CurrentX, TargetX, InDeltaTime, 10.f);
         PanelSlot->SetPosition(FVector2D(CurrentX, PanelTopY));
     }
 }
@@ -334,8 +335,4 @@ void USimEnvironmentWidget::HandleCloseClicked()
         return;
     }
     TogglePanel();
-    if (auto* PC = Cast<ABeimingSimPlayerController>(GetOwningPlayer()))
-    {
-        PC->RefreshPanelInput();
-    }
 }

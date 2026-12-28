@@ -2,9 +2,12 @@
 
 #include "CoreMinimal.h"
 #include "UObject/Object.h"
+#include "SimPanelPolicy.h"
 #include "SimPanelManager.generated.h"
 
+class UUserWidget;
 class APawn;
+
 class UInputComponent;
 class UPayloadPanelController;
 class ABeimingSimPlayerController;
@@ -17,12 +20,22 @@ class USimPanelManager : public UObject
 
 public:
     void ShowToolbar();
-    void SetToolbarVisible(bool bVisible);
     void BindKeys(UInputComponent& Input);
-    void OnSwitcherToggled(bool bOpen);
-    bool HasOpenPanels() const;
+    static void NotifyPanelChanged(const UUserWidget& Widget, ESimPanel Panel, bool bOpen);
+    void RefreshState();
+    void ToggleMainMenuOverlay();
+    bool IsMainMenuActive() const;
 
 private:
+    void OnPanelChanged(ESimPanel Panel, bool bOpen);
+    void ClosePanels(ESimPanel Panels);
+    bool HasOpenPanels() const;
+    void SetToolbarVisible(bool bVisible);
+    bool bCoordinating = false;
+
+    UPROPERTY(Transient)
+    TObjectPtr<class UMainMenuWidget> MainMenuOverlay;
+
     TWeakObjectPtr<class USimToolbarWidget> Toolbar;
 
     ABeimingSimPlayerController* Controller() const;

@@ -114,13 +114,8 @@ void ASimConfigManager::BeginRebuildNotify()
     }
 }
 
-void ASimConfigManager::CloseAllPanels()
+void ASimConfigManager::CloseEnvironmentPanel()
 {
-    // 打开了啥就关啥：settings.json 面板与环境面板互不依赖，各自独立收起
-    if (SettingsWidget && SettingsWidget->IsOpen())
-    {
-        SettingsWidget->ClosePanel();
-    }
     if (PanelWidget && PanelWidget->IsOpen())
     {
         PanelWidget->TogglePanel();

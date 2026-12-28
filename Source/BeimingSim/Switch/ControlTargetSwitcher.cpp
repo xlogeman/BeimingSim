@@ -26,7 +26,7 @@
 #include "PIPCamera.h"
 // 仿真配置管理器：菜单内"仿真设置"按钮唤出其居中配置面板
 #include "Config/SimConfigManager.h"
-#include "Core/BeimingSimPlayerController.h"
+#include "UI/Management/SimPanelManager.h"
 // AirSim SimHUD：配置面板打开前切换"生效 settings 文件"
 #include "SimHUD/SimHUD.h"
 
@@ -301,10 +301,7 @@ void AControlTargetSwitcher::OnMenuToggled(bool bOpen)
     {
         CloseInventoryPanel();
     }
-    if (ABeimingSimPlayerController* PC = Cast<ABeimingSimPlayerController>(GetWorld()->GetFirstPlayerController()))
-    {
-        PC->OnSwitcherToggled(bOpen);
-    }
+    USimPanelManager::NotifyPanelChanged(*MenuWidget, ESimPanel::Switcher, bOpen);
 }
 
 void AControlTargetSwitcher::ApplyModel(int32 Index)

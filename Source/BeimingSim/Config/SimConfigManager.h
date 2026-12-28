@@ -94,7 +94,7 @@ public:
     UFUNCTION()
     void TogglePanel();
 
-    void CloseAllPanels();
+    void CloseEnvironmentPanel();
     /** 环境面板或设备配置面板展开时需要鼠标。 */
     bool IsAnyPanelOpen() const;
 

@@ -307,12 +307,14 @@ void UMainMenuWidget::AdvanceOverlayFade(float InDeltaTime)
     }
     if (OverlayElapsed >= FadeDuration)
     {
-        if (OverlayFade == EOverlayFade::Out)
+        const bool bHidden = IsOverlayClosing();
+        OverlayFade = EOverlayFade::None;
+        if (bHidden)
         {
             SetVisibility(ESlateVisibility::Hidden);
             SetRenderOpacity(1.f);
+            OnOverlayHidden.ExecuteIfBound();
         }
-        OverlayFade = EOverlayFade::None;
     }
 }
 

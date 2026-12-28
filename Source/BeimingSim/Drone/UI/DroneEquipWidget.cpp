@@ -1,7 +1,7 @@
 #include "Drone/UI/DroneEquipWidget.h"
 
 #include "UI/Common/SimPanelStyle.h"
-#include "Core/BeimingSimPlayerController.h"
+#include "UI/Management/SimPanelManager.h"
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Border.h"
@@ -176,6 +176,7 @@ void UDroneEquipWidget::OpenPanel(const FString& InModelName)
     }
     SetVisibility(ESlateVisibility::SelfHitTestInvisible);
     bOpen = true;
+    USimPanelManager::NotifyPanelChanged(*this, ESimPanel::Payload, bOpen);
 }
 
 void UDroneEquipWidget::RefreshStatus(const TArray<FString>& InStatusTexts, const TArray<bool>& InMountedFlags)
@@ -243,6 +244,7 @@ void UDroneEquipWidget::ClosePanel()
     bOpen = false;
     // 收起期间立即放行鼠标，保留 Tick 直到滑出屏幕。
     SetVisibility(ESlateVisibility::HitTestInvisible);
+    USimPanelManager::NotifyPanelChanged(*this, ESimPanel::Payload, bOpen);
 }
 
 void UDroneEquipWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
@@ -284,8 +286,4 @@ void UDroneEquipWidget::HandleCloseClicked()
         return;
     }
     ClosePanel();
-    if (auto* PC = Cast<ABeimingSimPlayerController>(GetOwningPlayer()))
-    {
-        PC->RefreshPanelInput();
-    }
 }

@@ -6,7 +6,6 @@
 #include "Core/ActorQuery.h"
 #include "Engine/World.h"
 #include "EngineUtils.h"
-#include "UI/MainMenu/MainMenuWidget.h"
 #include "AirSimCameraDirector.h"
 #include "PIPCamera.h"
 // AirSim 多旋翼 Pawn：F9 退出时判断切回的是否为无人机，决定恢复哪种输入模式
@@ -56,21 +55,17 @@ void ABeimingSimPlayerController::SetupInputComponent()
 
 bool ABeimingSimPlayerController::IsMainMenuActive() const
 {
-    return MainMenuOverlay && MainMenuOverlay->IsOverlayShownOrFading();
+    return PanelManager->IsMainMenuActive();
 }
 
-void ABeimingSimPlayerController::OnSwitcherToggled(bool bOpen)
+void ABeimingSimPlayerController::RefreshPanelInput()
 {
-    PanelManager->OnSwitcherToggled(bOpen);
+    PanelManager->RefreshState();
 }
 
-void ABeimingSimPlayerController::RefreshPanelInput(bool bClosingOverlay)
+void ABeimingSimPlayerController::ApplyPanelInput(bool bInteractive)
 {
-    const bool bMenuVisible = IsMainMenuActive();
-    const bool bOtherPanelsOpen = PanelManager->HasOpenPanels();
-    // Esc 渐隐时提前恢复操控，工具栏等所有面板消失后再显示。
-    PanelManager->SetToolbarVisible(!bMenuVisible && !bOtherPanelsOpen);
-    bPanelInputActive = (!bClosingOverlay && bMenuVisible) || bOtherPanelsOpen;
+    bPanelInputActive = bInteractive;
     if (bPanelInputActive)
     {
         if (auto* Camera = Cast<AFreeFlyCameraPawn>(GetPawn()))
@@ -95,36 +90,7 @@ void ABeimingSimPlayerController::RefreshPanelInput(bool bClosingOverlay)
 
 void ABeimingSimPlayerController::ToggleMainMenuOverlay()
 {
-    if (!IsValid(MainMenuOverlay))
-    {
-        MainMenuOverlay = CreateWidget<UMainMenuWidget>(this, UMainMenuWidget::StaticClass());
-        if (!MainMenuOverlay)
-        {
-            return;
-        }
-        // 纯 C++ 建树必须在 AddToViewport 之前（同 MainMenuGameMode 的约束）
-        MainMenuOverlay->BuildUI(/*bAsOverlay=*/true);
-        MainMenuOverlay->AddToViewport(200);
-        MainMenuOverlay->SetVisibility(ESlateVisibility::Hidden);
-        // 等菜单渐隐结束后再恢复工具栏，避免过渡期间误点。
-        MainMenuOverlay->OnNativeVisibilityChanged.AddWeakLambda(this, [this](ESlateVisibility Visibility)
-        {
-            const bool bOverlayHidden = Visibility == ESlateVisibility::Hidden || Visibility == ESlateVisibility::Collapsed;
-            PanelManager->SetToolbarVisible(bOverlayHidden && !PanelManager->HasOpenPanels());
-        });
-    }
-
-    if (!MainMenuOverlay->IsOverlayShownOrFading())
-    {
-        MainMenuOverlay->ShowOverlay();
-        RefreshPanelInput();
-    }
-    else
-    {
-        // 收起：带 0.1s 渐隐；输入模式立即恢复（按当前操控对象，同 F9 切回载具的判定）
-        MainMenuOverlay->HideOverlay();
-        RefreshPanelInput(true);
-    }
+    PanelManager->ToggleMainMenuOverlay();
 }
 
 void ABeimingSimPlayerController::SwitchChaseDirection(int Direction)

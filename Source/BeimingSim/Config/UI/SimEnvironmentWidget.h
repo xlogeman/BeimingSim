@@ -16,7 +16,7 @@ class UVerticalBox;
 
 /**
  * 仿真环境配置面板（纯 C++ 构建 UMG，无需 WBP 资产，样式与 ControlTargetSwitchWidget 一致）。
- * 按 O 从屏幕左侧滑出，所有修改即时生效（拖动滑条实时应用，无需点击按钮）：
+ * 按 O 从屏幕右侧滑出，所有修改即时生效（拖动滑条实时应用，无需点击按钮）：
  *
  * - 天气（雨/雪/尘/雾，全 0 自动关闭特效）、风（NED m/s）、暂停：
  *   调用 AirSim 运行时 API（UWeatherLib / ASimModeBase setter），不重建 SimMode、
@@ -112,7 +112,7 @@ private:
     TWeakObjectPtr<ASimConfigManager> Manager;
 
     bool bOpen = false;
-    float CurrentX = -460.f;
-    float TargetX = -460.f;
-    static constexpr float PanelWidth = 400.f;
+    static constexpr float ClosedX = 400.f + 60.f;
+    float CurrentX = ClosedX;
+    float TargetX = ClosedX;
 };

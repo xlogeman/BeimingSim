@@ -1,4 +1,5 @@
 #include "Config/UI/SimSettingsWidget.h"
+#include "UI/Management/SimPanelManager.h"
 #include "Config/SimConfigManager.h"
 #include "Config/UI/SimAddDeviceTabWidget.h"
 #include "Config/UI/SimConfirmDialogWidget.h"
@@ -176,6 +177,7 @@ void USimSettingsWidget::OpenPanel(const FString& PreferEntryName)
         // 选中失败静默即可：机型名已在标题常驻，用户可从下拉框自行选择目标条目
         SelectEntryByName(PreferEntryName);
     }
+    USimPanelManager::NotifyPanelChanged(*this, ESimPanel::Settings, bOpen);
 }
 
 void USimSettingsWidget::TogglePanel()
@@ -191,6 +193,7 @@ void USimSettingsWidget::TogglePanel()
         ConfirmDialog->Close();
         PendingRemoveEntry = FSimSettingsEntry();
     }
+    USimPanelManager::NotifyPanelChanged(*this, ESimPanel::Settings, bOpen);
 }
 
 void USimSettingsWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)

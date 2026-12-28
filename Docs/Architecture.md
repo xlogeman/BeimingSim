@@ -24,8 +24,14 @@
 - **车辆生成异常**。从 ControlTargetSwitcher 的 SwitchToVehicle 跟到 VehicleSpawnService。先检查车辆配置注入，再检查查找或生成结果。接管、车载视角和输入恢复由 Switch/Services/ControlPossessionService 处理。ControlTargetSwitcher 继续维护当前类别、相机引用与菜单高亮。
 - **修改仿真配置**。Config/UI/SimSettingsWidget 收集输入并展示保存结果。SimConfigManager 协调落盘与运行时应用。环境参数的实际应用在 World/Environment。项目根目录的 Config 保存 UE 工程配置，与这里的 C++ 目录用途不同。
 - **缩略图和背包**。Switch/Services/TargetPreviewService 从 /Game/Previews 加载各类条目截图。每个行控件通过 FControlTargetEntryData 持有预览纹理。点击背包时，ControlTargetSwitcher 通过菜单的 GetThumbnail 获取人物纹理并传给 Character/UI/InventoryPanelController。控制器负责首次创建、复用和关闭背包面板。
-- **新增菜单**。业务面板的显示和关闭由各自领域维护。在 [SimPanelManager](../Source/BeimingSim/UI/Management/SimPanelManager.cpp) 注册快捷键、查询打开状态并处理互斥和 ESC。面板自行关闭时也要通知控制器刷新输入。人物与自由相机通过 HasInteractivePanel 读取缓存，无需每帧查找管理器。
+- **新增菜单**。业务面板的显示和关闭由各自领域维护。在 [SimPanelManager](../Source/BeimingSim/UI/Management/SimPanelManager.cpp) 注册快捷键、查询打开状态并处理互斥和 ESC。在开关状态实际改变后调用 `USimPanelManager::NotifyPanelChanged`，按钮和快捷键共用同一条通知路径。人物与自由相机通过 HasInteractivePanel 读取缓存，无需每帧查找管理器。
 - **修改底层仿真**。先区分项目层的操控和生成逻辑与 Plugins/AirSim 中的飞控、车辆物理。修改 AirLib 后需要单独重编静态库，见 [AirLib 构建说明](../README.md)。
+
+## 面板状态和输入
+
+- [SimPanelPolicy](../Source/BeimingSim/UI/Management/SimPanelPolicy.h) 定义互斥和输入规则。切换（Tab）、镜头（V）、环境（O）、挂载（B）均从右侧滑出，同一时间只能打开一个。切换菜单关闭时连带收起设备设置和背包，独立画中画小窗不参与互斥。
+- SimPanelManager 负责主菜单覆盖层、工具栏与面板联动。连续关闭多个面板时，只在最外层通知结束后查询实际状态。PlayerController 根据当前操控对象应用输入模式，切换视角或操控目标时通过 `RefreshPanelInput()` 重新应用。
+- 主菜单渐隐开始时恢复操控，动画结束后才允许工具栏重新显示。自动化测试 `BeimingSim.UI.PanelPolicy` 覆盖互斥和输入规则，实际焦点及动画按下方清单验证。
 
 ## 仿真工具栏
 
@@ -56,14 +62,14 @@ UE 自动化测试 [BeimingSim.Switch.Menu](../Source/BeimingSim/Switch/Tests/Co
 
 | 操作 | 预期结果 |
 |---|---|
-| 人物操控时打开 O，再开 Tab，关闭 Tab | 环境面板仍可点击，关闭 O 后才恢复人物视角 |
+| 人物操控时打开 O，再开 Tab，关闭 Tab | Tab 打开时环境面板收起，关闭 Tab 后恢复人物视角 |
 | Tab 打开背包或设备设置后按 V | Tab 及其子面板收起，镜头列表展开 |
 | 操控无人机时从 Tab 或 V 按 B | 原菜单收起，挂载面板显示当前无人机的两个挂架 |
 | 挂载时按 B 或 Esc | 收起挂载面板，恢复操控 |
 | 挂载时按 Tab、V 或 O | 挂载面板收起，对应菜单打开 |
 | 操控人物或车辆时按 B | 提示先切换至无人机，不修改挂架 |
 | 打开监控小窗后按 Tab | 镜头列表收起，监控小窗继续显示 |
-| 同时打开 O 和 V，连续分两次按 ESC | 第一次关闭面板，第二次打开主菜单 |
+| 先开 V 再按 O，连续分两次按 ESC | O 替换 V，第一次 ESC 关闭 O，第二次打开主菜单 |
 | 主菜单打开时按 Tab、O、V、B 或 F9 | 不在主菜单下方打开面板或切换视角 |
 | 人物按住 Alt 时关闭菜单，再松开 Alt | 松开前仍显示光标，松开后恢复人物输入 |
 | 自由相机右键拖动时打开面板 | 停止转动，关闭面板后可重新右键拖动 |
