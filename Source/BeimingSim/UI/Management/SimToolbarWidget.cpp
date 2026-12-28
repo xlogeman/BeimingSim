@@ -21,14 +21,25 @@ void USimToolbarWidget::Build()
     Anchor->SetPadding(FMargin(0, 22, 24, 0));
 }
 
-UButton* USimToolbarWidget::AddAction(const FString& Label, const FString& Key, const FString& Icon)
+UButton* USimToolbarWidget::AddAction(const FString& Label, const FString& Key, const FString& Icon,
+    EHorizontalAlignment Side)
 {
     using namespace SimPanelStyle;
     auto* Box = WidgetTree->ConstructWidget<USizeBox>();
     Box->SetWidthOverride(68);
     Box->SetHeightOverride(64);
     Box->SetVisibility(ESlateVisibility::SelfHitTestInvisible);
-    Row->AddChildToHorizontalBox(Box)->SetPadding(FMargin(8, 0, 0, 0));
+    if (Side == HAlign_Left)
+    {
+        auto* Anchor = CastChecked<UOverlay>(WidgetTree->RootWidget)->AddChildToOverlay(Box);
+        Anchor->SetHorizontalAlignment(HAlign_Left);
+        Anchor->SetVerticalAlignment(VAlign_Top);
+        Anchor->SetPadding(FMargin(24, 22, 0, 0));
+    }
+    else
+    {
+        Row->AddChildToHorizontalBox(Box)->SetPadding(FMargin(8, 0, 0, 0));
+    }
 
     auto* Button = WidgetTree->ConstructWidget<UButton>();
     Box->AddChild(Button);

@@ -11,7 +11,8 @@ class USimToolbarWidget : public UUserWidget
 
 public:
     void Build();
-    UButton* AddAction(const FString& Label, const FString& Key, const FString& Icon);
+    UButton* AddAction(const FString& Label, const FString& Key, const FString& Icon,
+        EHorizontalAlignment Side = HAlign_Right);
 
 private:
     UPROPERTY(Transient)

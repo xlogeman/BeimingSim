@@ -104,6 +104,11 @@ void ABeimingSimPlayerController::ToggleMainMenuOverlay()
         MainMenuOverlay->SetOverlayMode();
         MainMenuOverlay->AddToViewport(200);
         MainMenuOverlay->SetVisibility(ESlateVisibility::Hidden);
+        // 等菜单渐隐结束后再恢复工具栏，避免过渡期间误点。
+        MainMenuOverlay->OnNativeVisibilityChanged.AddWeakLambda(this, [this](ESlateVisibility Visibility)
+        {
+            PanelManager->SetToolbarVisible(Visibility == ESlateVisibility::Hidden || Visibility == ESlateVisibility::Collapsed);
+        });
     }
 
     if (!MainMenuOverlay->IsOverlayShownOrFading())

@@ -27,7 +27,9 @@
 - **新增菜单**。业务面板的显示和关闭由各自领域维护。在 [SimPanelManager](../Source/BeimingSim/UI/Management/SimPanelManager.cpp) 注册快捷键、查询打开状态并处理互斥和 ESC。面板自行关闭时也要通知控制器刷新输入。人物与自由相机通过 HasInteractivePanel 读取缓存，无需每帧查找管理器。
 - **修改底层仿真**。先区分项目层的操控和生成逻辑与 Plugins/AirSim 中的飞控、车辆物理。修改 AirLib 后需要单独重编静态库，见 [AirLib 构建说明](../README.md)。
 
-## 仿真右上角工具栏
+## 仿真工具栏
+
+左上角菜单按钮复用 Esc 的 HandleEscape 回调，图标为 `/Game/UI/HUD/Icons/T_Icon_Menu`。右上角保留以下四个入口。
 
 本地仿真控制器在 BeginPlay 调用 SimPanelManager::ShowToolbar。镜头、挂载、环境、切换与 V、B、O、Tab 共用回调。人物操控时按住 Alt 显示光标。工具栏放在业务面板下层，空白区域不拦截鼠标。
 

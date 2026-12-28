@@ -17,12 +17,16 @@ class USimPanelManager : public UObject
 
 public:
     void ShowToolbar();
+    void SetToolbarVisible(bool bVisible);
     void BindKeys(UInputComponent& Input);
     void OnSwitcherToggled(bool bOpen);
     bool HasOpenPanels() const;
 
 private:
+    TWeakObjectPtr<class USimToolbarWidget> Toolbar;
+
     ABeimingSimPlayerController* Controller() const;
+    UFUNCTION()
     void HandleEscape();
     UFUNCTION()
     void ToggleSwitcher();

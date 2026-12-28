@@ -25,11 +25,21 @@ void USimPanelManager::ShowToolbar()
         return;
     }
     Bar->Build();
+    Bar->AddAction(TEXT("菜单"), TEXT("Esc"), TEXT("Menu"), HAlign_Left)->OnClicked.AddDynamic(this, &ThisClass::HandleEscape);
     Bar->AddAction(TEXT("镜头"), TEXT("V"), TEXT("Camera"))->OnClicked.AddDynamic(this, &ThisClass::ToggleCameras);
     Bar->AddAction(TEXT("挂载"), TEXT("B"), TEXT("Payload"))->OnClicked.AddDynamic(this, &ThisClass::TogglePayload);
     Bar->AddAction(TEXT("环境"), TEXT("O"), TEXT("Environment"))->OnClicked.AddDynamic(this, &ThisClass::ToggleEnvironment);
     Bar->AddAction(TEXT("切换"), TEXT("Tab"), TEXT("Switch"))->OnClicked.AddDynamic(this, &ThisClass::ToggleSwitcher);
     Bar->AddToPlayerScreen(80);
+    Toolbar = Bar;
+}
+
+void USimPanelManager::SetToolbarVisible(bool bVisible)
+{
+    if (auto* Bar = Toolbar.Get())
+    {
+        Bar->SetVisibility(bVisible ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+    }
 }
 
 void USimPanelManager::BindKeys(UInputComponent& Input)
