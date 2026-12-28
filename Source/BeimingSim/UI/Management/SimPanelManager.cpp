@@ -38,7 +38,7 @@ void USimPanelManager::SetToolbarVisible(bool bVisible)
 {
     if (auto* Bar = Toolbar.Get())
     {
-        Bar->SetVisibility(bVisible ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::Collapsed);
+        Bar->SetShown(bVisible);
     }
 }
 

@@ -66,7 +66,11 @@ void ABeimingSimPlayerController::OnSwitcherToggled(bool bOpen)
 
 void ABeimingSimPlayerController::RefreshPanelInput(bool bClosingOverlay)
 {
-    bPanelInputActive = (!bClosingOverlay && IsMainMenuActive()) || PanelManager->HasOpenPanels();
+    const bool bMenuVisible = IsMainMenuActive();
+    const bool bOtherPanelsOpen = PanelManager->HasOpenPanels();
+    // Esc 渐隐时提前恢复操控，工具栏等所有面板消失后再显示。
+    PanelManager->SetToolbarVisible(!bMenuVisible && !bOtherPanelsOpen);
+    bPanelInputActive = (!bClosingOverlay && bMenuVisible) || bOtherPanelsOpen;
     if (bPanelInputActive)
     {
         if (auto* Camera = Cast<AFreeFlyCameraPawn>(GetPawn()))
@@ -105,7 +109,8 @@ void ABeimingSimPlayerController::ToggleMainMenuOverlay()
         // 等菜单渐隐结束后再恢复工具栏，避免过渡期间误点。
         MainMenuOverlay->OnNativeVisibilityChanged.AddWeakLambda(this, [this](ESlateVisibility Visibility)
         {
-            PanelManager->SetToolbarVisible(Visibility == ESlateVisibility::Hidden || Visibility == ESlateVisibility::Collapsed);
+            const bool bOverlayHidden = Visibility == ESlateVisibility::Hidden || Visibility == ESlateVisibility::Collapsed;
+            PanelManager->SetToolbarVisible(bOverlayHidden && !PanelManager->HasOpenPanels());
         });
     }
 

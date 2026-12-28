@@ -21,6 +21,42 @@ void USimToolbarWidget::Build()
     Anchor->SetPadding(FMargin(0, 22, 24, 0));
 }
 
+void USimToolbarWidget::SetShown(bool bShown)
+{
+    if (bTargetShown == bShown)
+    {
+        return;
+    }
+    bTargetShown = bShown;
+    // 渐隐立即停止命中。渐显时解除折叠，让 NativeTick 继续推进。
+    SetVisibility(bShown && RevealProgress >= 1.f
+        ? ESlateVisibility::SelfHitTestInvisible : ESlateVisibility::HitTestInvisible);
+}
+
+void USimToolbarWidget::NativeTick(const FGeometry& MyGeometry, float InDeltaTime)
+{
+    Super::NativeTick(MyGeometry, InDeltaTime);
+    if (bTargetShown && RevealProgress >= 1.f)
+    {
+        return;
+    }
+
+    // 保留当前进度，快速开关面板时从当前位置反向播放。
+    const float Rate = bTargetShown ? 1.f / 0.18f : -1.f / 0.14f;
+    RevealProgress = FMath::Clamp(RevealProgress + InDeltaTime * Rate, 0.f, 1.f);
+    const float Alpha = FMath::SmoothStep(0.f, 1.f, RevealProgress);
+    SetRenderOpacity(Alpha);
+    SetRenderTranslation(FVector2D(0.f, -12.f * (1.f - Alpha)));
+    if (RevealProgress <= 0.f)
+    {
+        SetVisibility(ESlateVisibility::Collapsed);
+    }
+    else if (RevealProgress >= 1.f)
+    {
+        SetVisibility(ESlateVisibility::SelfHitTestInvisible);
+    }
+}
+
 UButton* USimToolbarWidget::AddAction(const FString& Label, const FString& Key, const FString& Icon,
     EHorizontalAlignment Side)
 {
