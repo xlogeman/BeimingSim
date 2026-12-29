@@ -124,6 +124,10 @@ public:
 
     // BEIMING patch: 外设挂载槽位 (地面站外设面板/分离/挂载)
     virtual std::string getPayloadStatus(const std::string& vehicle_name) const override;
+    std::string getPayloadCapabilities(const std::string& vehicle_name, const std::string& instance_id) const override;
+    std::string getPayloadProperties(const std::string& vehicle_name, const std::string& instance_id) const override;
+    std::string setPayloadProperties(const std::string& vehicle_name, const std::string& instance_id, const std::string& properties_json) const override;
+    std::string executePayloadAction(const std::string& vehicle_name, const std::string& instance_id, const std::string& action, const std::string& params_json) const override;
     virtual bool detachPayload(const std::string& vehicle_name, const std::string& socket_name) override;
     virtual int detachAllPayloads(const std::string& vehicle_name) override;
     virtual bool mountPayload(const std::string& vehicle_name, const std::string& socket_name,

@@ -191,10 +191,27 @@ namespace airlib
         virtual std::string getCurrentFieldOfView(const CameraDetails& camera_details) = 0;
         //end CinemAirSim
 
+
         virtual void addDetectionFilterMeshName(ImageCaptureBase::ImageType image_type, const std::string& mesh_name, const CameraDetails& camera_details, const std::string& annotation_name) = 0;
         virtual void setDetectionFilterRadius(ImageCaptureBase::ImageType image_type, float radius_cm, const CameraDetails& camera_details, const std::string& annotation_name) = 0;
         virtual void clearDetectionMeshNames(ImageCaptureBase::ImageType image_type, const CameraDetails& camera_details, const std::string& annotation_name) = 0;
         virtual std::vector<DetectionInfo> getDetections(ImageCaptureBase::ImageType image_type, const CameraDetails& camera_details, const std::string& annotation_name) = 0;
+        virtual std::string getPayloadCapabilities(const std::string&, const std::string&) const
+        {
+            throw std::logic_error("getPayloadCapabilities not supported by this WorldSimApi");
+        }
+        virtual std::string getPayloadProperties(const std::string&, const std::string&) const
+        {
+            throw std::logic_error("getPayloadProperties not supported by this WorldSimApi");
+        }
+        virtual std::string setPayloadProperties(const std::string&, const std::string&, const std::string&) const
+        {
+            throw std::logic_error("setPayloadProperties not supported by this WorldSimApi");
+        }
+        virtual std::string executePayloadAction(const std::string&, const std::string&, const std::string&, const std::string&) const
+        {
+            throw std::logic_error("executePayloadAction not supported by this WorldSimApi");
+        }
     };
 }
 } //namespace

@@ -52,6 +52,22 @@ namespace
         });
 
         // ---- 外设挂载槽位 (地面站外设面板/分离) ----
+        server.bind("simGetPayloadCapabilities", [get_world_api](const std::string& vehicle_name, const std::string& instance_id) {
+            return get_world_api()->getPayloadCapabilities(vehicle_name, instance_id);
+        });
+
+        server.bind("simGetPayloadProperties", [get_world_api](const std::string& vehicle_name, const std::string& instance_id) {
+            return get_world_api()->getPayloadProperties(vehicle_name, instance_id);
+        });
+
+        server.bind("simSetPayloadProperties", [get_world_api](const std::string& vehicle_name, const std::string& instance_id, const std::string& properties_json) {
+            return get_world_api()->setPayloadProperties(vehicle_name, instance_id, properties_json);
+        });
+
+        server.bind("simExecutePayloadAction", [get_world_api](const std::string& vehicle_name, const std::string& instance_id, const std::string& action, const std::string& params_json) {
+            return get_world_api()->executePayloadAction(vehicle_name, instance_id, action, params_json);
+        });
+
         server.bind("simGetPayloadStatus", [get_world_api](const std::string& vehicle_name) -> std::string {
             return get_world_api()->getPayloadStatus(vehicle_name);
         });

@@ -9,6 +9,8 @@
 #include "Misc/ScopeExit.h"
 #include "Payload/PayloadRuntimeState.h"
 #include "Payload/PayloadSlots.h"
+#include "Payload/PayloadProtocol.h"
+#include "Serialization/JsonSerializer.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPayloadCapabilityTest, "Beiming.Payload.Capabilities",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -84,7 +86,37 @@ bool FPayloadCapabilityTest::RunTest(const FString&)
     FPayloadValues Snapshot;
     TestTrue(TEXT("Atomic validation"), Device->GetProperties(Snapshot).IsOk() &&
         Snapshot.Contains(Key) && Snapshot[Key].Get<int32>() == 4);
+    using Op = EPayloadOperation;
+    const std::string WireId = TCHAR_TO_UTF8(*Id.ToString(EGuidFormats::Digits));
+    auto Request = [&](Op Operation, const TCHAR* Expected, const std::string& Body = {}, const std::string& Name = {})
+    {
+        const auto Raw = BeimingPayloadProtocol::Dispatch(Pawn, WireId, Operation, Body, Name);
+        TSharedPtr<FJsonObject> Response;
+        if (!TestTrue(TEXT("Valid response JSON"), FJsonSerializer::Deserialize(
+                TJsonReaderFactory<>::Create(UTF8_TO_TCHAR(Raw.c_str())), Response) && Response.IsValid()))
+            return MakeShared<FJsonObject>();
+        TestEqual(TEXT("Response code"), Response->GetStringField(TEXT("error_code")), FString(Expected));
+        TestEqual(TEXT("Success flag"), Response->GetBoolField(TEXT("success")), FString(Expected) == TEXT("OK"));
+        TestEqual(TEXT("Version"), Response->GetIntegerField(TEXT("protocol_version")), 1);
+        return Response->GetObjectField(TEXT("data")).ToSharedRef();
+    };
+    const auto Schema = Request(Op::Capabilities, TEXT("OK"));
+    TestTrue(TEXT("Action schema"), Schema->GetObjectField(TEXT("actions"))->HasField(Action));
+    TestTrue(TEXT("Property schema"), Schema->GetObjectField(TEXT("properties"))->HasField(Key));
+    Request(Op::Set, TEXT("OK"), R"({"sample":7})");
+    Request(Op::Set, TEXT("INVALID_PARAMETER"), R"({"sample":1.5})");
+    Request(Op::Set, TEXT("INVALID_PARAMETER"), R"({"sample":"3"})");
+    Request(Op::Set, TEXT("INVALID_PARAMETER"), "[]");
+    Request(Op::Set, TEXT("READ_ONLY_PROPERTY"), R"({"sample":2,"observed":4})");
+    Request(Op::Set, TEXT("OUT_OF_RANGE"), R"({"sample":11})");
+    Request(Op::Set, TEXT("UNSUPPORTED_PROPERTY"), R"({"unknown":1})");
+    TestEqual(TEXT("Wire readback"), Request(Op::Properties, TEXT("OK"))->GetIntegerField(Key), 7);
+    Request(Op::Action, TEXT("UNSUPPORTED_ACTION"), "{}", "unknown");
+    Request(Op::Action, TEXT("INVALID_PARAMETER"), "{}", "record");
+    Request(Op::Action, TEXT("OK"), R"({"sample":2})", "record");
+    TestEqual(TEXT("Wire action dispatched once"), Calls, 2);
     Runtime::Release(Left, true);
+    Request(Op::Properties, TEXT("STALE_INSTANCE"));
     TestNull(TEXT("Lookup cannot revive detached device"), Runtime::Find(Pawn, Id));
     TestTrue(TEXT("Stale handler"), Device->ExecuteAction(Action).Code == Code::StaleInstance);
     TestTrue(TEXT("Stale read"), Device->GetProperties(Snapshot).Code == Code::StaleInstance && Snapshot.IsEmpty());

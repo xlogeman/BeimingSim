@@ -665,6 +665,26 @@ __pragma(warning(disable : 4239))
         }
 
         // BEIMING patch: 外设挂载槽位 (地面站外设面板/分离)
+        std::string RpcLibClientBase::simGetPayloadCapabilities(const std::string& vehicle_name, const std::string& instance_id) const
+        {
+            return pimpl_->client.call("simGetPayloadCapabilities", vehicle_name, instance_id).as<std::string>();
+        }
+
+        std::string RpcLibClientBase::simGetPayloadProperties(const std::string& vehicle_name, const std::string& instance_id) const
+        {
+            return pimpl_->client.call("simGetPayloadProperties", vehicle_name, instance_id).as<std::string>();
+        }
+
+        std::string RpcLibClientBase::simSetPayloadProperties(const std::string& vehicle_name, const std::string& instance_id, const std::string& properties_json) const
+        {
+            return pimpl_->client.call("simSetPayloadProperties", vehicle_name, instance_id, properties_json).as<std::string>();
+        }
+
+        std::string RpcLibClientBase::simExecutePayloadAction(const std::string& vehicle_name, const std::string& instance_id, const std::string& action, const std::string& params_json) const
+        {
+            return pimpl_->client.call("simExecutePayloadAction", vehicle_name, instance_id, action, params_json).as<std::string>();
+        }
+
         std::string RpcLibClientBase::simGetPayloadStatus(const std::string& vehicle_name) const
         {
             return pimpl_->client.call("simGetPayloadStatus", vehicle_name).as<std::string>();

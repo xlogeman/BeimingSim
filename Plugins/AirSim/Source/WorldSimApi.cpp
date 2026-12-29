@@ -1,4 +1,5 @@
 #include "WorldSimApi.h"
+#include "Payload/PayloadProtocol.h"
 #include "common/common_utils/Utils.hpp"
 #include "AirBlueprintLib.h"
 #include "PawnSimApi.h"   // BEIMING patch: getVehicleConfig/resetCameraToSettings 经 PawnSimApi
@@ -1011,6 +1012,40 @@ void WorldSimApi::resetCameraToSettings(const std::string& camera_name, const st
         vehicle_sim_api->resetCameraToSettings(camera_name);
     },
                                              true);
+}
+
+namespace
+{
+    std::string RunPayloadRequest(ASimModeBase* Mode, const std::string& Vehicle, const std::string& Id,
+                                  EPayloadOperation Op, const std::string& Body = {}, const std::string& Action = {})
+    {
+        std::string Response;
+        UAirBlueprintLib::RunCommandOnGameThread([&]() {
+            auto* Api = IsValid(Mode) ? Mode->getVehicleSimApi(Vehicle) : nullptr;
+            Response = BeimingPayloadProtocol::Dispatch(Api ? Api->getPawn() : nullptr, Id, Op, Body, Action);
+        }, true);
+        return Response;
+    }
+}
+
+std::string WorldSimApi::getPayloadCapabilities(const std::string& vehicle_name, const std::string& instance_id) const
+{
+    return RunPayloadRequest(simmode_, vehicle_name, instance_id, EPayloadOperation::Capabilities);
+}
+
+std::string WorldSimApi::getPayloadProperties(const std::string& vehicle_name, const std::string& instance_id) const
+{
+    return RunPayloadRequest(simmode_, vehicle_name, instance_id, EPayloadOperation::Properties);
+}
+
+std::string WorldSimApi::setPayloadProperties(const std::string& vehicle_name, const std::string& instance_id, const std::string& properties_json) const
+{
+    return RunPayloadRequest(simmode_, vehicle_name, instance_id, EPayloadOperation::Set, properties_json);
+}
+
+std::string WorldSimApi::executePayloadAction(const std::string& vehicle_name, const std::string& instance_id, const std::string& action, const std::string& params_json) const
+{
+    return RunPayloadRequest(simmode_, vehicle_name, instance_id, EPayloadOperation::Action, params_json, action);
 }
 
 // BEIMING patch: 在游戏线程读取组件并初始化蓝图预装设备。

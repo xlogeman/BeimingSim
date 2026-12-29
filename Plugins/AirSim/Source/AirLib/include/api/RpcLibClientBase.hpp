@@ -75,6 +75,10 @@ namespace airlib
 
         // BEIMING patch: 外设挂载槽位 (地面站外设面板/分离/挂载)
         std::string simGetPayloadStatus(const std::string& vehicle_name = "") const;
+        std::string simGetPayloadCapabilities(const std::string& vehicle_name, const std::string& instance_id) const;
+        std::string simGetPayloadProperties(const std::string& vehicle_name, const std::string& instance_id) const;
+        std::string simSetPayloadProperties(const std::string& vehicle_name, const std::string& instance_id, const std::string& properties_json) const;
+        std::string simExecutePayloadAction(const std::string& vehicle_name, const std::string& instance_id, const std::string& action, const std::string& params_json) const;
         bool simDetachPayload(const std::string& vehicle_name, const std::string& socket_name);
         int simDetachAllPayloads(const std::string& vehicle_name);
         bool simMountPayload(const std::string& vehicle_name, const std::string& socket_name,

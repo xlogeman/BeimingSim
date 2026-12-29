@@ -21,7 +21,7 @@
 
 ## 外设运行时
 
-外设行为位于 [AirSim 插件的 Payload 目录](../Plugins/AirSim/Source/Payload/)。以下接口只在游戏线程使用。当前版本只提供进程内能力接口，尚未新增 RPC。
+外设行为位于 [AirSim 插件的 Payload 目录](../Plugins/AirSim/Source/Payload/)。以下接口只在游戏线程使用。外部调用见[外设 RPC 协议](PayloadProtocol.md)。
 
 1. 挂架完成装配后调用 `UPayloadRuntimeState::Resolve`。每次安装持有一个实例 ID 和独立的 `UPayloadDeviceBase` 对象。没有注册行为的型号使用空能力基类，状态查询不会启动设备。
 2. 接入新设备时，在 `FDeviceDefinition` 最后一个字段提供工厂函数，用传入的 Outer 创建新的瞬态行为对象。在 `OnMounted` 中通过 `RegisterProperty` 和 `RegisterAction` 注册能力。注册时只初始化数据和资源，避免触发主动操作。能力描述从注册表生成。
