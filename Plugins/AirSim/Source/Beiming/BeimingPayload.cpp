@@ -187,6 +187,8 @@ bool FBeimingPayload::MountOneSlot(APawn* Pawn, const FName& SlotName, const FSt
     // 相对变换: 调用方传蓝图源实例槽位变换时按传入值复位（RPC 挂载路径）;
     // 传 Identity 则沿用组件当前相对变换——槽位恒挂接且由 DroneAppearanceApplier
     // 按当前机型蓝图同步, 该值就是当前机型的挂载位（不缓存, 缓存会跨机型串位）。
+    if (NewMesh)
+        UPayloadRuntimeState::Release(Slot);
     if (!RelativeTransform.Equals(FTransform::Identity))
     {
         Slot->SetRelativeTransform(RelativeTransform);
@@ -194,8 +196,6 @@ bool FBeimingPayload::MountOneSlot(APawn* Pawn, const FName& SlotName, const FSt
     // 装入永远是重新生成语义: 绝不回收卸下/抛出的旧实体。
     // NewMesh 为 nullptr 时保留槽位当前网格体（防御性容错, 调用方正常都传显式网格体）。
     UStaticMesh* EffectiveMesh = NewMesh ? NewMesh : Slot->GetStaticMesh().Get();
-    if (NewMesh)
-        UPayloadRuntimeState::Release(Slot);
     Slot->SetStaticMesh(EffectiveMesh);
     Slot->OverrideMaterials.Reset();
     Slot->SetVisibility(EffectiveMesh != nullptr, true);

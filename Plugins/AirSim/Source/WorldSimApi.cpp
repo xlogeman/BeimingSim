@@ -3,6 +3,7 @@
 #include "common/common_utils/Utils.hpp"
 #include "AirBlueprintLib.h"
 #include "PawnSimApi.h"   // BEIMING patch: getVehicleConfig/resetCameraToSettings 经 PawnSimApi
+#include "Payload/Runtime/PayloadGimbalFollow.h"
 #include "Payload/Registry/PayloadSlots.h" // BEIMING patch: 外设挂载槽位名单
 #include "Beiming/BeimingPayload.h" // BEIMING patch: 挂载/分离/状态共享核心
 #include <stdexcept>   // BEIMING patch: 机体不存在时抛 std::invalid_argument
@@ -973,8 +974,12 @@ msr::airlib::CameraInfo WorldSimApi::getCameraInfo(const CameraDetails& camera_d
 void WorldSimApi::setCameraPose(const msr::airlib::Pose& pose, const CameraDetails& camera_details)
 {
     APIPCamera* camera = getCameraChecked(camera_details);
-    UAirBlueprintLib::RunCommandOnGameThread([camera, &pose]() {
-        if (IsValid(camera)) camera->setCameraPose(pose);
+    UAirBlueprintLib::RunCommandOnGameThread([this, camera, &pose, &camera_details]() {
+        if (!IsValid(camera)) return;
+        camera->setCameraPose(pose);
+        auto* Api = simmode_->getVehicleSimApi(camera_details.vehicle_name);
+        if (auto* Follow = UPayloadGimbalFollow::ForVehicle(Api ? Api->getPawn() : nullptr))
+            Follow->SetCamera(camera);
     },
                                              true);
 }

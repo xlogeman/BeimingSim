@@ -33,6 +33,8 @@
 | `Protocol/` | `PayloadProtocol` 分发实例请求，`PayloadJsonCodec` 编解码能力、属性、动作及错误响应。 |
 | `Tests/` | UE 自动化测试组 `Beiming.Payload` 覆盖生命周期、目录和能力协议。 |
 
+在设备目录中将末尾的 `follow_gimbal` 设为 `true` 可启用云台跟随，默认关闭。目前手电筒和 AK-47 静态模型启用。模型以前方 +X 为准，旋转中心为槽位原点。每架载具的 `PayloadGimbalFollow` 读取最后一次通过 `simSetCameraPose` 控制的相机。FlyLab 在批量同步时最后发送当前相机，其他客户端写入也会改变来源。首次收到姿态前保持安装角，来源销毁后暂停更新。分离时保留实体朝向，卸载或分离后恢复槽位安装角。
+
 派生类在游戏线程中通过 `IsMounted()` 检查安装状态，用 `GetSlotComponent()`、`GetVehiclePawn()` 和 `GetInstanceId()` 读取当前安装上下文。挂架没有 Pawn 宿主时载具指针为空。`SetWorkState()` 更新当前实例并在状态改变时通知面板。进入 `OnUnmounted()` 时关联已经解除，访问器返回空指针或无效 ID，状态写入返回 false。清理资源请使用设备自己保存的引用，避免重新查找同一挂架上的新实例。
 
 1. AirSim 注册实际多旋翼时通过 `AFlyingPawn::initializeForBeginPlay` 调用 `FBeimingPayload::InitializeSlots`，临时机型模板不参与。换装和机型切换在挂架装配后调用 `UPayloadRuntimeState::Initialize`。每次安装持有一个实例 ID 和独立的 `UPayloadDeviceBase` 对象。没有注册行为的型号使用空能力基类，状态查询不会启动设备。

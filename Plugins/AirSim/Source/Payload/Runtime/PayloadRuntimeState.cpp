@@ -3,9 +3,17 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Pawn.h"
+#include "Payload/Runtime/PayloadGimbalFollow.h"
 #include "Payload/Registry/PayloadSlots.h"
 #include "Payload/Registry/PayloadDeviceCatalog.h"
 #include "Payload/Core/PayloadDeviceBase.h"
+
+static void StopPayloadFollow(UStaticMeshComponent* Slot)
+{
+    if (auto* Owner = Slot->GetOwner())
+        if (auto* Follow = Owner->FindComponentByClass<UPayloadGimbalFollow>())
+            Follow->Unmount(Slot);
+}
 
 UPayloadDeviceBase* UPayloadRuntimeState::GetDevice() const
 {
@@ -72,6 +80,7 @@ bool UPayloadRuntimeState::TransferOnDetach(UStaticMeshComponent* Slot, UStaticM
     if (auto* Owner = Slot->GetOwner())
         Owner->OnEndPlay.RemoveDynamic(Runtime, &UPayloadRuntimeState::OwnerEnded);
     Slot->RemoveUserDataOfClass(StaticClass());
+    StopPayloadFollow(Slot);
     Runtime->bDetachedHost = true;
     Body->AddAssetUserData(Runtime);
     Body->GetOwner()->OnEndPlay.AddUniqueDynamic(Runtime, &UPayloadRuntimeState::OwnerEnded);
@@ -90,6 +99,7 @@ void UPayloadRuntimeState::Release(UStaticMeshComponent* Slot)
     if (auto* Owner = Slot->GetOwner())
         Owner->OnEndPlay.RemoveDynamic(Runtime, &UPayloadRuntimeState::OwnerEnded);
     Slot->RemoveUserDataOfClass(StaticClass());
+    StopPayloadFollow(Slot);
     if (auto* Behavior = Runtime->Device.Get())
     {
         Runtime->Device = nullptr;
@@ -118,6 +128,10 @@ UPayloadRuntimeState* UPayloadRuntimeState::Initialize(UStaticMeshComponent* Slo
     Runtime->Device = AirSimPayload::CreateDevice(Runtime, MeshAsset->GetName());
     if (auto* Owner = Slot->GetOwner())
         Owner->OnEndPlay.AddUniqueDynamic(Runtime, &UPayloadRuntimeState::OwnerEnded);
+    const auto* Definition = AirSimPayload::FindByMeshName(MeshAsset->GetName());
+    if (Definition && Definition->follow_gimbal)
+        if (auto* Follow = UPayloadGimbalFollow::ForVehicle(Slot->GetOwner()))
+            Follow->Mount(Slot);
     Runtime->Device->OnMounted();
     return Runtime;
 }
