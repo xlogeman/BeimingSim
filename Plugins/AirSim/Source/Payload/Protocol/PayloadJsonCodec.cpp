@@ -25,6 +25,7 @@ namespace BeimingPayloadProtocol
         }
     }
 
+    // 所有响应共用同一外层信封，成功与失败格式一致。
     static std::string Reply(FPayloadResult Result, FObjectRef Data = MakeShared<FJsonObject>())
     {
         auto Root = MakeShared<FJsonObject>();
@@ -39,6 +40,7 @@ namespace BeimingPayloadProtocol
         return TCHAR_TO_UTF8(*Json);
     }
 
+    // 写入值并返回类型名，使 default 字段同时充当类型声明。
     static const TCHAR* WriteValue(FObjectRef Out, const FString& Name, const FPayloadValue& Value)
     {
         if (Value.IsType<bool>())
@@ -78,7 +80,7 @@ namespace BeimingPayloadProtocol
         return Out;
     }
 
-    // JSON numbers carry no int32/double tag. Decode against the mounted device's schema.
+    // JSON 数字不携带 int32/double 类型标记，需按设备声明的默认值类型解码。
     static bool Decode(const FJsonValue& Input, const FPayloadValue& Type, FPayloadValue& Value)
     {
         if (Input.Type == EJson::Boolean && Type.IsType<bool>())
@@ -128,6 +130,7 @@ namespace BeimingPayloadProtocol
         return Reply({}, Data);
     }
 
+    // 逐键校验，任何未知键或类型不符即整批拒绝，不做部分写入。
     FPayloadResult DecodeValues(const std::string& Body, const FDefinitions& Definitions,
                                 bool bAction, FPayloadValues& Values)
     {

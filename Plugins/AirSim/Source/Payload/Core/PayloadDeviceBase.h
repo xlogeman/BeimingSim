@@ -8,7 +8,7 @@ class APawn;
 class UStaticMeshComponent;
 class UPayloadRuntimeState;
 
-// Game thread only. The base implementation mounts idle, with no capabilities.
+// 仅限游戏线程。基类实现挂载后为待机态，不声明任何能力。
 UCLASS(Transient)
 class AIRSIM_API UPayloadDeviceBase : public UObject
 {
@@ -20,7 +20,7 @@ public:
     FPayloadResult ExecuteAction(const FString& Name, const FPayloadValues& Params = {});
 
 protected:
-    // Host follows the physical device. Slot and vehicle access end at separation.
+    // 宿主跟随物理实体变化，分离后槽位与载具访问随即失效。
     UStaticMeshComponent* GetHostComponent() const;
     bool IsDetached() const;
     bool IsMounted() const;
@@ -30,17 +30,17 @@ protected:
     bool SetWorkState(EPayloadWorkState State);
 
     using FAction = TFunction<FPayloadResult(const FPayloadValues&)>;
-    // Optional, side-effect-free check of the complete proposed state before committing a batch.
+    // 可选：整批提交前对合并后的完整候选状态做无副作用校验。
     using FPropertyValidator = TFunction<FPayloadResult(const FPayloadValues&)>;
     void SetPropertyValidator(FPropertyValidator Validator) { ValidateProperties = MoveTemp(Validator); }
     bool RegisterProperty(const FString& Name, const FPayloadPropertyDefinition& Definition);
     bool RegisterAction(const FString& Name, const FPayloadActionDefinition& Definition, FAction Handler);
     virtual void OnMounted() {}
     virtual void OnUnmounted() {}
-    // Host has changed. State and resources remain live until final release.
+    // 宿主已变更，状态与资源保持存活直到最终释放。
     virtual void OnDetached() {}
     virtual void OnPropertiesChanged(const FPayloadValues& Changes) {}
-    // Device-side updates may also publish read-only telemetry.
+    // 设备侧主动更新，也可用于发布只读遥测属性。
     FPayloadResult Publish(const FString& Name, const FPayloadValue& Value);
     const FPayloadValues& Values() const { return Current; }
 

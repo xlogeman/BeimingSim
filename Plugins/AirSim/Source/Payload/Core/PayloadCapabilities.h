@@ -4,7 +4,7 @@
 
 struct FPayloadPropertyDefinition
 {
-    FPayloadValue DefaultValue; // The variant also defines the required type.
+    FPayloadValue DefaultValue; // 变体本身即声明了必填的类型。
     TOptional<double> Min;
     TOptional<double> Max;
     bool bWritable = true;
@@ -13,7 +13,7 @@ struct FPayloadPropertyDefinition
 
 struct FPayloadActionDefinition
 {
-    TMap<FString, FPayloadPropertyDefinition> Parameters; // All required.
+    TMap<FString, FPayloadPropertyDefinition> Parameters; // 参数全部必填。
 };
 
 struct FPayloadCapabilities

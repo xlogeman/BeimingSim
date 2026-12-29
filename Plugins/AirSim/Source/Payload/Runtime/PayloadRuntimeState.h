@@ -11,16 +11,16 @@ class UPayloadDeviceBase;
 class APawn;
 class UStaticMeshComponent;
 
-// Game-thread only. Each live host owns one transient instance, never the shared mesh.
+// 仅限游戏线程。每个存活宿主持有一个独立瞬态实例，绝不共享网格体。
 UCLASS(Transient)
 class AIRSIM_API UPayloadRuntimeState : public UAssetUserData
 {
     GENERATED_BODY()
 public:
-    // Read-only. A mesh without a matching live installation has no runtime.
+    // 只读查询。网格体没有对应存活安装时不返回运行时。
     static const UPayloadRuntimeState* FindBySlot(UStaticMeshComponent* Slot);
     static UPayloadRuntimeState* Initialize(UStaticMeshComponent* Slot, bool bReplace = false);
-    // Separation changes the host without ending the device lifetime.
+    // 分离只更换宿主，不结束设备生命周期。
     static bool TransferOnDetach(UStaticMeshComponent* Slot, UStaticMeshComponent* Body);
     bool IsDetached() const { return bDetachedHost; }
     static void Release(UStaticMeshComponent* Slot);

@@ -61,12 +61,12 @@ bool UPayloadRuntimeState::TransferOnDetach(UStaticMeshComponent* Slot, UStaticM
 
     auto* Runtime = Cast<UPayloadRuntimeState>(Slot->GetAssetUserDataOfClass(StaticClass()));
     if (!Runtime)
-        return true; // Plain mesh without a behavior.
+        return true; // 普通网格体，没有对应行为。
     auto* Behavior = Runtime->GetDevice();
     if (!Behavior || Runtime->IsDetached())
         return false;
 
-    // Move the entire instance (including callbacks and values), never clone or re-mount it.
+    // 整体迁移实例（含回调与属性值），绝不克隆或重新挂载。
     if (!Runtime->Rename(nullptr, Body, REN_DontCreateRedirectors | REN_NonTransactional))
         return false;
     if (auto* Owner = Slot->GetOwner())

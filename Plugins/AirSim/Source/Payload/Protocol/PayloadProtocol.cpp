@@ -19,9 +19,11 @@ namespace BeimingPayloadProtocol
             return ResultJson({ EError::DeviceNotFound, TEXT("vehicle_name") });
         auto* Runtime = UPayloadRuntimeState::Find(Pawn, Guid);
         auto* Device = Runtime ? Runtime->GetDevice() : nullptr;
+        // ID 格式合法但查不到运行时实例，视为旧 ID 重放，要求重新查询槽位。
         if (!Device)
             return ResultJson({ EError::StaleInstance, TEXT("instance_id") });
 
+        // 读属性无需经过能力声明，直接向设备查询。
         if (Op == EPayloadOperation::Properties)
         {
             FPayloadValues Values;

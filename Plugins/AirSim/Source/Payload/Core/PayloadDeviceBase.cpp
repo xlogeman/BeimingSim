@@ -7,6 +7,8 @@ namespace
 {
     using ECode = EPayloadErrorCode;
 
+    // 值类型必须与注册时的默认值声明一致；字符串/布尔不参与上下界比较，
+    // 声明了 min/max 即注册错误。
     ECode CheckValue(const FPayloadPropertyDefinition& Def, const FPayloadValue& Value)
     {
         if (Value.GetIndex() != Def.DefaultValue.GetIndex())
@@ -25,6 +27,7 @@ namespace
 UPayloadRuntimeState* UPayloadDeviceBase::LiveRuntime() const
 {
     check(IsInGameThread());
+    // 即时校验 Outer 归属，宿主释放或设备被替换后自动失效。
     auto* Runtime = Cast<UPayloadRuntimeState>(GetOuter());
     return IsValid(Runtime) && Runtime->GetDevice() == this ? Runtime : nullptr;
 }
@@ -150,6 +153,7 @@ FPayloadResult UPayloadDeviceBase::SetProperties(const FPayloadValues& Changes)
     }
     if (!Changes.IsEmpty())
     {
+        // 设备级校验基于合并后的完整候选状态，整批通过才写入。
         if (ValidateProperties)
         {
             FPayloadValues Proposed = Current;
