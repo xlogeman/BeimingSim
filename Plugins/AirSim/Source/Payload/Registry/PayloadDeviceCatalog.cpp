@@ -1,12 +1,17 @@
 #include "Payload/Registry/PayloadDeviceCatalog.h"
-#include "Payload/Core/PayloadDeviceBase.h"
+#include "Payload/Devices/Flashlight/PayloadFlashlightDevice.h"
 
 namespace AirSimPayload
 {
+    static UPayloadDeviceBase* CreateFlashlight(UObject* Outer)
+    {
+        return NewObject<UPayloadFlashlightDevice>(Outer, NAME_None, RF_Transient);
+    }
+
     static constexpr FDeviceDefinition Devices[] = {
         { TEXT("default"), 1.0f, TEXT("测试载荷"), TEXT("test"), TEXT("default"), TEXT("/Game/Payload/Common/default.default") },
         // 新增模型暂沿用默认测试质量，待有实测数据后再调整。
-        { TEXT("Flashlight_Mesh"), 1.0f, TEXT("手电筒"), TEXT("light"), TEXT("flashlight"), TEXT("/Game/Payload/Lighting/Flashlight/Flashlight_Mesh.Flashlight_Mesh"), nullptr, true },
+        { TEXT("Flashlight_Mesh"), 1.0f, TEXT("手电筒"), TEXT("light"), TEXT("flashlight"), TEXT("/Game/Payload/Lighting/Flashlight/Flashlight_Mesh.Flashlight_Mesh"), CreateFlashlight, true },
         { TEXT("Ak47_Mesh"), 1.0f, TEXT("AK-47"), TEXT("gun"), TEXT("ak47"), TEXT("/Game/Payload/Gun/Ak47/Ak47_Mesh.Ak47_Mesh"), nullptr, true },
         { TEXT("Boy_Mesh"), 1.0f, TEXT("小男孩"), TEXT("bomb"), TEXT("boy"), TEXT("/Game/Payload/Bomb/Boy/Boy_Mesh.Boy_Mesh") },
         { TEXT("Fatman_Mesh"), 1.0f, TEXT("胖子"), TEXT("bomb"), TEXT("fatman"), TEXT("/Game/Payload/Bomb/Fatman/Fatman_Mesh.Fatman_Mesh") },
