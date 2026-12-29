@@ -2,7 +2,7 @@
 // 协议清单（与 AirLib 客户端 stub、UE 侧 WorldSimApi 实现一一对应）：
 //   simGetVehicleConfig        机型身份与相机 settings 参数（地面站机型同步）
 //   simResetCameraToSettings   按 settings 把指定相机摆回安装位
-//   simGetPayloadStatus        外设挂载槽位状态查询（地面站外设面板）
+//   simGetPayloadSlots        外设挂载槽位状态查询（地面站外设面板）
 //   simDetachPayload             分离单个挂载槽位（地面站分离按钮）
 //   simDetachAllPayloads         一次分离全部已挂载槽位（地面站全部分离）
 
@@ -38,7 +38,7 @@ namespace
     using namespace msr::airlib;
 
     // getVehicleConfig 返回 JSON 字符串, 纯读配置不走游戏线程;
-    // resetCameraToSettings 须游戏线程; getPayloadStatus 内部调度游戏
+    // resetCameraToSettings 须游戏线程; getPayloadSlots 内部调度游戏
     // 线程; detachPayload 内部自行调度游戏线程。线程语义细节见 WorldSimApi 实现。
     void BindWorldProtocols(rpc::server& server, std::function<WorldSimApiBase*()> get_world_api)
     {
@@ -68,8 +68,8 @@ namespace
             return get_world_api()->executePayloadAction(vehicle_name, instance_id, action, params_json);
         });
 
-        server.bind("simGetPayloadStatus", [get_world_api](const std::string& vehicle_name) -> std::string {
-            return get_world_api()->getPayloadStatus(vehicle_name);
+        server.bind("simGetPayloadSlots", [get_world_api](const std::string& vehicle_name) -> std::string {
+            return get_world_api()->getPayloadSlots(vehicle_name);
         });
 
         server.bind("simDetachPayload", [get_world_api](const std::string& vehicle_name, const std::string& socket_name) -> bool {

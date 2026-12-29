@@ -1,5 +1,5 @@
 #include "WorldSimApi.h"
-#include "Payload/PayloadProtocol.h"
+#include "Payload/Protocol/PayloadProtocol.h"
 #include "common/common_utils/Utils.hpp"
 #include "AirBlueprintLib.h"
 #include "PawnSimApi.h"   // BEIMING patch: getVehicleConfig/resetCameraToSettings 经 PawnSimApi
@@ -1049,7 +1049,7 @@ std::string WorldSimApi::executePayloadAction(const std::string& vehicle_name, c
 }
 
 // BEIMING patch: 在游戏线程读取组件并初始化蓝图预装设备。
-std::string WorldSimApi::getPayloadStatus(const std::string& vehicle_name) const
+std::string WorldSimApi::getPayloadSlots(const std::string& vehicle_name) const
 {
     PawnSimApi* vehicle_sim_api = simmode_->getVehicleSimApi(vehicle_name);
     if (!vehicle_sim_api)

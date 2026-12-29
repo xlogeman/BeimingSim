@@ -685,9 +685,9 @@ __pragma(warning(disable : 4239))
             return pimpl_->client.call("simExecutePayloadAction", vehicle_name, instance_id, action, params_json).as<std::string>();
         }
 
-        std::string RpcLibClientBase::simGetPayloadStatus(const std::string& vehicle_name) const
+        std::string RpcLibClientBase::simGetPayloadSlots(const std::string& vehicle_name) const
         {
-            return pimpl_->client.call("simGetPayloadStatus", vehicle_name).as<std::string>();
+            return pimpl_->client.call("simGetPayloadSlots", vehicle_name).as<std::string>();
         }
 
         bool RpcLibClientBase::simDetachPayload(const std::string& vehicle_name, const std::string& socket_name)

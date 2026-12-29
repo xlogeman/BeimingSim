@@ -44,7 +44,7 @@
 
 UE 面板的“卸下”（Unmount）会清空挂架并移除场景中的设备。“分离”（Detach）会清空挂架并在场景中保留独立物体。单个分离用 `simDetachPayload(vehicle_name, socket_name)`，返回布尔值。全部分离用 `simDetachAllPayloads(vehicle_name)`，返回实际分离数量。UE 服务端与地面站需使用相同版本的分离接口。
 
-`simGetPayloadStatus` 返回的每个槽位中，`device_id` 表示型号，`instance_id` 表示一次安装（32 位十六进制字符串）。左右同型号拥有不同实例 ID，重复查询不变，重新装入同型号或切换机型后重建。空挂时 ID 为空串。
+`simGetPayloadSlots` 返回的每个槽位中，`device_id` 表示型号，`instance_id` 表示一次安装（32 位十六进制字符串）。左右同型号拥有不同实例 ID，重复查询不变，重新装入同型号或切换机型后重建。空挂时 ID 为空串。
 
 `state` 取值为 `none`（空挂）、`idle`（已安装，初始待机）、`active`（工作中）或 `fault`（故障）。旧服务端没有该字段时，flylab 对已安装设备使用 `unknown`。设备实现仅在游戏线程更新状态，状态查询不启动设备。
 

@@ -11,7 +11,7 @@
 ## 维护规则
 
 1. **分层原则**：上游原版文件只做"最小侵入插入点"（一行调用、一个 override 声明、一段带标记的逻辑块）；
-   自有功能的新逻辑放独立文件（现有先例：`SimMode/BeimingCombinedRpcLibServer.*`、`PayloadSlots.h`），
+   自有功能的新逻辑放独立文件（现有先例：`SimMode/BeimingCombinedRpcLibServer.*`、`Payload/Registry/PayloadSlots.h`），
    不在上游文件里新增整段功能。
 2. **命名**：自有代码一律带 `BEIMING` 注释标记；自有文件名以 `Beiming` 开头。
 3. **AirLib 约束**：`AirLib/` 是预编译静态库（UBT 不会重编它），改动仅限
@@ -99,13 +99,13 @@ RaycastLidarData 适配器）暂留原地，待 rpclib 升级后再收拢。
 | `Beiming/BeimingPayload.h/.cpp` | 自有文件 | 外设挂载/卸下/分离/状态共享核心（`UnmountSlot`/`DetachSlot`/`MountOneSlot`/`BuildSlotStatusJson`，AIRSIM_API 导出）：语义三分——卸下=外设从场景消失（游戏侧 UI）、分离=生成独立落体实体（开物理、继承速度、永久保留，仅外部 RPC simDetachPayload）、装入=全新生成不回收旧实体；槽位组件恒挂接机体只切网格体，相对变换由 DroneAppearanceApplier 按当前机型蓝图同步（装入传 Identity 沿用当前变换，无跨机型缓存）；WorldSimApi 的分离与查询共用此实现；`MountOneSlot`（按传入相对变换复位 + 装入网格体 + 按真源表恢复质量）供 mountPayload 协议与游戏侧 DronePayloadService 复用 |
 | `AirLib/include/api/BeimingRpcBinder.hpp` | 自有文件 | 绑定器注册槽声明（AirLib 侧只加声明） |
 | `Beiming/BeimingRpc.cpp`、`AirLib/include/api/RpcLibClientBase.hpp` | 分离接口 | 服务端与 C++ 客户端只使用 `simDetachPayload` 和 `simDetachAllPayloads`。 |
-| `Payload/Registry/PayloadSlots.h` | 自有文件 | 挂架名单。旧路径 PayloadSlots.h 保留为转发头。 |
+| `Payload/Registry/PayloadSlots.h` | 自有文件 | 挂架名单。 |
 | `Payload/Runtime/PayloadRuntimeState.h/.cpp` | 自有文件 | 每个挂架组件独立持有临时运行状态。装入、换装和机型切换重建，清空时移除。`FindBySlot` 仅读取现有实例，游戏侧与 RPC 通过 `GetSlotSnapshots` 共用状态快照。快照见 `Payload/Runtime/PayloadSlotSnapshot.h/.cpp`，测试位于 `Payload/Tests/`。 |
-| `Payload/Registry/PayloadDeviceDefinition.h`、`Payload/Registry/PayloadDeviceCatalog.h/.cpp` | 自有文件 | 设备定义、模型资产路径、目录遍历和行为工厂。自有 RPC `simGetPayloadStatus(vehicle_name)` 仍返回 JSON 字符串，保留原字段。每个槽位增加 `type`（light/gun/bomb/test）、`device_id`（稳定型号 ID，左右同型号可相同）、`display_name`（UTF-8）。空挂为 none，已挂未登记为 unknown，二者的 ID 和名称都为空串。旧服务端缺字段时按 mounted 区分 unknown 和 none。序列化使用 UE Json 模块。 |
+| `Payload/Registry/PayloadDeviceDefinition.h`、`Payload/Registry/PayloadDeviceCatalog.h/.cpp` | 自有文件 | 设备定义、模型资产路径、目录遍历和行为工厂。自有 RPC `simGetPayloadSlots(vehicle_name)` 仍返回 JSON 字符串，保留原字段。每个槽位增加 `type`（light/gun/bomb/test）、`device_id`（稳定型号 ID，左右同型号可相同）、`display_name`（UTF-8）。空挂为 none，已挂未登记为 unknown，二者的 ID 和名称都为空串。旧服务端缺字段时按 mounted 区分 unknown 和 none。序列化使用 UE Json 模块。 |
 | `Payload/Core/PayloadTypes.h`、`Payload/Core/PayloadCapabilities.h` | 自有文件 | 通用值、工作状态、错误码及设备能力定义。 |
 | `Payload/Core/PayloadDeviceBase.h/.cpp` | 自有文件 | 挂载外设能力基类：OnMounted 注册属性/动作，SetProperties 整批校验（支持 SetPropertyValidator 检查候选状态）、ExecuteAction 必填参数、Publish 只读遥测，能力描述可序列化 |
-| `Payload/PayloadProtocol.h/.cpp` | 自有文件 | 外设能力 RPC 分发（simGetPayloadCapabilities/simGetPayloadProperties/simSetPayloadProperties/simExecutePayloadAction），JSON v1 协议见 `Docs/PayloadProtocol.md`；WorldSimApi 在游戏线程转调，按实例 ID 查找且不复活失效实例 |
-| `WorldSimApi.*` | 9 处 | getVehicleConfig/resetCameraToSettings（机型同步）、getPayloadStatus/detachPayload/detachAllPayloads/mountPayload（查询/分离/全部分离/挂载）；能力协议 4 个方法为无标记新增（走 PayloadProtocol） |
+| `Payload/Protocol/PayloadProtocol.h/.cpp` | 自有文件 | 外设能力 RPC 分发（simGetPayloadCapabilities/simGetPayloadProperties/simSetPayloadProperties/simExecutePayloadAction），JSON v1 协议见 `Docs/PayloadProtocol.md`；WorldSimApi 在游戏线程转调，按实例 ID 查找且不复活失效实例 |
+| `WorldSimApi.*` | 9 处 | getVehicleConfig/resetCameraToSettings（机型同步）、getPayloadSlots/detachPayload/detachAllPayloads/mountPayload（查询/分离/全部分离/挂载）；能力协议 4 个方法为无标记新增（走 PayloadProtocol） |
 | `AirLib/include/api/WorldSimApiBase.hpp` | 4 处 | 上述协议的虚函数声明；能力协议 4 个虚函数为无标记新增（默认实现抛 not supported） |
 | `AirLib/src/api/RpcLibServerBase.cpp` | 1 处 | 一行分发 `beiming_rpc_binder(...)` |
 | `AirLib/src/api/RpcLibClientBase.*` | 5 处 | 客户端 stub（含 simMountPayload）；能力协议 4 个 stub 为无标记新增 |

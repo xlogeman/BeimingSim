@@ -74,7 +74,7 @@ namespace airlib
         bool simDestroyObject(const std::string& object_name);
 
         // BEIMING patch: 外设挂载槽位 (地面站外设面板/分离/挂载)
-        std::string simGetPayloadStatus(const std::string& vehicle_name = "") const;
+        std::string simGetPayloadSlots(const std::string& vehicle_name = "") const;
         std::string simGetPayloadCapabilities(const std::string& vehicle_name, const std::string& instance_id) const;
         std::string simGetPayloadProperties(const std::string& vehicle_name, const std::string& instance_id) const;
         std::string simSetPayloadProperties(const std::string& vehicle_name, const std::string& instance_id, const std::string& properties_json) const;

@@ -25,7 +25,7 @@ public:
         float MassKg = 1.0f;
     };
 
-    /** 单挂载槽位状态（与 getPayloadStatus 契约一致） */
+    /** 单挂载槽位状态（与 getPayloadSlots 契约一致） */
     using FDroneSlotStatus = FPayloadSlotSnapshot;
 
     /** 可装外设清单（UI 展示用） */

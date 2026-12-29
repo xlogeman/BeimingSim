@@ -30,6 +30,7 @@
 | `Core/` | `PayloadTypes.h` 定义通用值、工作状态和结果，`PayloadCapabilities.h` 描述属性和动作，`PayloadDeviceBase` 管理行为。 |
 | `Runtime/` | `PayloadRuntimeState` 管理安装和释放，`PayloadSlotSnapshot` 收集只读快照。 |
 | `Registry/` | `PayloadSlots.h` 定义挂架顺序，`PayloadDeviceDefinition.h` 定义条目，在 `PayloadDeviceCatalog.cpp` 登记型号和行为工厂。遍历请用 `AirSimPayload::GetDevices()`，返回的只读视图由插件持有。 |
+| `Protocol/` | `PayloadProtocol` 分发实例请求，`PayloadJsonCodec` 编解码能力、属性、动作及错误响应。 |
 | `Tests/` | UE 自动化测试组 `Beiming.Payload` 覆盖生命周期、目录和能力协议。 |
 
 派生类在游戏线程中通过 `IsMounted()` 检查安装状态，用 `GetSlotComponent()`、`GetVehiclePawn()` 和 `GetInstanceId()` 读取当前安装上下文。挂架没有 Pawn 宿主时载具指针为空。`SetWorkState()` 更新当前实例并在状态改变时通知面板。进入 `OnUnmounted()` 时关联已经解除，访问器返回空指针或无效 ID，状态写入返回 false。清理资源请使用设备自己保存的引用，避免重新查找同一挂架上的新实例。

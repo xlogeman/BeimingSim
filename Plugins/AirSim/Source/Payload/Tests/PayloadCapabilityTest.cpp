@@ -10,7 +10,7 @@
 #include "Misc/ScopeExit.h"
 #include "Payload/Runtime/PayloadRuntimeState.h"
 #include "Payload/Registry/PayloadSlots.h"
-#include "Payload/PayloadProtocol.h"
+#include "Payload/Protocol/PayloadProtocol.h"
 #include "Serialization/JsonSerializer.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPayloadCapabilityTest, "Beiming.Payload.Capabilities",

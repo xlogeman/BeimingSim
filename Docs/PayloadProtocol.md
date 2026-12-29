@@ -1,6 +1,6 @@
 # 外设 RPC 协议 v1
 
-沿用 AirSim 的 MessagePack RPC 连接。先调用原有的 `simGetPayloadStatus(vehicle_name)`，从非空挂架读取 `instance_id`。它是本次安装的 32 位十六进制标识。换装、分离或重建后重新查询，不要向新实例自动重放旧操作。原有挂载、状态和分离接口的格式不变。
+沿用 AirSim 的 MessagePack RPC 连接。先调用 `simGetPayloadSlots(vehicle_name)`，从非空挂架读取 `instance_id`。它是本次安装的 32 位十六进制标识。换装、分离或重建后重新查询，不要向新实例自动重放旧操作。原有挂载、状态和分离接口的格式不变。
 
 ## 方法
 
@@ -52,4 +52,4 @@
 
 ## 实现和测试
 
-注册入口为 `Beiming/BeimingRpc.cpp`，C++ 客户端为 `RpcLibClientBase`。WorldSimApi 在游戏线程查找载具并调用 `Payload/PayloadProtocol.cpp`。修改 AirLib 后参照项目 README 重建静态库。UE 自动化测试组 `Beiming.Payload` 直接验证协议分发和生命周期，不要求启动 PX4。
+注册入口为 `Beiming/BeimingRpc.cpp`，C++ 客户端为 `RpcLibClientBase`。WorldSimApi 在游戏线程查找载具并调用 `Payload/Protocol/PayloadProtocol.cpp`。修改 AirLib 后参照项目 README 重建静态库。UE 自动化测试组 `Beiming.Payload` 直接验证协议分发和生命周期，不要求启动 PX4。

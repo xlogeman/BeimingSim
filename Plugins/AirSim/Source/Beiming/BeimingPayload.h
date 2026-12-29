@@ -1,7 +1,7 @@
 #pragma once
 
 // BEIMING patch: 外设挂载/卸下/分离共享核心（自有文件）。
-// WorldSimApi 的 RPC 接口（detachPayload/detachAllPayloads/getPayloadStatus/mountPayload）
+// WorldSimApi 的 RPC 接口（detachPayload/detachAllPayloads/getPayloadSlots/mountPayload）
 // 与游戏侧 DronePayloadService 共用本文件，避免逻辑被复制两份。
 // 语义约定（与 UI 面板/外部协议三方一致）：
 //   卸下 (Unmount)  —— 外设从场景中直接消失，槽位清空（游戏侧 UI 专用）；
@@ -56,7 +56,7 @@ struct AIRSIM_API FBeimingPayload
     static void InitializeSlots(const APawn* Pawn);
     static void GetSlotSnapshots(const APawn* Pawn, TArray<FPayloadSlotSnapshot>& Out);
 
-    /** 拼装挂载状态 JSON（与 getPayloadStatus 契约一致）：
+    /** 拼装挂载状态 JSON（与 getPayloadSlots 契约一致）：
      *  slots 保留 name/mounted/asset/mass/dropped，追加 type/device_id/display_name/instance_id/state。
      *  mounted = 槽位有网格体（槽位恒挂接）；dropped 恒为 false（保留字段兼容旧客户端）。
      *  Pawn 为空时按槽位顺序输出空挂状态。 */

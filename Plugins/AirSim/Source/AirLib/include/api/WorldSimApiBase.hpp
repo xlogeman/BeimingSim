@@ -138,10 +138,10 @@ namespace airlib
         }
 
         // BEIMING patch: 查询挂架状态，按槽位名分离单个设备，或分离全部并返回实际数量。
-        virtual std::string getPayloadStatus(const std::string& vehicle_name) const
+        virtual std::string getPayloadSlots(const std::string& vehicle_name) const
         {
             static_cast<void>(vehicle_name);
-            throw std::logic_error("getPayloadStatus not supported by this WorldSimApi");
+            throw std::logic_error("getPayloadSlots not supported by this WorldSimApi");
         }
         virtual bool detachPayload(const std::string& vehicle_name, const std::string& socket_name)
         {

@@ -123,7 +123,7 @@ public:
     virtual void resetCameraToSettings(const std::string& camera_name, const std::string& vehicle_name) override;
 
     // BEIMING patch: 外设挂载槽位 (地面站外设面板/分离/挂载)
-    virtual std::string getPayloadStatus(const std::string& vehicle_name) const override;
+    virtual std::string getPayloadSlots(const std::string& vehicle_name) const override;
     std::string getPayloadCapabilities(const std::string& vehicle_name, const std::string& instance_id) const override;
     std::string getPayloadProperties(const std::string& vehicle_name, const std::string& instance_id) const override;
     std::string setPayloadProperties(const std::string& vehicle_name, const std::string& instance_id, const std::string& properties_json) const override;
