@@ -13,24 +13,12 @@
 // 槽位与设备定义见 Source/Payload/。
 
 #include "CoreMinimal.h"
+#include "Payload/Runtime/PayloadSlotSnapshot.h"
 
 #include <string>
 
 class APawn;
 class UStaticMesh;
-
-struct FPayloadSlotSnapshot
-{
-    FString SlotName;
-    bool bMounted = false;
-    FString AssetName;
-    float MassKg = 0.f;
-    FString Type = TEXT("none");
-    FString DeviceId;
-    FString DisplayName;
-    FGuid InstanceId;
-    FString State = TEXT("none");
-};
 
 // BEIMING patch: 挂载状态变更广播——任一槽位卸下/分离/装入成功后触发，
 // 供游戏侧 UI（如外设挂载面板）订阅刷新，外部 RPC 改变状态时界面无需重开。

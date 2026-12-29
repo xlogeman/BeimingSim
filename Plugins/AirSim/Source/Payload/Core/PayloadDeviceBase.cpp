@@ -1,5 +1,7 @@
 #include "Payload/Core/PayloadDeviceBase.h"
-#include "Payload/PayloadRuntimeState.h"
+#include "Payload/Runtime/PayloadRuntimeState.h"
+#include "Components/StaticMeshComponent.h"
+#include "GameFramework/Pawn.h"
 
 namespace
 {
@@ -20,11 +22,62 @@ namespace
     }
 }
 
-bool UPayloadDeviceBase::IsMounted() const
+UPayloadRuntimeState* UPayloadDeviceBase::LiveRuntime() const
 {
     check(IsInGameThread());
     auto* Runtime = Cast<UPayloadRuntimeState>(GetOuter());
-    return Runtime && Runtime->GetDevice() == this;
+    return IsValid(Runtime) && Runtime->GetDevice() == this ? Runtime : nullptr;
+}
+
+UPayloadRuntimeState* UPayloadDeviceBase::MountedRuntime() const
+{
+    auto* Runtime = LiveRuntime();
+    return Runtime && !Runtime->IsDetached() ? Runtime : nullptr;
+}
+
+UStaticMeshComponent* UPayloadDeviceBase::GetHostComponent() const
+{
+    auto* Runtime = LiveRuntime();
+    return Runtime ? Cast<UStaticMeshComponent>(Runtime->GetOuter()) : nullptr;
+}
+
+bool UPayloadDeviceBase::IsDetached() const
+{
+    const auto* Runtime = LiveRuntime();
+    return Runtime && Runtime->IsDetached();
+}
+
+bool UPayloadDeviceBase::IsMounted() const
+{
+    return MountedRuntime() != nullptr;
+}
+
+UStaticMeshComponent* UPayloadDeviceBase::GetSlotComponent() const
+{
+    auto* Runtime = MountedRuntime();
+    return Runtime ? Cast<UStaticMeshComponent>(Runtime->GetOuter()) : nullptr;
+}
+
+APawn* UPayloadDeviceBase::GetVehiclePawn() const
+{
+    auto* Slot = GetSlotComponent();
+    auto* Pawn = Slot ? Cast<APawn>(Slot->GetOwner()) : nullptr;
+    return IsValid(Pawn) && !Pawn->IsActorBeingDestroyed() ? Pawn : nullptr;
+}
+
+FGuid UPayloadDeviceBase::GetInstanceId() const
+{
+    const auto* Runtime = MountedRuntime();
+    return Runtime ? Runtime->GetInstanceId() : FGuid();
+}
+
+bool UPayloadDeviceBase::SetWorkState(EPayloadWorkState State)
+{
+    auto* Runtime = LiveRuntime();
+    if (!Runtime)
+        return false;
+    Runtime->SetState(State);
+    return true;
 }
 
 bool UPayloadDeviceBase::RegisterProperty(const FString& Name, const FPayloadPropertyDefinition& Def)
@@ -69,7 +122,7 @@ FPayloadResult UPayloadDeviceBase::GetProperties(FPayloadValues& Out) const
 
 FPayloadResult UPayloadDeviceBase::Publish(const FString& Name, const FPayloadValue& Value)
 {
-    if (!IsMounted())
+    if (!LiveRuntime())
         return { ECode::StaleInstance, Name };
     const auto* Def = Capabilities.Properties.Find(Name);
     if (!Def)

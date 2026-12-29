@@ -3,7 +3,7 @@
 #include "common/common_utils/Utils.hpp"
 #include "AirBlueprintLib.h"
 #include "PawnSimApi.h"   // BEIMING patch: getVehicleConfig/resetCameraToSettings 经 PawnSimApi
-#include "Payload/PayloadSlots.h" // BEIMING patch: 外设挂载槽位名单
+#include "Payload/Registry/PayloadSlots.h" // BEIMING patch: 外设挂载槽位名单
 #include "Beiming/BeimingPayload.h" // BEIMING patch: 挂载/分离/状态共享核心
 #include <stdexcept>   // BEIMING patch: 机体不存在时抛 std::invalid_argument
 #include "TextureShuffleActor.h"

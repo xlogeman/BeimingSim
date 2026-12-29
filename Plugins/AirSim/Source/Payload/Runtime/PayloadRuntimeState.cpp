@@ -1,26 +1,11 @@
-#include "Payload/PayloadRuntimeState.h"
+#include "Payload/Runtime/PayloadRuntimeState.h"
 #include "Beiming/BeimingPayload.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "GameFramework/Pawn.h"
-#include "Payload/PayloadSlots.h"
-#include "Payload/PayloadDeviceCatalog.h"
+#include "Payload/Registry/PayloadSlots.h"
+#include "Payload/Registry/PayloadDeviceCatalog.h"
 #include "Payload/Core/PayloadDeviceBase.h"
-
-namespace
-{
-    UPayloadDeviceBase* CreatePayloadDevice(UPayloadRuntimeState* Outer, const UStaticMesh* Mesh)
-    {
-        const auto* Info = AirSimPayload::FindByMeshName(Mesh->GetName());
-        if (Info && Info->CreateBehavior)
-        {
-            auto* Behavior = Info->CreateBehavior(Outer);
-            if (ensure(IsValid(Behavior) && Behavior->GetOuter() == Outer))
-                return Behavior;
-        }
-        return NewObject<UPayloadDeviceBase>(Outer, NAME_None, RF_Transient);
-    }
-}
 
 UPayloadDeviceBase* UPayloadRuntimeState::GetDevice() const
 {
@@ -52,7 +37,7 @@ UPayloadRuntimeState* UPayloadRuntimeState::Find(const APawn* Pawn, const FGuid&
             if (Slot->GetFName() != FName(Name))
                 continue;
             auto* Runtime = Cast<UPayloadRuntimeState>(Slot->GetAssetUserDataOfClass(StaticClass()));
-            if (Runtime && Runtime->InstanceId == Id && Runtime->GetDevice())
+            if (Runtime && !Runtime->IsDetached() && Runtime->InstanceId == Id && Runtime->GetDevice())
                 return Runtime;
         }
     }
@@ -65,7 +50,36 @@ void UPayloadRuntimeState::OwnerEnded(AActor* Actor, EEndPlayReason::Type Reason
         Release(Cast<UStaticMeshComponent>(GetOuter()));
 }
 
-void UPayloadRuntimeState::Release(UStaticMeshComponent* Slot, bool bDetached)
+bool UPayloadRuntimeState::TransferOnDetach(UStaticMeshComponent* Slot, UStaticMeshComponent* Body)
+{
+    check(IsInGameThread());
+    if (!IsValid(Slot) || !IsValid(Body) || !IsValid(Body->GetOwner()) ||
+        Body->GetOwner()->IsActorBeingDestroyed() || Body->GetOwner() == Slot->GetOwner() ||
+        !Slot->GetStaticMesh() || Body->GetStaticMesh() != Slot->GetStaticMesh() ||
+        Body->GetAssetUserDataOfClass(StaticClass()))
+        return false;
+
+    auto* Runtime = Cast<UPayloadRuntimeState>(Slot->GetAssetUserDataOfClass(StaticClass()));
+    if (!Runtime)
+        return true; // Plain mesh without a behavior.
+    auto* Behavior = Runtime->GetDevice();
+    if (!Behavior || Runtime->IsDetached())
+        return false;
+
+    // Move the entire instance (including callbacks and values), never clone or re-mount it.
+    if (!Runtime->Rename(nullptr, Body, REN_DontCreateRedirectors | REN_NonTransactional))
+        return false;
+    if (auto* Owner = Slot->GetOwner())
+        Owner->OnEndPlay.RemoveDynamic(Runtime, &UPayloadRuntimeState::OwnerEnded);
+    Slot->RemoveUserDataOfClass(StaticClass());
+    Runtime->bDetachedHost = true;
+    Body->AddAssetUserData(Runtime);
+    Body->GetOwner()->OnEndPlay.AddUniqueDynamic(Runtime, &UPayloadRuntimeState::OwnerEnded);
+    Behavior->OnDetached();
+    return true;
+}
+
+void UPayloadRuntimeState::Release(UStaticMeshComponent* Slot)
 {
     check(IsInGameThread());
     if (!Slot)
@@ -79,10 +93,7 @@ void UPayloadRuntimeState::Release(UStaticMeshComponent* Slot, bool bDetached)
     if (auto* Behavior = Runtime->Device.Get())
     {
         Runtime->Device = nullptr;
-        if (bDetached)
-            Behavior->OnDetached();
-        else
-            Behavior->OnUnmounted();
+        Behavior->OnUnmounted();
     }
 }
 
@@ -104,7 +115,7 @@ UPayloadRuntimeState* UPayloadRuntimeState::Initialize(UStaticMeshComponent* Slo
     Runtime->Mesh = MeshAsset;
     Runtime->InstanceId = FGuid::NewGuid();
     Slot->AddAssetUserData(Runtime);
-    Runtime->Device = CreatePayloadDevice(Runtime, MeshAsset);
+    Runtime->Device = AirSimPayload::CreateDevice(Runtime, MeshAsset->GetName());
     if (auto* Owner = Slot->GetOwner())
         Owner->OnEndPlay.AddUniqueDynamic(Runtime, &UPayloadRuntimeState::OwnerEnded);
     Runtime->Device->OnMounted();
@@ -127,6 +138,7 @@ void UPayloadRuntimeState::SetState(EPayloadWorkState Value)
     if (State != Value && GetDevice())
     {
         State = Value;
-        FBeimingPayload::OnPayloadChanged.Broadcast();
+        if (!bDetachedHost)
+            FBeimingPayload::OnPayloadChanged.Broadcast();
     }
 }

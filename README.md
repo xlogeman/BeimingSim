@@ -40,7 +40,7 @@
 
 外设统一放在 `Content/Payload/`，随 Content 单独同步。通用资源放在 `Common/`，其他模型按类别和设备名分目录，例如 `Lighting/Flashlight/`、`Gun/Ak47/` 和 `Bomb/Boy/`。模型、材质和贴图分别使用 `_Mesh`、`_Mat` 和 `_Texture` 后缀。
 
-挂载面板的可选清单在 `Plugins/AirSim/Source/Payload/PayloadDeviceCatalog.h` 中登记。外部客户端调用 `simMountPayload` 时使用 UE 对象路径，测试载荷为 `/Game/Payload/Common/default.default`。
+挂载面板的可选清单在 `Plugins/AirSim/Source/Payload/Registry/PayloadDeviceCatalog.cpp` 中登记。外部客户端调用 `simMountPayload` 时使用 UE 对象路径，测试载荷为 `/Game/Payload/Common/default.default`。
 
 UE 面板的“卸下”（Unmount）会清空挂架并移除场景中的设备。“分离”（Detach）会清空挂架并在场景中保留独立物体。单个分离用 `simDetachPayload(vehicle_name, socket_name)`，返回布尔值。全部分离用 `simDetachAllPayloads(vehicle_name)`，返回实际分离数量。UE 服务端与地面站需使用相同版本的分离接口。
 

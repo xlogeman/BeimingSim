@@ -1,8 +1,8 @@
 #include "Drone/Services/DronePayloadService.h"
 
 #include "Beiming/BeimingPayload.h" // BEIMING patch: 挂载/卸下/分离共享核心
-#include "Payload/PayloadSlots.h"
-#include "Payload/PayloadDeviceCatalog.h"
+#include "Payload/Registry/PayloadSlots.h"
+#include "Payload/Registry/PayloadDeviceCatalog.h"
 
 #include "Vehicles/Multirotor/FlyingPawn.h" // 服务签名用 AFlyingPawn*（需完整类型转 APawn*）
 
@@ -11,7 +11,7 @@
 void FDronePayloadService::GetPayloadCatalog(TArray<FDronePayloadItem>& OutItems)
 {
     OutItems.Reset();
-    for (const auto& Entry : AirSimPayload::Devices)
+    for (const auto& Entry : AirSimPayload::GetDevices())
     {
         if (Entry.asset_path[0] == TEXT('\0'))
         {

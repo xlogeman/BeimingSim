@@ -8,8 +8,8 @@
 #include "GameFramework/Pawn.h"
 #include "Misc/AutomationTest.h"
 #include "Misc/ScopeExit.h"
-#include "Payload/PayloadRuntimeState.h"
-#include "Payload/PayloadSlots.h"
+#include "Payload/Runtime/PayloadRuntimeState.h"
+#include "Payload/Registry/PayloadSlots.h"
 #include "Payload/PayloadProtocol.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -72,6 +72,10 @@ bool FPayloadCapabilityTest::RunTest(const FString&)
     if (!Device || !Other)
         return false;
     const auto Id = A->GetInstanceId();
+    TestTrue(TEXT("Device context"), Device->IsMounted() && Device->GetSlotComponent() == Left &&
+        Device->GetVehiclePawn() == Pawn && Device->GetInstanceId() == Id);
+    TestTrue(TEXT("Device updates its own state"), Device->SetWorkState(EPayloadWorkState::Active) &&
+        A->GetState() == EPayloadWorkState::Active && B->GetState() == EPayloadWorkState::Idle);
     TestTrue(TEXT("Scoped lookup"), Runtime::Find(Pawn, Id) == A);
     FPayloadCapabilities Caps;
     TestTrue(TEXT("Empty default"), Device->GetCapabilities(Caps).IsOk() &&
@@ -153,7 +157,15 @@ bool FPayloadCapabilityTest::RunTest(const FString&)
     Request(Op::Action, TEXT("INVALID_PARAMETER"), "{}", "record");
     Request(Op::Action, TEXT("OK"), R"({"sample":2})", "record");
     TestEqual(TEXT("Wire action dispatched once"), Calls, 2);
-    Runtime::Release(Left, true);
+    auto* Host = World->SpawnActor<AActor>();
+    auto* Body = NewObject<UStaticMeshComponent>(Host);
+    Host->AddInstanceComponent(Body);
+    Body->SetStaticMesh(Mesh);
+    if (!TestTrue(TEXT("Transfer live instance"), Runtime::TransferOnDetach(Left, Body)))
+        return false;
+    TestTrue(TEXT("Same device on independent host"), Device->IsDetached() &&
+        Device->GetHostComponent() == Body && A->GetDevice() == Device &&
+        Device->Values().FindChecked(Key).Get<int32>() == 7);
     Request(Op::Properties, TEXT("STALE_INSTANCE"));
     FBeimingPayload::BuildSlotStatusJson(Pawn, TEXT("PX4"), Json);
     FBeimingPayload::GetSlotSnapshots(Pawn, Slots);
@@ -162,9 +174,19 @@ bool FPayloadCapabilityTest::RunTest(const FString&)
     TestNull(TEXT("Lookup cannot revive detached device"), Runtime::Find(Pawn, Id));
     TestTrue(TEXT("Stale handler"), Device->ExecuteAction(Action).Code == Code::StaleInstance);
     TestTrue(TEXT("Stale read"), Device->GetProperties(Snapshot).Code == Code::StaleInstance && Snapshot.IsEmpty());
-    TestTrue(TEXT("Remount"), Runtime::Initialize(Left)->GetInstanceId() != Id);
+    auto* Fresh = Runtime::Initialize(Left);
+    if (!TestNotNull(TEXT("Remount"), Fresh))
+        return false;
+    TestTrue(TEXT("New instance"), Fresh->GetInstanceId() != Id);
+    TestTrue(TEXT("Detached device loses aircraft access"), !Device->IsMounted() && !Device->GetSlotComponent() &&
+        !Device->GetVehiclePawn() && !Device->GetInstanceId().IsValid());
+    TestTrue(TEXT("Old device cannot affect replacement"), Device->SetWorkState(EPayloadWorkState::Fault) &&
+        Fresh->GetState() == EPayloadWorkState::Idle);
     Pawn->OnEndPlay.Broadcast(Pawn, EEndPlayReason::Destroyed);
     TestNull(TEXT("Owner teardown"), B->GetDevice());
+    TestTrue(TEXT("Independent lifetime"), A->GetDevice() == Device);
+    Host->OnEndPlay.Broadcast(Host, EEndPlayReason::Destroyed);
+    TestNull(TEXT("Final host teardown"), A->GetDevice());
     return true;
 }
 #endif

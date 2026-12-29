@@ -1,6 +1,6 @@
 #include "Payload/PayloadProtocol.h"
 #include "Payload/Core/PayloadDeviceBase.h"
-#include "Payload/PayloadRuntimeState.h"
+#include "Payload/Runtime/PayloadRuntimeState.h"
 #include "GameFramework/Pawn.h"
 #include "Serialization/JsonSerializer.h"
 
@@ -31,7 +31,7 @@ namespace BeimingPayloadProtocol
     static std::string Reply(FPayloadResult Result, FObjectRef Data = MakeShared<FJsonObject>())
     {
         auto Root = MakeShared<FJsonObject>();
-        Root->SetNumberField(TEXT("protocol_version"), FPayloadCapabilities::ProtocolVersion);
+        Root->SetNumberField(TEXT("protocol_version"), ProtocolVersion);
         Root->SetBoolField(TEXT("success"), Result.IsOk());
         Root->SetStringField(TEXT("error_code"), ErrorName(Result.Code));
         Root->SetStringField(TEXT("message"), Result.IsOk() ? FString() :

@@ -2,9 +2,9 @@
 
 #include "Beiming/BeimingPayload.h"
 
-#include "Payload/PayloadRuntimeState.h"
-#include "Payload/PayloadSlots.h"
-#include "Payload/PayloadDeviceCatalog.h"
+#include "Payload/Runtime/PayloadRuntimeState.h"
+#include "Payload/Registry/PayloadSlots.h"
+#include "Payload/Registry/PayloadDeviceCatalog.h"
 
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
@@ -51,9 +51,8 @@ namespace
     // 清空槽位（卸下/分离共用）：外设从飞机上消失。
     // 槽位组件本身保持挂接在机体上，仅清网格体/材质/可见性并清除质量覆盖；
     // 相对变换不动（始终是当前机型蓝图同步的挂载位）。
-    void ClearSlot(UStaticMeshComponent* Slot, bool bDetached)
+    void ClearSlotMesh(UStaticMeshComponent* Slot)
     {
-        UPayloadRuntimeState::Release(Slot, bDetached);
         Slot->SetStaticMesh(nullptr);
         Slot->OverrideMaterials.Reset();
         Slot->SetVisibility(false, true);
@@ -71,7 +70,8 @@ bool FBeimingPayload::UnmountSlot(const APawn* Pawn, const FName& SlotName, cons
         Error = FString::Printf(TEXT("Payload slot '%s' has nothing mounted"), *SocketName);
         return false;
     }
-    ClearSlot(Slot, false);
+    UPayloadRuntimeState::Release(Slot);
+    ClearSlotMesh(Slot);
     OnPayloadChanged.Broadcast(); // BEIMING patch: 通知 UI 等订阅方槽位已变化
     return true;
 }
@@ -150,8 +150,14 @@ bool FBeimingPayload::DetachSlot(const APawn* Pawn, const FName& SlotName, const
            *SocketName, *FallenComp->GetStaticMesh()->GetName(), *SpawnXform.GetTranslation().ToCompactString(),
            *UeVelocity.ToCompactString(), FallenComp->IsSimulatingPhysics() ? 1 : 0);
 
+    if (!UPayloadRuntimeState::TransferOnDetach(Slot, FallenComp))
+    {
+        Error = FString::Printf(TEXT("Payload slot '%s' behavior transfer failed"), *SocketName);
+        Fallen->Destroy();
+        return false;
+    }
     // 落体已独立存在, 槽位清空（同卸下: 外设不再属于飞机）
-    ClearSlot(Slot, true);
+    ClearSlotMesh(Slot);
     OnPayloadChanged.Broadcast(); // BEIMING patch: 通知 UI 等订阅方槽位已变化
     return true;
 }
@@ -210,43 +216,6 @@ void FBeimingPayload::InitializeSlots(const APawn* Pawn)
     check(IsInGameThread());
     for (const TCHAR* Name : AirSimPayload::kSlotNames)
         UPayloadRuntimeState::Initialize(FindSlotByName(Pawn, FName(Name)));
-}
-
-void FBeimingPayload::GetSlotSnapshots(const APawn* Pawn, TArray<FPayloadSlotSnapshot>& Out)
-{
-    check(IsInGameThread());
-    Out.Reset(AirSimPayload::kSlotCount);
-    TInlineComponentArray<UStaticMeshComponent*> Components;
-    if (IsValid(Pawn))
-        Pawn->GetComponents(Components);
-    for (const TCHAR* Name : AirSimPayload::kSlotNames)
-    {
-        auto& Status = Out.AddDefaulted_GetRef();
-        Status.SlotName = Name;
-        const FName SlotName(Name);
-        auto** Found = Components.FindByPredicate([&](UStaticMeshComponent* C) {
-            return IsValid(C) && C->GetFName() == SlotName;
-        });
-        if (!Found || !(*Found)->GetStaticMesh())
-            continue;
-        auto* Slot = *Found;
-        const UStaticMesh* Mesh = Slot->GetStaticMesh();
-        const auto* Info = FindPayloadInfo(Mesh);
-        Status.bMounted = true;
-        Status.AssetName = Mesh->GetName();
-        Status.MassKg = AirSimPayload::DeviceMassKg(Info);
-        Status.Type = Info ? Info->type : TEXT("unknown");
-        if (Info)
-        {
-            Status.DeviceId = Info->device_id;
-            Status.DisplayName = Info->display_name;
-        }
-        if (const auto* Runtime = UPayloadRuntimeState::FindBySlot(Slot))
-        {
-            Status.InstanceId = Runtime->GetInstanceId();
-            Status.State = Runtime->StateName();
-        }
-    }
 }
 
 void FBeimingPayload::BuildSlotStatusJson(const APawn* Pawn, const FString& VehicleName, std::string& OutJson)

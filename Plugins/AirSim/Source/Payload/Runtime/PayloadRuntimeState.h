@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Payload/Core/PayloadTypes.h"
 #include "Engine/AssetUserData.h"
 #include "Engine/EngineTypes.h"
 #include "PayloadRuntimeState.generated.h"
@@ -10,9 +11,7 @@ class UPayloadDeviceBase;
 class APawn;
 class UStaticMeshComponent;
 
-enum class EPayloadWorkState : uint8 { Idle, Active, Fault };
-
-// Game-thread only. Each mounted slot owns one transient instance, never the shared mesh.
+// Game-thread only. Each live host owns one transient instance, never the shared mesh.
 UCLASS(Transient)
 class AIRSIM_API UPayloadRuntimeState : public UAssetUserData
 {
@@ -21,7 +20,10 @@ public:
     // Read-only. A mesh without a matching live installation has no runtime.
     static const UPayloadRuntimeState* FindBySlot(UStaticMeshComponent* Slot);
     static UPayloadRuntimeState* Initialize(UStaticMeshComponent* Slot, bool bReplace = false);
-    static void Release(UStaticMeshComponent* Slot, bool bDetached = false);
+    // Separation changes the host without ending the device lifetime.
+    static bool TransferOnDetach(UStaticMeshComponent* Slot, UStaticMeshComponent* Body);
+    bool IsDetached() const { return bDetachedHost; }
+    static void Release(UStaticMeshComponent* Slot);
     static UPayloadRuntimeState* Find(const APawn* Pawn, const FGuid& Id);
     UPayloadDeviceBase* GetDevice() const;
     FGuid GetInstanceId() const { return InstanceId; }
@@ -34,6 +36,7 @@ private:
     void OwnerEnded(AActor* Actor, EEndPlayReason::Type Reason);
     UPROPERTY(Transient)
     TObjectPtr<UPayloadDeviceBase> Device;
+    bool bDetachedHost = false;
     FGuid InstanceId;
     TWeakObjectPtr<UStaticMesh> Mesh;
     EPayloadWorkState State = EPayloadWorkState::Idle;

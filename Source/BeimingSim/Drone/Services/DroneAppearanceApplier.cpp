@@ -6,8 +6,8 @@
 
 #include "Vehicles/Multirotor/FlyingPawn.h"
 #include "Beiming/BeimingPayload.h"
-#include "Payload/PayloadRuntimeState.h"
-#include "Payload/PayloadSlots.h" // BEIMING patch: 外设挂载槽位名单 (与 payload RPC 共用真源)
+#include "Payload/Runtime/PayloadRuntimeState.h"
+#include "Payload/Registry/PayloadSlots.h" // BEIMING patch: 外设挂载槽位名单 (与 payload RPC 共用真源)
 
 void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWorld* World)
 {

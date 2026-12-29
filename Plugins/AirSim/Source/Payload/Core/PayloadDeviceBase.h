@@ -1,46 +1,12 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "Misc/TVariant.h"
+#include "Payload/Core/PayloadCapabilities.h"
 #include "PayloadDeviceBase.generated.h"
 
+class APawn;
+class UStaticMeshComponent;
 class UPayloadRuntimeState;
-using FPayloadValue = TVariant<bool, int32, double, FString>;
-using FPayloadValues = TMap<FString, FPayloadValue>;
-
-enum class EPayloadErrorCode : uint8
-{
-    Ok, DeviceNotFound, StaleInstance, UnsupportedProperty, UnsupportedAction,
-    ReadOnlyProperty, InvalidParameter, OutOfRange, DeviceBusy, DeviceFault, InternalError
-};
-
-struct FPayloadResult
-{
-    EPayloadErrorCode Code = EPayloadErrorCode::Ok;
-    FString Field;
-    bool IsOk() const { return Code == EPayloadErrorCode::Ok; }
-};
-
-struct FPayloadPropertyDefinition
-{
-    FPayloadValue DefaultValue; // The variant also defines the required type.
-    TOptional<double> Min;
-    TOptional<double> Max;
-    bool bWritable = true;
-    FString Unit;
-};
-
-struct FPayloadActionDefinition
-{
-    TMap<FString, FPayloadPropertyDefinition> Parameters; // All required.
-};
-
-struct FPayloadCapabilities
-{
-    static constexpr int32 ProtocolVersion = 1;
-    TMap<FString, FPayloadPropertyDefinition> Properties;
-    TMap<FString, FPayloadActionDefinition> Actions;
-};
 
 // Game thread only. The base implementation mounts idle, with no capabilities.
 UCLASS(Transient)
@@ -54,6 +20,15 @@ public:
     FPayloadResult ExecuteAction(const FString& Name, const FPayloadValues& Params = {});
 
 protected:
+    // Host follows the physical device. Slot and vehicle access end at separation.
+    UStaticMeshComponent* GetHostComponent() const;
+    bool IsDetached() const;
+    bool IsMounted() const;
+    UStaticMeshComponent* GetSlotComponent() const;
+    APawn* GetVehiclePawn() const;
+    FGuid GetInstanceId() const;
+    bool SetWorkState(EPayloadWorkState State);
+
     using FAction = TFunction<FPayloadResult(const FPayloadValues&)>;
     // Optional, side-effect-free check of the complete proposed state before committing a batch.
     using FPropertyValidator = TFunction<FPayloadResult(const FPayloadValues&)>;
@@ -62,7 +37,8 @@ protected:
     bool RegisterAction(const FString& Name, const FPayloadActionDefinition& Definition, FAction Handler);
     virtual void OnMounted() {}
     virtual void OnUnmounted() {}
-    virtual void OnDetached() { OnUnmounted(); }
+    // Host has changed. State and resources remain live until final release.
+    virtual void OnDetached() {}
     virtual void OnPropertiesChanged(const FPayloadValues& Changes) {}
     // Device-side updates may also publish read-only telemetry.
     FPayloadResult Publish(const FString& Name, const FPayloadValue& Value);
@@ -71,7 +47,8 @@ protected:
 private:
     friend class UPayloadRuntimeState;
     friend class FPayloadCapabilityTest;
-    bool IsMounted() const;
+    UPayloadRuntimeState* LiveRuntime() const;
+    UPayloadRuntimeState* MountedRuntime() const;
     FPayloadCapabilities Capabilities;
     FPayloadValues Current;
     FPropertyValidator ValidateProperties;
