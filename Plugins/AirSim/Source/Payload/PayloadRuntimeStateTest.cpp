@@ -18,19 +18,20 @@ bool FPayloadLifecycleTest::RunTest(const FString&)
         return false;
     Left->SetStaticMesh(Mesh);
     Right->SetStaticMesh(Mesh);
-    auto* A = Runtime::Resolve(Left);
-    auto* B = Runtime::Resolve(Right);
+    auto* A = Runtime::Initialize(Left);
+    auto* B = Runtime::Initialize(Right);
     if (!A || !B)
         return false;
     TestTrue(TEXT("Independent IDs"), A->GetInstanceId() != B->GetInstanceId());
     A->SetState(EPayloadWorkState::Active);
-    TestTrue(TEXT("Stable reads"), Runtime::Resolve(Left)->GetState() == EPayloadWorkState::Active);
+    TestTrue(TEXT("Stable reads"), Runtime::FindBySlot(Left)->GetState() == EPayloadWorkState::Active);
     TestTrue(TEXT("Right unaffected"), B->GetState() == EPayloadWorkState::Idle);
-    auto* Fresh = Runtime::Resolve(Left, true);
+    auto* Fresh = Runtime::Initialize(Left, true);
     A->SetState(EPayloadWorkState::Fault);
     TestTrue(TEXT("Replacement resets state"), Fresh != A && Fresh->GetState() == EPayloadWorkState::Idle);
+    Runtime::Release(Left);
     Left->SetStaticMesh(nullptr);
-    TestNull(TEXT("Empty"), Runtime::Resolve(Left));
+    TestNull(TEXT("Empty"), Runtime::FindBySlot(Left));
     TestNull(TEXT("Cleared"), Left->GetAssetUserDataOfClass(Runtime::StaticClass()));
     return true;
 }

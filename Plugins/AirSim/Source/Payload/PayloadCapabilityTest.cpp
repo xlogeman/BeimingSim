@@ -1,6 +1,7 @@
 #include "Payload/Core/PayloadDeviceBase.h"
 
 #if WITH_DEV_AUTOMATION_TESTS
+#include "Beiming/BeimingPayload.h"
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
@@ -37,8 +38,35 @@ bool FPayloadCapabilityTest::RunTest(const FString&)
     };
     auto* Left = MakeSlot(0);
     auto* Right = MakeSlot(1);
-    auto* A = Runtime::Resolve(Left);
-    auto* B = Runtime::Resolve(Right);
+    TArray<FPayloadSlotSnapshot> Slots;
+    std::string Json;
+    FBeimingPayload::GetSlotSnapshots(Pawn, Slots);
+    FBeimingPayload::BuildSlotStatusJson(Pawn, TEXT("PX4"), Json);
+    TestNull(TEXT("Reading uninitialized mesh creates no device"), Runtime::FindBySlot(Left));
+    FBeimingPayload::InitializeSlots(Pawn);
+    const auto* A = Runtime::FindBySlot(Left);
+    const auto* B = Runtime::FindBySlot(Right);
+    if (!TestNotNull(TEXT("Initial left"), A) || !TestNotNull(TEXT("Initial right"), B))
+        return false;
+    FBeimingPayload::InitializeSlots(Pawn);
+    FBeimingPayload::GetSlotSnapshots(Pawn, Slots);
+    FBeimingPayload::BuildSlotStatusJson(Pawn, TEXT("PX4"), Json);
+    TSharedPtr<FJsonObject> Status;
+    if (!FJsonSerializer::Deserialize(TJsonReaderFactory<>::Create(UTF8_TO_TCHAR(Json.c_str())), Status)
+        || !Status || Slots.Num() != AirSimPayload::kSlotCount)
+        return false;
+    const auto& Rows = Status->GetArrayField(TEXT("slots"));
+    if (!TestEqual(TEXT("Snapshot count"), Rows.Num(), Slots.Num()))
+        return false;
+    for (int32 Index = 0; Index < Slots.Num(); ++Index)
+    {
+        const auto& Row = Rows[Index]->AsObject();
+        TestEqual(TEXT("Slot order"), Row->GetStringField(TEXT("name")), Slots[Index].SlotName);
+        TestEqual(TEXT("Status state"), Row->GetStringField(TEXT("state")), Slots[Index].State);
+        TestEqual(TEXT("Status ID"), Row->GetStringField(TEXT("instance_id")),
+            Slots[Index].InstanceId.ToString(EGuidFormats::Digits));
+    }
+    TestTrue(TEXT("Stable installation"), Slots[0].InstanceId == A->GetInstanceId());
     auto* Device = A->GetDevice();
     auto* Other = B->GetDevice();
     if (!Device || !Other)
@@ -104,6 +132,16 @@ bool FPayloadCapabilityTest::RunTest(const FString&)
     TestTrue(TEXT("Action schema"), Schema->GetObjectField(TEXT("actions"))->HasField(Action));
     TestTrue(TEXT("Property schema"), Schema->GetObjectField(TEXT("properties"))->HasField(Key));
     Request(Op::Set, TEXT("OK"), R"({"sample":7})");
+    Device->SetPropertyValidator([Key, ReadOnly](const FPayloadValues& Proposed) -> FPayloadResult {
+        if (Proposed.FindChecked(Key).Get<int32>() == 6 && Proposed.FindChecked(ReadOnly).Get<int32>() == 1)
+            return { EPayloadErrorCode::DeviceBusy, Key };
+        return {};
+    });
+    Request(Op::Set, TEXT("OK"), R"({"sample":5})");
+    Request(Op::Set, TEXT("DEVICE_BUSY"), R"({"sample":6})");
+    TestEqual(TEXT("Rejected write unchanged"), Request(Op::Properties, TEXT("OK"))->GetIntegerField(Key), 5);
+    Request(Op::Set, TEXT("OK"), R"({"sample":7})");
+    Request(Op::Set, TEXT("OK"), "{}");
     Request(Op::Set, TEXT("INVALID_PARAMETER"), R"({"sample":1.5})");
     Request(Op::Set, TEXT("INVALID_PARAMETER"), R"({"sample":"3"})");
     Request(Op::Set, TEXT("INVALID_PARAMETER"), "[]");
@@ -117,10 +155,14 @@ bool FPayloadCapabilityTest::RunTest(const FString&)
     TestEqual(TEXT("Wire action dispatched once"), Calls, 2);
     Runtime::Release(Left, true);
     Request(Op::Properties, TEXT("STALE_INSTANCE"));
+    FBeimingPayload::BuildSlotStatusJson(Pawn, TEXT("PX4"), Json);
+    FBeimingPayload::GetSlotSnapshots(Pawn, Slots);
+    TestTrue(TEXT("Read cannot revive released instance"), !Slots[0].InstanceId.IsValid() &&
+        !Runtime::FindBySlot(Left));
     TestNull(TEXT("Lookup cannot revive detached device"), Runtime::Find(Pawn, Id));
     TestTrue(TEXT("Stale handler"), Device->ExecuteAction(Action).Code == Code::StaleInstance);
     TestTrue(TEXT("Stale read"), Device->GetProperties(Snapshot).Code == Code::StaleInstance && Snapshot.IsEmpty());
-    TestTrue(TEXT("Remount"), Runtime::Resolve(Left)->GetInstanceId() != Id);
+    TestTrue(TEXT("Remount"), Runtime::Initialize(Left)->GetInstanceId() != Id);
     Pawn->OnEndPlay.Broadcast(Pawn, EEndPlayReason::Destroyed);
     TestNull(TEXT("Owner teardown"), B->GetDevice());
     return true;

@@ -23,10 +23,10 @@
 
 外设行为位于 [AirSim 插件的 Payload 目录](../Plugins/AirSim/Source/Payload/)。以下接口只在游戏线程使用。外部调用见[外设 RPC 协议](PayloadProtocol.md)。
 
-1. 挂架完成装配后调用 `UPayloadRuntimeState::Resolve`。每次安装持有一个实例 ID 和独立的 `UPayloadDeviceBase` 对象。没有注册行为的型号使用空能力基类，状态查询不会启动设备。
+1. AirSim 注册实际多旋翼时通过 `AFlyingPawn::initializeForBeginPlay` 调用 `FBeimingPayload::InitializeSlots`，临时机型模板不参与。换装和机型切换在挂架装配后调用 `UPayloadRuntimeState::Initialize`。每次安装持有一个实例 ID 和独立的 `UPayloadDeviceBase` 对象。没有注册行为的型号使用空能力基类，状态查询不会启动设备。
 2. 接入新设备时，在 `FDeviceDefinition` 最后一个字段提供工厂函数，用传入的 Outer 创建新的瞬态行为对象。在 `OnMounted` 中通过 `RegisterProperty` 和 `RegisterAction` 注册能力。注册时只初始化数据和资源，避免触发主动操作。能力描述从注册表生成。
-3. 控制已有实例时使用 `UPayloadRuntimeState::Find(Pawn, Id)` 和 `GetDevice()`，查找失败时停止操作。不要用 `Resolve` 代替查找，它可能创建新实例。设备能力版本为 1，属性类型由默认值确定，支持 bool、int32、double 和 FString。动作参数均必填。
-4. `SetProperties` 整批校验后再更新缓存并调用一次 `OnPropertiesChanged`。设备可用 `Publish` 更新只读遥测值。回调负责把已验证的变更应用到组件，框架不回滚回调产生的外部副作用。
+3. 控制已有实例时使用 `UPayloadRuntimeState::Find(Pawn, Id)` 和 `GetDevice()`，查找失败时停止操作。按槽位读取使用 `FindBySlot`。UI 和 RPC 共用 `FBeimingPayload::GetSlotSnapshots`，只读查询不会补建或释放实例。有网格但没有有效实例时仍为 mounted，instance_id 为空、state 为 none。设备能力版本为 1，属性类型由默认值确定，支持 bool、int32、double 和 FString。动作参数均必填。
+4. `SetProperties` 先检查每项的类型、范围和写权限。可在 `OnMounted` 中用 `SetPropertyValidator` 注册一个无副作用的校验函数，接收合并后的完整属性候选值（包括未修改的只读属性），返回 `FPayloadResult`。拒绝时原值不变，错误码经 RPC 返回。非空批次通过后才更新缓存并调用一次 `OnPropertiesChanged`。空批次直接成功。设备可用 `Publish` 更新只读遥测值。回调负责把已验证的变更应用到组件，框架不回滚回调产生的外部副作用。
 5. 清空或替换挂架网格前调用 `Release`。原实例立即失效，普通卸下和载具 EndPlay 触发 `OnUnmounted`，成功分离触发 `OnDetached`，默认沿用卸下清理。覆盖分离回调时注意释放资源。分离后的静态物体不持有挂架行为。
 
 在 UE 自动化测试中运行 `Beiming.Payload`，覆盖安装生命周期、能力隔离和参数校验。

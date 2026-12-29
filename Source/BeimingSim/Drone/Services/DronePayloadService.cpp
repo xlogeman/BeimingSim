@@ -1,7 +1,6 @@
 #include "Drone/Services/DronePayloadService.h"
 
 #include "Beiming/BeimingPayload.h" // BEIMING patch: 挂载/卸下/分离共享核心
-#include "Payload/PayloadRuntimeState.h"
 #include "Payload/PayloadSlots.h"
 #include "Payload/PayloadDeviceCatalog.h"
 
@@ -28,41 +27,7 @@ void FDronePayloadService::GetPayloadCatalog(TArray<FDronePayloadItem>& OutItems
 
 void FDronePayloadService::GetSlotStatuses(const AFlyingPawn* Pawn, TArray<FDroneSlotStatus>& OutStatuses)
 {
-    OutStatuses.Reset();
-    for (int32 i = 0; i < AirSimPayload::kSlotCount; ++i)
-    {
-        FDroneSlotStatus Status;
-
-        // 复用共享核心的状态拼装规则：直接查槽位组件（与 BuildSlotStatusJson 同判定）
-        TArray<UStaticMeshComponent*> Comps;
-        if (Pawn)
-        {
-            Pawn->GetComponents<UStaticMeshComponent>(Comps);
-        }
-        const FName SlotName(AirSimPayload::kSlotNames[i]);
-        UStaticMeshComponent* Slot = nullptr;
-        for (UStaticMeshComponent* Comp : Comps)
-        {
-            if (Comp->GetFName() == SlotName)
-            {
-                Slot = Comp;
-                break;
-            }
-        }
-
-        const UStaticMesh* Mesh = Slot ? Slot->GetStaticMesh() : nullptr;
-        // 槽位组件恒挂接（卸下/分离只清网格体不解除挂接）：mounted 即"有网格体"
-        Status.bMounted = Mesh != nullptr;
-        Status.AssetName = Mesh ? Mesh->GetName() : FString();
-        Status.MassKg = Status.bMounted
-            ? AirSimPayload::DeviceMassKg(AirSimPayload::FindByMeshName(Status.AssetName)) : 0.f;
-        if (const auto* Runtime = UPayloadRuntimeState::Resolve(Slot))
-        {
-            Status.InstanceId = Runtime->GetInstanceId();
-            Status.State = Runtime->StateName();
-        }
-        OutStatuses.Add(Status);
-    }
+    FBeimingPayload::GetSlotSnapshots(Pawn, OutStatuses);
 }
 
 bool FDronePayloadService::UnmountSlot(const AFlyingPawn* Pawn, int32 SlotIndex, FString& Error)

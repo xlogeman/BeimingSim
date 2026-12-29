@@ -42,7 +42,7 @@
 | `Vehicles/Multirotor/SimModeWorldMultiRotor.cpp` | 7 处 | 混合载具、按 settings 重建传感器 |
 | `UnrealImageCapture.*` / `PIPCamera.*` | 15 处 | 热换装销毁相机 vs RPC 取图的互斥锁（CameraAccessMutex）、相机失活请求回占位错误 |
 | `AirBlueprintLib.h` | 2 处 | InputMapping 纯 append 语义防重复追加（重建多次） |
-| `FlyingPawn.cpp` | 2 处 | 蓝图相机子组件可删除的容错 |
+| `FlyingPawn.cpp` | 2 处 | 蓝图相机子组件可删除的容错；`initializeForBeginPlay` 调用 `InitializeSlots` 为无标记新增 |
 
 ### 2. RPC server 异步安全关停
 
@@ -100,9 +100,9 @@ RaycastLidarData 适配器）暂留原地，待 rpclib 升级后再收拢。
 | `AirLib/include/api/BeimingRpcBinder.hpp` | 自有文件 | 绑定器注册槽声明（AirLib 侧只加声明） |
 | `Beiming/BeimingRpc.cpp`、`AirLib/include/api/RpcLibClientBase.hpp` | 分离接口 | 服务端与 C++ 客户端只使用 `simDetachPayload` 和 `simDetachAllPayloads`。 |
 | `Payload/PayloadSlots.h` | 自有文件 | 挂架名单。旧路径 PayloadSlots.h 保留为转发头。 |
-| `Payload/PayloadRuntimeState.h/.cpp` | 自有文件 | 每个挂架组件独立持有临时运行状态。装入、换装和机型切换重建，清空时移除。游戏线程查询并同步实例 ID 和工作状态。自动化测试见 `PayloadRuntimeStateTest.cpp`。 |
+| `Payload/PayloadRuntimeState.h/.cpp` | 自有文件 | 每个挂架组件独立持有临时运行状态。装入、换装和机型切换重建，清空时移除。`FindBySlot` 仅读取现有实例，游戏侧与 RPC 通过 `GetSlotSnapshots` 共用状态快照。自动化测试见 `PayloadRuntimeStateTest.cpp`。 |
 | `Payload/PayloadDeviceTypes.h`、`Payload/PayloadDeviceCatalog.h` | 自有文件 | 设备定义、可选图标路径和清单。自有 RPC `simGetPayloadStatus(vehicle_name)` 仍返回 JSON 字符串，保留原字段。每个槽位增加 `type`（light/gun/bomb/test）、`device_id`（稳定型号 ID，左右同型号可相同）、`display_name`（UTF-8）。空挂为 none，已挂未登记为 unknown，二者的 ID 和名称都为空串。旧服务端缺字段时按 mounted 区分 unknown 和 none。序列化使用 UE Json 模块。 |
-| `Payload/Core/PayloadDeviceBase.h/.cpp` | 自有文件 | 挂载外设能力基类：OnMounted 注册属性/动作，SetProperties 整批校验、ExecuteAction 必填参数、Publish 只读遥测，能力描述可序列化 |
+| `Payload/Core/PayloadDeviceBase.h/.cpp` | 自有文件 | 挂载外设能力基类：OnMounted 注册属性/动作，SetProperties 整批校验（支持 SetPropertyValidator 检查候选状态）、ExecuteAction 必填参数、Publish 只读遥测，能力描述可序列化 |
 | `Payload/PayloadProtocol.h/.cpp` | 自有文件 | 外设能力 RPC 分发（simGetPayloadCapabilities/simGetPayloadProperties/simSetPayloadProperties/simExecutePayloadAction），JSON v1 协议见 `Docs/PayloadProtocol.md`；WorldSimApi 在游戏线程转调，按实例 ID 查找且不复活失效实例 |
 | `WorldSimApi.*` | 9 处 | getVehicleConfig/resetCameraToSettings（机型同步）、getPayloadStatus/detachPayload/detachAllPayloads/mountPayload（查询/分离/全部分离/挂载）；能力协议 4 个方法为无标记新增（走 PayloadProtocol） |
 | `AirLib/include/api/WorldSimApiBase.hpp` | 4 处 | 上述协议的虚函数声明；能力协议 4 个虚函数为无标记新增（默认实现抛 not supported） |

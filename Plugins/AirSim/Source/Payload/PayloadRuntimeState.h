@@ -18,7 +18,9 @@ class AIRSIM_API UPayloadRuntimeState : public UAssetUserData
 {
     GENERATED_BODY()
 public:
-    static UPayloadRuntimeState* Resolve(UStaticMeshComponent* Slot, bool bReplace = false);
+    // Read-only. A mesh without a matching live installation has no runtime.
+    static const UPayloadRuntimeState* FindBySlot(UStaticMeshComponent* Slot);
+    static UPayloadRuntimeState* Initialize(UStaticMeshComponent* Slot, bool bReplace = false);
     static void Release(UStaticMeshComponent* Slot, bool bDetached = false);
     static UPayloadRuntimeState* Find(const APawn* Pawn, const FGuid& Id);
     UPayloadDeviceBase* GetDevice() const;

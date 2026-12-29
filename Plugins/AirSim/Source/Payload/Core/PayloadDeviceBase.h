@@ -55,6 +55,9 @@ public:
 
 protected:
     using FAction = TFunction<FPayloadResult(const FPayloadValues&)>;
+    // Optional, side-effect-free check of the complete proposed state before committing a batch.
+    using FPropertyValidator = TFunction<FPayloadResult(const FPayloadValues&)>;
+    void SetPropertyValidator(FPropertyValidator Validator) { ValidateProperties = MoveTemp(Validator); }
     bool RegisterProperty(const FString& Name, const FPayloadPropertyDefinition& Definition);
     bool RegisterAction(const FString& Name, const FPayloadActionDefinition& Definition, FAction Handler);
     virtual void OnMounted() {}
@@ -71,5 +74,6 @@ private:
     bool IsMounted() const;
     FPayloadCapabilities Capabilities;
     FPayloadValues Current;
+    FPropertyValidator ValidateProperties;
     TMap<FString, FAction> Handlers;
 };

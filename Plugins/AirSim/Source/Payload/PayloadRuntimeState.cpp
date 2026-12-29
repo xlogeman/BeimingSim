@@ -30,6 +30,15 @@ UPayloadDeviceBase* UPayloadRuntimeState::GetDevice() const
         && Slot->GetAssetUserDataOfClass(StaticClass()) == this ? Device.Get() : nullptr;
 }
 
+const UPayloadRuntimeState* UPayloadRuntimeState::FindBySlot(UStaticMeshComponent* Slot)
+{
+    check(IsInGameThread());
+    if (!IsValid(Slot))
+        return nullptr;
+    const auto* Runtime = Cast<UPayloadRuntimeState>(Slot->GetAssetUserDataOfClass(StaticClass()));
+    return Runtime && Runtime->GetDevice() ? Runtime : nullptr;
+}
+
 UPayloadRuntimeState* UPayloadRuntimeState::Find(const APawn* Pawn, const FGuid& Id)
 {
     check(IsInGameThread());
@@ -77,7 +86,7 @@ void UPayloadRuntimeState::Release(UStaticMeshComponent* Slot, bool bDetached)
     }
 }
 
-UPayloadRuntimeState* UPayloadRuntimeState::Resolve(UStaticMeshComponent* Slot, bool bReplace)
+UPayloadRuntimeState* UPayloadRuntimeState::Initialize(UStaticMeshComponent* Slot, bool bReplace)
 {
     check(IsInGameThread());
     if (!IsValid(Slot) || (Slot->GetOwner() && Slot->GetOwner()->IsActorBeingDestroyed()))

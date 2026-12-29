@@ -155,7 +155,7 @@ void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWor
             LiveSlot->SetStaticMesh(nullptr);
             LiveSlot->SetVisibility(false, true);
         }
-        UPayloadRuntimeState::Resolve(LiveSlot);
+        UPayloadRuntimeState::Initialize(LiveSlot);
     }
 
     Source->Destroy();

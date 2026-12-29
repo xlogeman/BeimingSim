@@ -1,4 +1,5 @@
 #include "FlyingPawn.h"
+#include "Beiming/BeimingPayload.h"
 #include "Components/StaticMeshComponent.h"
 #include "AirBlueprintLib.h"
 #include "common/CommonStructs.hpp"
@@ -17,6 +18,9 @@ void AFlyingPawn::BeginPlay()
 
 void AFlyingPawn::initializeForBeginPlay()
 {
+    // Only the live AirSim vehicle, never temporary appearance templates.
+    FBeimingPayload::InitializeSlots(this);
+
     // BEIMING patch: 蓝图中相机子 Actor 组件可被删除, 组件/子 Actor 缺失时保持 nullptr
     auto bindCamera = [this](APIPCamera*& target, const TCHAR* componentName) {
         target = nullptr;

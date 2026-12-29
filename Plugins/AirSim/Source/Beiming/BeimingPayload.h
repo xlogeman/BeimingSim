@@ -19,6 +19,19 @@
 class APawn;
 class UStaticMesh;
 
+struct FPayloadSlotSnapshot
+{
+    FString SlotName;
+    bool bMounted = false;
+    FString AssetName;
+    float MassKg = 0.f;
+    FString Type = TEXT("none");
+    FString DeviceId;
+    FString DisplayName;
+    FGuid InstanceId;
+    FString State = TEXT("none");
+};
+
 // BEIMING patch: 挂载状态变更广播——任一槽位卸下/分离/装入成功后触发，
 // 供游戏侧 UI（如外设挂载面板）订阅刷新，外部 RPC 改变状态时界面无需重开。
 DECLARE_MULTICAST_DELEGATE(FOnBeimingPayloadChanged);
@@ -52,9 +65,12 @@ struct AIRSIM_API FBeimingPayload
     static bool MountOneSlot(APawn* Pawn, const FName& SlotName, const FString& SocketName,
                              UStaticMesh* NewMesh, const FTransform& RelativeTransform, FString& Error);
 
+    static void InitializeSlots(const APawn* Pawn);
+    static void GetSlotSnapshots(const APawn* Pawn, TArray<FPayloadSlotSnapshot>& Out);
+
     /** 拼装挂载状态 JSON（与 getPayloadStatus 契约一致）：
      *  slots 保留 name/mounted/asset/mass/dropped，追加 type/device_id/display_name/instance_id/state。
      *  mounted = 槽位有网格体（槽位恒挂接）；dropped 恒为 false（保留字段兼容旧客户端）。
-     *  Pawn 为空时输出空 slots 数组。 */
+     *  Pawn 为空时按槽位顺序输出空挂状态。 */
     static void BuildSlotStatusJson(const APawn* Pawn, const FString& VehicleName, std::string& OutJson);
 };

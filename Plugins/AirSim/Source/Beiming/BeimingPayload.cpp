@@ -200,9 +200,53 @@ bool FBeimingPayload::MountOneSlot(APawn* Pawn, const FName& SlotName, const FSt
         Slot->SetMassOverrideInKg(NAME_None, ResolveMeshMass(EffectiveMesh), true);
     }
     Slot->MarkRenderStateDirty();
-    UPayloadRuntimeState::Resolve(Slot);
+    UPayloadRuntimeState::Initialize(Slot);
     OnPayloadChanged.Broadcast(); // BEIMING patch: 通知 UI 等订阅方槽位已变化
     return true;
+}
+
+void FBeimingPayload::InitializeSlots(const APawn* Pawn)
+{
+    check(IsInGameThread());
+    for (const TCHAR* Name : AirSimPayload::kSlotNames)
+        UPayloadRuntimeState::Initialize(FindSlotByName(Pawn, FName(Name)));
+}
+
+void FBeimingPayload::GetSlotSnapshots(const APawn* Pawn, TArray<FPayloadSlotSnapshot>& Out)
+{
+    check(IsInGameThread());
+    Out.Reset(AirSimPayload::kSlotCount);
+    TInlineComponentArray<UStaticMeshComponent*> Components;
+    if (IsValid(Pawn))
+        Pawn->GetComponents(Components);
+    for (const TCHAR* Name : AirSimPayload::kSlotNames)
+    {
+        auto& Status = Out.AddDefaulted_GetRef();
+        Status.SlotName = Name;
+        const FName SlotName(Name);
+        auto** Found = Components.FindByPredicate([&](UStaticMeshComponent* C) {
+            return IsValid(C) && C->GetFName() == SlotName;
+        });
+        if (!Found || !(*Found)->GetStaticMesh())
+            continue;
+        auto* Slot = *Found;
+        const UStaticMesh* Mesh = Slot->GetStaticMesh();
+        const auto* Info = FindPayloadInfo(Mesh);
+        Status.bMounted = true;
+        Status.AssetName = Mesh->GetName();
+        Status.MassKg = AirSimPayload::DeviceMassKg(Info);
+        Status.Type = Info ? Info->type : TEXT("unknown");
+        if (Info)
+        {
+            Status.DeviceId = Info->device_id;
+            Status.DisplayName = Info->display_name;
+        }
+        if (const auto* Runtime = UPayloadRuntimeState::FindBySlot(Slot))
+        {
+            Status.InstanceId = Runtime->GetInstanceId();
+            Status.State = Runtime->StateName();
+        }
+    }
 }
 
 void FBeimingPayload::BuildSlotStatusJson(const APawn* Pawn, const FString& VehicleName, std::string& OutJson)
@@ -212,28 +256,21 @@ void FBeimingPayload::BuildSlotStatusJson(const APawn* Pawn, const FString& Vehi
     Writer->WriteObjectStart();
     Writer->WriteValue(TEXT("vehicle"), VehicleName);
     Writer->WriteArrayStart(TEXT("slots"));
-    for (int32 i = 0; i < AirSimPayload::kSlotCount; ++i)
+    TArray<FPayloadSlotSnapshot> Slots;
+    GetSlotSnapshots(Pawn, Slots);
+    for (const auto& Slot : Slots)
     {
-        const FName slot_name = FName(AirSimPayload::kSlotNames[i]);
-        UStaticMeshComponent* slot = FindSlotByName(Pawn, slot_name);
-
-        const UStaticMesh* mesh = slot ? slot->GetStaticMesh() : nullptr;
-        // 槽位组件恒挂接: mounted 即"有网格体"; 卸下/分离后网格体清空 → 空挂。
-        const bool mounted = mesh != nullptr;
-        const auto* Info = FindPayloadInfo(mesh);
-        const float mass = mounted ? AirSimPayload::DeviceMassKg(Info) : 0.0f;
         Writer->WriteObjectStart();
-        Writer->WriteValue(TEXT("name"), FString(AirSimPayload::kSlotNames[i]));
-        Writer->WriteValue(TEXT("mounted"), mounted);
-        Writer->WriteValue(TEXT("asset"), mesh ? mesh->GetName() : FString());
-        Writer->WriteValue(TEXT("mass"), mass);
+        Writer->WriteValue(TEXT("name"), Slot.SlotName);
+        Writer->WriteValue(TEXT("mounted"), Slot.bMounted);
+        Writer->WriteValue(TEXT("asset"), Slot.AssetName);
+        Writer->WriteValue(TEXT("mass"), Slot.MassKg);
         Writer->WriteValue(TEXT("dropped"), false);
-        Writer->WriteValue(TEXT("type"), FString(Info ? Info->type : (mounted ? TEXT("unknown") : TEXT("none"))));
-        Writer->WriteValue(TEXT("device_id"), FString(Info ? Info->device_id : TEXT("")));
-        Writer->WriteValue(TEXT("display_name"), FString(Info ? Info->display_name : TEXT("")));
-        const auto* Runtime = UPayloadRuntimeState::Resolve(slot);
-        Writer->WriteValue(TEXT("instance_id"), Runtime ? Runtime->GetInstanceId().ToString(EGuidFormats::Digits) : FString());
-        Writer->WriteValue(TEXT("state"), FString(Runtime ? Runtime->StateName() : TEXT("none")));
+        Writer->WriteValue(TEXT("type"), Slot.Type);
+        Writer->WriteValue(TEXT("device_id"), Slot.DeviceId);
+        Writer->WriteValue(TEXT("display_name"), Slot.DisplayName);
+        Writer->WriteValue(TEXT("instance_id"), Slot.InstanceId.IsValid() ? Slot.InstanceId.ToString(EGuidFormats::Digits) : FString());
+        Writer->WriteValue(TEXT("state"), Slot.State);
         Writer->WriteObjectEnd();
     }
     Writer->WriteArrayEnd();

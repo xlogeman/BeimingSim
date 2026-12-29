@@ -97,6 +97,14 @@ FPayloadResult UPayloadDeviceBase::SetProperties(const FPayloadValues& Changes)
     }
     if (!Changes.IsEmpty())
     {
+        if (ValidateProperties)
+        {
+            FPayloadValues Proposed = Current;
+            Proposed.Append(Changes);
+            const auto Result = ValidateProperties(Proposed);
+            if (!Result.IsOk())
+                return Result;
+        }
         Current.Append(Changes);
         OnPropertiesChanged(Changes);
     }

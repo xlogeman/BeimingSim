@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
+#include "Beiming/BeimingPayload.h"
 
 class AFlyingPawn;
 class UStaticMesh;
@@ -25,14 +26,7 @@ public:
     };
 
     /** 单挂载槽位状态（与 getPayloadStatus 契约一致） */
-    struct FDroneSlotStatus
-    {
-        bool bMounted = false;   // 已挂载（槽位有网格体；卸下/分离后即空挂）
-        FString AssetName;
-        FGuid InstanceId;
-        FString State = TEXT("none");
-        float MassKg = 0.f;
-    };
+    using FDroneSlotStatus = FPayloadSlotSnapshot;
 
     /** 可装外设清单（UI 展示用） */
     static void GetPayloadCatalog(TArray<FDronePayloadItem>& OutItems);
