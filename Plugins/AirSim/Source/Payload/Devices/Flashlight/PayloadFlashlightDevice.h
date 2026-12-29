@@ -15,7 +15,10 @@ protected:
     virtual void OnDetached() override;
     virtual void OnUnmounted() override;
 
+    virtual void OnPropertiesChanged(const FPayloadValues& Changes) override;
+
 private:
+    void ApplySettings();
     void BindLight();
     void ReleaseLight();
 

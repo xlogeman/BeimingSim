@@ -6,6 +6,27 @@
 
 void UPayloadFlashlightDevice::OnMounted()
 {
+    FPayloadPropertyDefinition Switch;
+    Switch.DefaultValue.Set<bool>(true);
+    RegisterProperty(TEXT("enabled"), Switch);
+    auto AddNumber = [this](const TCHAR* Name, double Initial, double Min, double Max, const TCHAR* Unit)
+    {
+        FPayloadPropertyDefinition Def;
+        Def.DefaultValue.Set<double>(Initial);
+        Def.Min = Min;
+        Def.Max = Max;
+        Def.Unit = Unit;
+        RegisterProperty(Name, Def);
+    };
+    AddNumber(TEXT("intensity"), 3000., 0., 10000., TEXT("lm"));
+    AddNumber(TEXT("outer_cone_angle"), 16., 1., 80., TEXT("deg"));
+    AddNumber(TEXT("temperature"), 5500., 1000., 12000., TEXT("K"));
+    SetPropertyValidator([this](const FPayloadValues&) -> FPayloadResult
+    {
+        if (!IsValid(Light) || !Light->IsRegistered())
+            return { EPayloadErrorCode::DeviceFault, {} };
+        return {};
+    });
     BindLight();
 }
 
@@ -44,14 +65,30 @@ void UPayloadFlashlightDevice::BindLight()
     Light->SetMobility(EComponentMobility::Movable);
     Light->SetupAttachment(Host, Socket);
     Light->SetIntensityUnits(ELightUnits::Lumens);
-    Light->SetIntensity(3000.f);
     Light->SetAttenuationRadius(10000.f);
-    Light->SetInnerConeAngle(8.f);
-    Light->SetOuterConeAngle(16.f);
     Light->SetUseTemperature(true);
-    Light->SetTemperature(5500.f);
     Light->SetCastShadows(true);
-    Light->SetVisibility(true);
+    ApplySettings();
     Light->RegisterComponent();
-    SetWorkState(Light->IsRegistered() ? EPayloadWorkState::Active : EPayloadWorkState::Fault);
+    if (!Light->IsRegistered())
+        SetWorkState(EPayloadWorkState::Fault);
+}
+
+void UPayloadFlashlightDevice::OnPropertiesChanged(const FPayloadValues&)
+{
+    ApplySettings();
+}
+
+void UPayloadFlashlightDevice::ApplySettings()
+{
+    // 首次挂载、参数修改和分离后重建都使用同一份已校验的属性。
+    const auto& Settings = Values();
+    const bool bEnabled = Settings.FindChecked(TEXT("enabled")).Get<bool>();
+    const float Angle = static_cast<float>(Settings.FindChecked(TEXT("outer_cone_angle")).Get<double>());
+    Light->SetOuterConeAngle(Angle);
+    Light->SetInnerConeAngle(Angle * 0.5f);
+    Light->SetIntensity(static_cast<float>(Settings.FindChecked(TEXT("intensity")).Get<double>()));
+    Light->SetTemperature(static_cast<float>(Settings.FindChecked(TEXT("temperature")).Get<double>()));
+    Light->SetVisibility(bEnabled);
+    SetWorkState(bEnabled ? EPayloadWorkState::Active : EPayloadWorkState::Idle);
 }
