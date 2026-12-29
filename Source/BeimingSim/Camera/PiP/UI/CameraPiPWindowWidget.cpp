@@ -4,7 +4,6 @@
 #include "Brushes/SlateRoundedBoxBrush.h"
 #include "Blueprint/WidgetTree.h"
 #include "Components/Button.h"
-#include "Components/ButtonSlot.h"
 #include "Components/CanvasPanel.h"
 #include "Components/CanvasPanelSlot.h"
 #include "Components/Border.h"
@@ -81,17 +80,7 @@ void UCameraPiPWindowWidget::SetupWindow(const FPiPCameraEntry& InEntry,
     TitleSlot->SetVerticalAlignment(VAlign_Center);
     TitleSlot->SetPadding(FMargin(4, 0, 8, 0));
 
-    UButton* CloseBtn = WidgetTree->ConstructWidget<UButton>(UButton::StaticClass());
-    CloseBtn->SetStyle(MakeButtonStyle(false, true));
-    CloseBtn->SetCursor(EMouseCursor::Hand);
-    UTextBlock* CloseLabel = MakeLabel(WidgetTree, TEXT("✕"), 13, FLinearColor::White, true);
-    CloseBtn->AddChild(CloseLabel);
-    if (UButtonSlot* CloseContent = Cast<UButtonSlot>(CloseLabel->Slot))
-    {
-        CloseContent->SetPadding(FMargin(0.f));
-        CloseContent->SetHorizontalAlignment(HAlign_Fill);
-        CloseContent->SetVerticalAlignment(VAlign_Fill);
-    }
+    UButton* CloseBtn = MakeCloseButton(WidgetTree);
     CloseBtn->OnClicked.AddDynamic(this, &UCameraPiPWindowWidget::HandleCloseClicked);
     TitleRow->AddChildToHorizontalBox(CloseBtn)->SetVerticalAlignment(VAlign_Center);
     Layout->AddChildToVerticalBox(TitleRow)->SetPadding(FMargin(0, 0, 0, 6));

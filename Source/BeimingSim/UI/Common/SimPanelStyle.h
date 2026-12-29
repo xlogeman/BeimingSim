@@ -136,20 +136,21 @@ namespace SimPanelStyle
         return Btn;
     }
 
-    /** 分区标题行：强调色竖条 + 标题 */
+    /** 监控画面和侧栏标题共用的矩形关闭按钮。 */
     inline UButton* MakeCloseButton(UWidgetTree* Tree)
     {
-        auto* Button = MakeButton(Tree, TEXT("×"));
-        FButtonStyle Style;
-        Style.SetNormal(FSlateRoundedBoxBrush(DangerBg, 16.f));
-        Style.SetHovered(FSlateRoundedBoxBrush(DangerHoverBg, 16.f));
-        Style.SetPressed(FSlateRoundedBoxBrush(DangerPressBg, 16.f));
-        Style.SetNormalPadding(FMargin(0));
-        Style.SetPressedPadding(FMargin(0, 1, 0, 0));
-        Button->SetStyle(Style);
-        Button->SetToolTipText(FText::FromString(TEXT("关闭")));
-        CastChecked<UTextBlock>(Button->GetContent())->SetFont(FCoreStyle::GetDefaultFontStyle("Bold", 18));
-        return Button;
+        UButton* CloseBtn = Tree->ConstructWidget<UButton>(UButton::StaticClass());
+        CloseBtn->SetStyle(MakeButtonStyle(false, true));
+        CloseBtn->SetCursor(EMouseCursor::Hand);
+        UTextBlock* CloseLabel = MakeLabel(Tree, TEXT("✕"), 13, FLinearColor::White, true);
+        CloseBtn->AddChild(CloseLabel);
+        if (UButtonSlot* CloseContent = Cast<UButtonSlot>(CloseLabel->Slot))
+        {
+            CloseContent->SetPadding(FMargin(0.f));
+            CloseContent->SetHorizontalAlignment(HAlign_Fill);
+            CloseContent->SetVerticalAlignment(VAlign_Fill);
+        }
+        return CloseBtn;
     }
 
     inline UButton* AddClosableHeader(UWidgetTree* Tree, UVerticalBox* Parent, UWidget* Title, FMargin Padding)
@@ -161,11 +162,8 @@ namespace SimPanelStyle
         TitleSlot->SetVerticalAlignment(VAlign_Center);
         TitleSlot->SetPadding(FMargin(0, 0, 8, 0));
         auto* Button = MakeCloseButton(Tree);
-        auto* Size = Tree->ConstructWidget<USizeBox>();
-        Size->SetWidthOverride(32);
-        Size->SetHeightOverride(32);
-        Size->SetContent(Button);
-        Row->AddChildToHorizontalBox(Size)->SetVerticalAlignment(VAlign_Center);
+        Button->SetToolTipText(FText::FromString(TEXT("关闭")));
+        Row->AddChildToHorizontalBox(Button)->SetVerticalAlignment(VAlign_Center);
         return Button;
     }
 
