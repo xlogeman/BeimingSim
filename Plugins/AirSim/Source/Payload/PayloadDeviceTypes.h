@@ -2,6 +2,8 @@
 
 #include "CoreMinimal.h"
 
+class UPayloadDeviceBase;
+
 namespace AirSimPayload
 {
     struct FDeviceDefinition
@@ -13,5 +15,6 @@ namespace AirSimPayload
         const TCHAR* type;
         const TCHAR* device_id;
         const TCHAR* asset_path;   // /Game/... 资产路径, 空串 = 不进可装清单
+        UPayloadDeviceBase* (*CreateBehavior)(UObject* Outer) = nullptr;
     };
 }

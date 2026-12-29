@@ -1,0 +1,126 @@
+#include "Payload/Core/PayloadDeviceBase.h"
+#include "Payload/PayloadRuntimeState.h"
+
+namespace
+{
+    using ECode = EPayloadErrorCode;
+
+    ECode CheckValue(const FPayloadPropertyDefinition& Def, const FPayloadValue& Value)
+    {
+        if (Value.GetIndex() != Def.DefaultValue.GetIndex())
+            return ECode::InvalidParameter;
+        if (!Value.IsType<double>() && !Value.IsType<int32>())
+            return (Def.Min || Def.Max) ? ECode::InvalidParameter : ECode::Ok;
+        const double Number = Value.IsType<double>() ? Value.Get<double>() : Value.Get<int32>();
+        if (!FMath::IsFinite(Number) || (Def.Min && !FMath::IsFinite(*Def.Min)) ||
+            (Def.Max && !FMath::IsFinite(*Def.Max)))
+            return ECode::InvalidParameter;
+        return (Def.Min && Number < *Def.Min) || (Def.Max && Number > *Def.Max)
+            ? ECode::OutOfRange : ECode::Ok;
+    }
+}
+
+bool UPayloadDeviceBase::IsMounted() const
+{
+    check(IsInGameThread());
+    auto* Runtime = Cast<UPayloadRuntimeState>(GetOuter());
+    return Runtime && Runtime->GetDevice() == this;
+}
+
+bool UPayloadDeviceBase::RegisterProperty(const FString& Name, const FPayloadPropertyDefinition& Def)
+{
+    if (!IsMounted() || Name.IsEmpty() || Capabilities.Properties.Contains(Name) ||
+        CheckValue(Def, Def.DefaultValue) != ECode::Ok)
+        return false;
+    Capabilities.Properties.Add(Name, Def);
+    Current.Add(Name, Def.DefaultValue);
+    return true;
+}
+
+bool UPayloadDeviceBase::RegisterAction(const FString& Name, const FPayloadActionDefinition& Def, FAction Handler)
+{
+    if (!IsMounted() || Name.IsEmpty() || !Handler || Handlers.Contains(Name))
+        return false;
+    for (const auto& Param : Def.Parameters)
+        if (Param.Key.IsEmpty() || CheckValue(Param.Value, Param.Value.DefaultValue) != ECode::Ok)
+            return false;
+    Capabilities.Actions.Add(Name, Def);
+    Handlers.Add(Name, MoveTemp(Handler));
+    return true;
+}
+
+FPayloadResult UPayloadDeviceBase::GetCapabilities(FPayloadCapabilities& Out) const
+{
+    Out = {};
+    if (!IsMounted())
+        return { ECode::StaleInstance, {} };
+    Out = Capabilities;
+    return {};
+}
+
+FPayloadResult UPayloadDeviceBase::GetProperties(FPayloadValues& Out) const
+{
+    Out.Reset();
+    if (!IsMounted())
+        return { ECode::StaleInstance, {} };
+    Out = Current;
+    return {};
+}
+
+FPayloadResult UPayloadDeviceBase::Publish(const FString& Name, const FPayloadValue& Value)
+{
+    if (!IsMounted())
+        return { ECode::StaleInstance, Name };
+    const auto* Def = Capabilities.Properties.Find(Name);
+    if (!Def)
+        return { ECode::UnsupportedProperty, Name };
+    const auto Code = CheckValue(*Def, Value);
+    if (Code == ECode::Ok)
+        Current.FindChecked(Name) = Value;
+    return { Code, Name };
+}
+
+FPayloadResult UPayloadDeviceBase::SetProperties(const FPayloadValues& Changes)
+{
+    if (!IsMounted())
+        return { ECode::StaleInstance, {} };
+    for (const auto& Item : Changes)
+    {
+        const auto* Def = Capabilities.Properties.Find(Item.Key);
+        if (!Def)
+            return { ECode::UnsupportedProperty, Item.Key };
+        if (!Def->bWritable)
+            return { ECode::ReadOnlyProperty, Item.Key };
+        const auto Code = CheckValue(*Def, Item.Value);
+        if (Code != ECode::Ok)
+            return { Code, Item.Key };
+    }
+    if (!Changes.IsEmpty())
+    {
+        Current.Append(Changes);
+        OnPropertiesChanged(Changes);
+    }
+    return {};
+}
+
+FPayloadResult UPayloadDeviceBase::ExecuteAction(const FString& Name, const FPayloadValues& Params)
+{
+    if (!IsMounted())
+        return { ECode::StaleInstance, Name };
+    const auto* Handler = Handlers.Find(Name);
+    if (!Handler)
+        return { ECode::UnsupportedAction, Name };
+    const auto& Spec = Capabilities.Actions.FindChecked(Name).Parameters;
+    if (Params.Num() != Spec.Num())
+        return { ECode::InvalidParameter, Name };
+    for (const auto& Item : Params)
+    {
+        const auto* Def = Spec.Find(Item.Key);
+        if (!Def)
+            return { ECode::InvalidParameter, Item.Key };
+        const auto Code = CheckValue(*Def, Item.Value);
+        if (Code != ECode::Ok)
+            return { Code, Item.Key };
+    }
+    return (*Handler)(Params);
+}

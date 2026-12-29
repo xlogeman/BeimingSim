@@ -138,6 +138,7 @@ void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWor
                 FAttachmentTransformRules::KeepRelativeTransform);
         }
 
+        UPayloadRuntimeState::Release(LiveSlot);
         if (SourceSlot)
         {
             // 相对变换无条件复制（含空槽）: 槽位三机型共用同一 Pawn 组件,
@@ -154,7 +155,7 @@ void FDroneAppearanceApplier::Apply(AFlyingPawn* Pawn, UClass* SourceClass, UWor
             LiveSlot->SetStaticMesh(nullptr);
             LiveSlot->SetVisibility(false, true);
         }
-        UPayloadRuntimeState::Resolve(LiveSlot, true);
+        UPayloadRuntimeState::Resolve(LiveSlot);
     }
 
     Source->Destroy();

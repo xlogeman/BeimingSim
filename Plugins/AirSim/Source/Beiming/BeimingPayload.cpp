@@ -51,10 +51,10 @@ namespace
     // 清空槽位（卸下/分离共用）：外设从飞机上消失。
     // 槽位组件本身保持挂接在机体上，仅清网格体/材质/可见性并清除质量覆盖；
     // 相对变换不动（始终是当前机型蓝图同步的挂载位）。
-    void ClearSlot(UStaticMeshComponent* Slot)
+    void ClearSlot(UStaticMeshComponent* Slot, bool bDetached)
     {
+        UPayloadRuntimeState::Release(Slot, bDetached);
         Slot->SetStaticMesh(nullptr);
-        UPayloadRuntimeState::Resolve(Slot);
         Slot->OverrideMaterials.Reset();
         Slot->SetVisibility(false, true);
         Slot->SetMassOverrideInKg(NAME_None, 1.0f, false); // 清除质量覆盖
@@ -71,7 +71,7 @@ bool FBeimingPayload::UnmountSlot(const APawn* Pawn, const FName& SlotName, cons
         Error = FString::Printf(TEXT("Payload slot '%s' has nothing mounted"), *SocketName);
         return false;
     }
-    ClearSlot(Slot);
+    ClearSlot(Slot, false);
     OnPayloadChanged.Broadcast(); // BEIMING patch: 通知 UI 等订阅方槽位已变化
     return true;
 }
@@ -151,7 +151,7 @@ bool FBeimingPayload::DetachSlot(const APawn* Pawn, const FName& SlotName, const
            *UeVelocity.ToCompactString(), FallenComp->IsSimulatingPhysics() ? 1 : 0);
 
     // 落体已独立存在, 槽位清空（同卸下: 外设不再属于飞机）
-    ClearSlot(Slot);
+    ClearSlot(Slot, true);
     OnPayloadChanged.Broadcast(); // BEIMING patch: 通知 UI 等订阅方槽位已变化
     return true;
 }
@@ -188,8 +188,9 @@ bool FBeimingPayload::MountOneSlot(APawn* Pawn, const FName& SlotName, const FSt
     // 装入永远是重新生成语义: 绝不回收卸下/抛出的旧实体。
     // NewMesh 为 nullptr 时保留槽位当前网格体（防御性容错, 调用方正常都传显式网格体）。
     UStaticMesh* EffectiveMesh = NewMesh ? NewMesh : Slot->GetStaticMesh().Get();
+    if (NewMesh)
+        UPayloadRuntimeState::Release(Slot);
     Slot->SetStaticMesh(EffectiveMesh);
-    UPayloadRuntimeState::Resolve(Slot, NewMesh != nullptr);
     Slot->OverrideMaterials.Reset();
     Slot->SetVisibility(EffectiveMesh != nullptr, true);
     Slot->SetHiddenInGame(false, true); // 防御: 与分离路径一致, 排除运行期被隐藏
@@ -199,6 +200,7 @@ bool FBeimingPayload::MountOneSlot(APawn* Pawn, const FName& SlotName, const FSt
         Slot->SetMassOverrideInKg(NAME_None, ResolveMeshMass(EffectiveMesh), true);
     }
     Slot->MarkRenderStateDirty();
+    UPayloadRuntimeState::Resolve(Slot);
     OnPayloadChanged.Broadcast(); // BEIMING patch: 通知 UI 等订阅方槽位已变化
     return true;
 }
