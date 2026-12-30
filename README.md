@@ -38,6 +38,8 @@
 
 ## 无人机外设资产
 
+新增设备请参阅[外设接入规范](Docs/PayloadIntegration.md)，其中包含两端注册步骤、手电筒示例和验收清单。
+
 外设统一放在 `Content/Payload/`，随 Content 单独同步。通用资源放在 `Common/`，其他模型按类别和设备名分目录，例如 `Lighting/Flashlight/`、`Gun/Ak47/` 和 `Bomb/Boy/`。模型、材质和贴图分别使用 `_Mesh`、`_Mat` 和 `_Texture` 后缀。
 
 挂载面板的可选清单在 `Plugins/AirSim/Source/Payload/Registry/PayloadDeviceCatalog.cpp` 中登记。外部客户端调用 `simMountPayload` 时使用 UE 对象路径，测试载荷为 `/Game/Payload/Common/default.default`。
