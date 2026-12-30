@@ -43,8 +43,8 @@ bool FPayloadFlashlightTest::RunTest(const FString&)
     auto* Lamp = Slot->GetOwner()->FindComponentByClass<USpotLightComponent>();
     if (!State || !TestNotNull(TEXT("Mounted light"), Lamp))
         return false;
-    TestTrue(TEXT("Active"), State->GetState() == EPayloadWorkState::Active);
-    TestTrue(TEXT("Visible"), Lamp->IsRegistered() && Lamp->IsVisible());
+    TestTrue(TEXT("Idle on mount"), State->GetState() == EPayloadWorkState::Idle);
+    TestTrue(TEXT("Hidden on mount"), Lamp->IsRegistered() && !Lamp->IsVisible());
     Slot->SetWorldRotation(FRotator(20, 35, 0));
     TestTrue(TEXT("Follows socket"), Lamp->GetComponentTransform().EqualsNoScale(Slot->GetSocketTransform(Socket)));
     using Op = EPayloadOperation;
@@ -59,6 +59,7 @@ bool FPayloadFlashlightTest::RunTest(const FString&)
         TestEqual(TEXT("RPC code"), Reply->GetStringField(TEXT("error_code")), FString(Expected));
         return Reply->GetObjectField(TEXT("data")).ToSharedRef();
     };
+    TestFalse(TEXT("Off by default"), Request(Op::Properties, "", TEXT("OK"))->GetBoolField(TEXT("enabled")));
     const auto Caps = Request(Op::Capabilities, "", TEXT("OK"));
     TestEqual(TEXT("Four properties"), Caps->GetObjectField(TEXT("properties"))->Values.Num(), 4);
     Request(Op::Set, R"({"enabled":false,"intensity":1200,"outer_cone_angle":24,"temperature":4200})", TEXT("OK"));

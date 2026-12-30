@@ -7,7 +7,7 @@
 void UPayloadFlashlightDevice::OnMounted()
 {
     FPayloadPropertyDefinition Switch;
-    Switch.DefaultValue.Set<bool>(true);
+    Switch.DefaultValue.Set<bool>(false);
     RegisterProperty(TEXT("enabled"), Switch);
     auto AddNumber = [this](const TCHAR* Name, double Initial, double Min, double Max, const TCHAR* Unit)
     {
