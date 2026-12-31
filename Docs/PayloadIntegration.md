@@ -28,6 +28,8 @@
 
 显示名、槽位名和型号都不能代替实例 ID 写属性。换装、分离或重建后重新查询槽位。遇到 `STALE_INSTANCE` 时丢弃旧请求，不向新实例重放。分离接口按槽位寻址，和属性操作分开处理。
 
+枪械类别 `gun` 对应 `UPayloadGunDevice` 和 `GunPanel`。型号 `ak47` 由 `CreateAk47` 创建 `UPayloadAk47Device`，地面站优先匹配 `Ak47Panel`。当前沿用公共挂载和分离逻辑，无专属属性或动作，不订阅属性。
+
 通用灯具只提供开关和亮度，分别由 `SwitchAccess` 和 `Intensity.Access` 控制。默认 `Writable` 可写，`ReadOnly` 只读，`Unsupported` 不注册并使用固定值。类别 `light` 自动订阅并使用 `LightPanel`。手电筒型号 `flashlight` 使用 `FlashlightPanel`，额外提供光锥角和色温。
 
 UE 声明属性名、类型、默认值、单位、范围和可写性。地面站定义中文标签、布局、交互步长和显示格式。默认值用于描述能力，当前值通过属性回读获得。手电筒的 `enabled` 是布尔值，`intensity`、`outer_cone_angle`、`temperature` 是数值，具体边界从能力声明读取。
@@ -70,10 +72,12 @@ DEVICE_PROPERTIES = {'flashlight': True}
 TYPE_PROPERTIES = {'light': True}
 
 # registry.py
+from .devices.ak47 import Ak47Panel
+from .devices.gun import GunPanel
 from .devices.flashlight import FlashlightPanel
 from .devices.light import LightPanel
-DEVICE_PANELS = {'flashlight': FlashlightPanel}
-TYPE_PANELS = {'light': LightPanel}
+DEVICE_PANELS = {'flashlight': FlashlightPanel, 'ak47': Ak47Panel}
+TYPE_PANELS = {'light': LightPanel, 'gun': GunPanel}
 ```
 
 ### 公共层承担的职责

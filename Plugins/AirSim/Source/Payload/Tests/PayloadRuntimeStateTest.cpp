@@ -5,6 +5,7 @@
 #include "Engine/StaticMesh.h"
 #include "Misc/AutomationTest.h"
 #include "Payload/Registry/PayloadDeviceCatalog.h"
+#include "Payload/Devices/Ak47/PayloadAk47Device.h"
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FPayloadLifecycleTest, "Beiming.Payload.Lifecycle",
     EAutomationTestFlags::EditorContext | EAutomationTestFlags::EngineFilter)
@@ -54,6 +55,15 @@ bool FPayloadRegistryTest::RunTest(const FString&)
         Ids.Add(Id);
         TestTrue(TEXT("Positive mass"), DeviceMassKg(&Entry) > 0.f);
     }
+    const auto* Ak47 = FindByMeshName(TEXT("Ak47_Mesh"));
+    if (!TestNotNull(TEXT("AK-47 catalog entry"), Ak47))
+        return false;
+    TestEqual(TEXT("Gun category"), FString(Ak47->type), FString(TEXT("gun")));
+    TestEqual(TEXT("AK-47 model"), FString(Ak47->device_id), FString(TEXT("ak47")));
+    TestTrue(TEXT("AK-47 follows gimbal"), Ak47->follow_gimbal);
+    auto* Device = CreateDevice(GetTransientPackage(), Ak47->mesh_name);
+    TestTrue(TEXT("Gun base"), Device->IsA<UPayloadGunDevice>());
+    TestTrue(TEXT("AK-47 factory"), Device->IsA<UPayloadAk47Device>());
     TestNull(TEXT("Unknown mesh"), FindByMeshName(TEXT("")));
     TestEqual(TEXT("Fallback mass"), DeviceMassKg(nullptr), 1.f);
     return true;
