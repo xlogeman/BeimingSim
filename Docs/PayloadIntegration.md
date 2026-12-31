@@ -28,6 +28,8 @@
 
 显示名、槽位名和型号都不能代替实例 ID 写属性。换装、分离或重建后重新查询槽位。遇到 `STALE_INSTANCE` 时丢弃旧请求，不向新实例重放。分离接口按槽位寻址，和属性操作分开处理。
 
+通用灯具只提供开关和亮度，分别由 `SwitchAccess` 和 `Intensity.Access` 控制。默认 `Writable` 可写，`ReadOnly` 只读，`Unsupported` 不注册并使用固定值。类别 `light` 自动订阅并使用 `LightPanel`。手电筒型号 `flashlight` 使用 `FlashlightPanel`，额外提供光锥角和色温。
+
 UE 声明属性名、类型、默认值、单位、范围和可写性。地面站定义中文标签、布局、交互步长和显示格式。默认值用于描述能力，当前值通过属性回读获得。手电筒的 `enabled` 是布尔值，`intensity`、`outer_cone_angle`、`temperature` 是数值，具体边界从能力声明读取。
 
 ## 3. BeimingSim 实现步骤
@@ -36,7 +38,7 @@ UE 声明属性名、类型、默认值、单位、范围和可写性。地面�
 
 1. 将模型、材质和贴图放入 `Content/Payload/<类别>/<设备>/`，分别使用 `_Mesh`、`_Mat`、`_Texture` 后缀。确认所需 Socket 已保存到模型。Content 单独同步，交付时同时核对资产。
 2. 在 `Registry/PayloadDeviceCatalog.cpp` 按 `FDeviceDefinition` 登记模型名、质量（kg）、显示名、类别、型号、对象路径、行为工厂和是否跟随云台。确保模型名能唯一匹配，按实际设备选择质量和跟随行为。
-3. 有独立行为时，在 `Devices/<设备>/` 派生 `UPayloadDeviceBase`，参考 `Devices/Flashlight/PayloadFlashlightDevice.cpp` 的生命周期实现。工厂本身在目录文件中，使用传入的 Outer 创建临时 UObject。
+3. 普通灯具通过 `UPayloadLightDevice::Create` 传入 `FPayloadLightProfile`。有专属功能的型号派生灯具子类，参考 `Devices/Flashlight/PayloadFlashlightDevice.cpp`。手电筒在 `RegisterModelProperties` 中注册光锥角、色温，在 `ApplyModelSettings` 中将属性应用到灯光组件。挂载、属性更新、分离重建均复用灯具基类流程。
 4. 在游戏线程完成下表中的操作。新增设备通常无需改动 `Runtime/`、`Protocol/` 或 AirLib。若通用协议无法表达需求，先明确兼容性，再同步两端 SDK、协议文档和测试。
 
 | 入口 | 实现要求 |
@@ -65,10 +67,13 @@ UE 声明属性名、类型、默认值、单位、范围和可写性。地面�
 ```python
 # subscriptions.py
 DEVICE_PROPERTIES = {'flashlight': True}
+TYPE_PROPERTIES = {'light': True}
 
 # registry.py
 from .devices.flashlight import FlashlightPanel
+from .devices.light import LightPanel
 DEVICE_PANELS = {'flashlight': FlashlightPanel}
+TYPE_PANELS = {'light': LightPanel}
 ```
 
 ### 公共层承担的职责

@@ -1,27 +1,17 @@
 #pragma once
 
-#include "Payload/Core/PayloadDeviceBase.h"
+#include "Payload/Devices/Light/PayloadLightDevice.h"
 #include "PayloadFlashlightDevice.generated.h"
 
-class USpotLightComponent;
-
 UCLASS(Transient)
-class AIRSIM_API UPayloadFlashlightDevice : public UPayloadDeviceBase
+class AIRSIM_API UPayloadFlashlightDevice : public UPayloadLightDevice
 {
     GENERATED_BODY()
 
+public:
+    UPayloadFlashlightDevice();
+
 protected:
-    virtual void OnMounted() override;
-    virtual void OnDetached() override;
-    virtual void OnUnmounted() override;
-
-    virtual void OnPropertiesChanged(const FPayloadValues& Changes) override;
-
-private:
-    void ApplySettings();
-    void BindLight();
-    void ReleaseLight();
-
-    UPROPERTY(Transient)
-    TObjectPtr<USpotLightComponent> Light;
+    virtual void RegisterModelProperties() override;
+    virtual void ApplyModelSettings(USpotLightComponent& Component) override;
 };
