@@ -3,6 +3,7 @@
 #include "Payload/Core/PayloadDeviceBase.h"
 #include "TimerManager.h"
 #include "Payload/Devices/Gun/PayloadGunVisualRecoil.h"
+#include "Payload/Devices/Gun/PayloadGunBallistics.h"
 #include "PayloadGunDevice.generated.h"
 
 enum class EPayloadFireMode : uint8 { Single, Burst, Hold };
@@ -10,6 +11,7 @@ enum class EPayloadFireMode : uint8 { Single, Burst, Hold };
 struct FPayloadGunProfile
 {
     FGunVisualRecoilProfile VisualRecoil;
+    FGunBallisticProfile Ballistics;
     int32 MagazineSize = 30;      // 弹容，型号差异点之一。
     float SecondsPerRound = 0.1f; // 连射间隔（秒）。
     int32 BurstRounds = 3;        // burst 模式单次点射的弹数。
@@ -42,6 +44,11 @@ protected:
 
 private:
     TWeakObjectPtr<UPayloadGunVisualRecoil> Recoil;
+    // 后坐力是注册组件，被 Owner 强引用即可存活；弹道管理器是普通 UObject，
+    // 必须经 UPROPERTY 强引用挂到设备引用链上，否则 GC 一跑即被回收，
+    // FireRound 静默失效（弹壳不再弹出而枪照常射击）。
+    UPROPERTY(Transient)
+    TObjectPtr<UPayloadGunBallistics> Ballistics = nullptr;
     void StopPresentation();
     FPayloadResult HandleFire();
     FPayloadResult HandleReload();

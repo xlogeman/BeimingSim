@@ -26,6 +26,8 @@ void UPayloadGunDevice::OnMounted()
 {
     Model = GunProfile();
     Recoil = UPayloadGunVisualRecoil::Create(GetSlotComponent(), Model.VisualRecoil);
+    // Profile 未配置弹道资源时返回 nullptr，型号 opt-out，与后坐力同惯例。
+    Ballistics = UPayloadGunBallistics::Create(GetSlotComponent(), Model.Ballistics);
 
     // 弹药为只读遥测：能力声明携带 0..弹容 范围，地面站据此做按钮门控。
     FPayloadPropertyDefinition Ammo;
@@ -114,6 +116,9 @@ void UPayloadGunDevice::StopPresentation()
     if (auto* Visual = Recoil.Get())
         Visual->Remove();
     Recoil.Reset();
+    if (Ballistics)
+        Ballistics->Remove();
+    Ballistics = nullptr;
 }
 
 void UPayloadGunDevice::OnPropertiesChanged(const FPayloadValues& Changes)
@@ -138,6 +143,9 @@ void UPayloadGunDevice::FireOneRound()
     Publish(TEXT("ammo"), Published);
     if (auto* Visual = Recoil.Get())
         Visual->Play();
+    // 弹壳抛出与弹芯飞行：跟着每发走，single/burst/hold 三模式自动全覆盖。
+    if (auto* Visuals = Ballistics.Get())
+        Visuals->FireRound();
     OnFired(RoundsLeft);
 }
 
