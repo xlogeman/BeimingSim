@@ -26,10 +26,10 @@ protected:
             FSoftObjectPath(TEXT("/Game/Payload/Gun/Ak47/Ak47-Case_Mesh.Ak47-Case_Mesh")));
         Profile.Ballistics.BulletMesh = TSoftObjectPtr<UStaticMesh>(
             FSoftObjectPath(TEXT("/Game/Payload/Gun/Ak47/Ak47-Core_Mesh.Ak47-Core_Mesh")));
-        Profile.Ballistics.MuzzleSpeed = 3000.f;
+        Profile.Ballistics.MuzzleSpeed = 7500.f; // 视觉弹速 75m/s（真实弹速 715m/s 视觉上不可追）
         Profile.Ballistics.EjectRight = 35.f;
         Profile.Ballistics.EjectUp = 100.f;
-        Profile.Ballistics.Lifetime = 4.f;
+        Profile.Ballistics.Lifetime = 20.f;
         Profile.Ballistics.Spin = FVector(600.f, 0.f, 0.f);
         return Profile;
     }

@@ -8,6 +8,9 @@ namespace
 {
     const FName SocketCaseName(TEXT("SocketCase"));
     const FName SocketCoreName(TEXT("SocketCore"));
+    // 与 DefaultEngine.ini 的 DetachedPayload 通道对应（同 BeimingPayload
+    // 落体方案）：弹体在此通道上，载具各部件对该通道 Ignore，从而弹体不撞飞机。
+    constexpr ECollisionChannel PayloadChannel = ECC_GameTraceChannel1;
     // 弹壳出膛方向抖动幅度，cm/s，让连射抛壳不至于整齐划一。
     constexpr float EjectJitterCm = 10.f;
 }
@@ -57,7 +60,22 @@ void UPayloadGunBallistics::FireRound()
     if (!IsValid(SlotPtr))
         return;
 
-    // 弹芯：沿 SocketCore 的 X 轴直射，无自旋。方向完全由 socket 旋转决定。
+    // 载具全部部件（含后挂载的插槽网格体）对弹体通道 Ignore：幂等操作，
+    // 每发重刷一次以保证新挂载的外设也被覆盖。方向是"飞机忽略弹体通道"
+    // 而非弹体忽略飞机——物理模拟的逐 Actor 忽略不可靠，通道过滤才是
+    // 刚体接触的正确过滤层。
+    if (auto* Aircraft = SlotPtr->GetOwner())
+    {
+        TInlineComponentArray<UPrimitiveComponent*> AircraftParts;
+        Aircraft->GetComponents<UPrimitiveComponent>(AircraftParts, true);
+        for (UPrimitiveComponent* Part : AircraftParts)
+        {
+            if (IsValid(Part))
+                Part->SetCollisionResponseToChannel(PayloadChannel, ECR_Ignore);
+        }
+    }
+
+    // 弹芯：沿 SocketCore 的 X 轴直射，无自旋，高速走 CCD 防穿透薄地面。
     if (auto* Mesh = BulletMesh.Get())
     {
         if (Profile.MuzzleSpeed > 0.f && SlotPtr->DoesSocketExist(SocketCoreName))
@@ -65,7 +83,7 @@ void UPayloadGunBallistics::FireRound()
             const FTransform Muzzle = SlotPtr->GetSocketTransform(SocketCoreName, RTS_World);
             SpawnProjectile(Mesh, Muzzle,
                 Muzzle.GetRotation().GetForwardVector() * Profile.MuzzleSpeed,
-                FVector::ZeroVector);
+                FVector::ZeroVector, /*bUseCCD=*/true);
         }
     }
 
@@ -81,7 +99,7 @@ void UPayloadGunBallistics::FireRound()
                 Variation.FRandRange(-EjectJitterCm, EjectJitterCm), 0.f);
             SpawnProjectile(Mesh, Port,
                 Orientation.RotateVector(FVector(0.f, Profile.EjectRight, Profile.EjectUp)) + Jitter,
-                Profile.Spin);
+                Profile.Spin, /*bUseCCD=*/false);
         }
     }
 
@@ -89,14 +107,14 @@ void UPayloadGunBallistics::FireRound()
 }
 
 void UPayloadGunBallistics::SpawnProjectile(UStaticMesh* Mesh, const FTransform& SpawnTransform,
-    const FVector& InitialVelocity, const FVector& SpinDegreesPerSecond)
+    const FVector& InitialVelocity, const FVector& SpinDegreesPerSecond, bool bUseCCD)
 {
     auto* SlotPtr = Slot.Get();
     UObject* Owner = SlotPtr ? SlotPtr->GetOwner() : nullptr;
     if (!Owner)
         return;
     if (auto* Projectile = UPayloadGunProjectile::Create(Owner, Mesh, SpawnTransform,
-        InitialVelocity, SpinDegreesPerSecond, Profile.Lifetime))
+        InitialVelocity, SpinDegreesPerSecond, Profile.Lifetime, bUseCCD))
         Alive.Add(Projectile);
 }
 

@@ -22,12 +22,12 @@ struct FGunBallisticProfile
     // 弹壳出膛初速（socket 朝向坐标系的右/上分量）cm/s。
     float EjectRight = 0.f;
     float EjectUp = 0.f;
-    // 单个弹体存活时长（秒），超时自毁。
-    float Lifetime = 4.f;
+    // 单个弹体存活时长（秒），超时自毁。观察期先放宽，实测满意后再收紧。
+    float Lifetime = 20.f;
     // 弹壳自旋角速度 deg/s（弹芯置零）。
     FVector Spin = FVector::ZeroVector;
     // 同时存活弹体上限，超出时 FIFO 销毁最老的。
-    int32 MaxAlive = 64;
+    int32 MaxAlive = 256;
 };
 
 // 渲染层弹道视觉管理器：每发一次生成弹壳 + 弹芯两个瞬态弹体，不进 RPC 协议
@@ -49,7 +49,7 @@ public:
 
 private:
     void SpawnProjectile(UStaticMesh* Mesh, const FTransform& SpawnTransform,
-        const FVector& InitialVelocity, const FVector& SpinDegreesPerSecond);
+        const FVector& InitialVelocity, const FVector& SpinDegreesPerSecond, bool bUseCCD);
     // 清理已自毁的死引用，超出 MaxAlive 时 FIFO 销毁最老的。
     void EnforceAliveLimit();
 
