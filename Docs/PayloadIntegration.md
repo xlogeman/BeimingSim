@@ -12,7 +12,7 @@
 | 仅展示工作状态 | 设备通过 `SetWorkState` 更新状态 | 按需注册面板，在 `update_status` 读取槽位 |
 | 低频只读数据 | 注册只读属性，设备通过 `Publish` 更新 | 开启属性订阅，按需添加展示控件 |
 | 可调参数，例如灯光亮度 | 注册属性并将已提交值应用到组件 | 开启属性订阅，注册专属面板 |
-| 一次性动作，例如拍照 | 注册动作及参数校验 | SDK 已支持动作，地面站尚无通用动作队列 |
+| 一次性动作，例如拍照 | 注册动作及参数校验 | SDK 与地面站均已支持，动作按钮经通用通道请求，service 一次性线程执行 |
 
 属性写入按实例和字段合并，适用于“最后一个值生效”的设置。每次都要执行的操作使用动作接口，超时后先核实结果，避免重复执行。当前地面站正常轮询间隔为 1 秒，写入会提前唤醒查询。视频和高频遥测应单独设计传输与刷新机制。
 
@@ -28,7 +28,7 @@
 
 显示名、槽位名和型号都不能代替实例 ID 写属性。换装、分离或重建后重新查询槽位。遇到 `STALE_INSTANCE` 时丢弃旧请求，不向新实例重放。分离接口按槽位寻址，和属性操作分开处理。
 
-枪械类别 `gun` 对应 `UPayloadGunDevice` 和 `GunPanel`。型号 `ak47` 由 `CreateAk47` 创建 `UPayloadAk47Device`，地面站优先匹配 `Ak47Panel`。当前沿用公共挂载和分离逻辑，无专属属性或动作，不订阅属性。
+枪械类别 `gun` 对应 `UPayloadGunDevice` 和 `GunPanel`。类别公共行为包含无参动作 `fire`/`reload` 与只读属性 `ammo`（0..弹容，AK-47 为 30），型号 `ak47` 由 `CreateAk47` 创建 `UPayloadAk47Device` 并全部继承，地面站优先匹配 `Ak47Panel`。地面站按类别订阅 `ammo` 遥测并显示弹药，提供开火/换弹按钮：空仓时本地禁用开火，绕过 UI 的请求由服务端以 `DEVICE_BUSY` 拒绝。
 
 通用灯具只提供开关和亮度，分别由 `SwitchAccess` 和 `Intensity.Access` 控制。默认 `Writable` 可写，`ReadOnly` 只读，`Unsupported` 不注册并使用固定值。类别 `light` 自动订阅并使用 `LightPanel`。手电筒型号 `flashlight` 使用 `FlashlightPanel`，额外提供光锥角和色温。
 
@@ -63,6 +63,7 @@ UE 声明属性名、类型、默认值、单位、范围和可写性。地面�
 3. 将内容放入 `content`，操作按钮放入 `actions`。槽位负责分离、实例切换和控件销毁。每个实例独立持有编辑状态和定时器。
 4. 用 `update_status(slot)` 同步工作状态，用 `update_properties(properties, capabilities)` 同步属性。查询失败时参数可能为 `None`，禁用受影响的操作，恢复后按回读值刷新。只读字段仍可展示。整数滑杆需要可表示的上下界，缺少边界或需要小数精度时选用合适控件。
 5. 编辑时仅通过 `properties_requested.emit(changes)` 提交变更字段。回填控件时阻断信号，保留正在拖动或待提交的输入。离线时取消待提交操作，`dispose()` 中清理定时器和外部连接。面板内不直接调用 RPC。
+6. 一次性动作在 `actions` 区放按钮，点击后 emit `action_requested(action, params)`，无参动作传空字典。service 一次性线程执行 RPC：业务拒绝经 `PayloadError.error_code` 记日志，传输异常单独报错，无论成败都发收尾信号。按钮在途期间自行禁用，重复点击被忽略，`on_action_finished(action)` 统一释放，`dispose()` 清空在途集合。
 
 手电筒的两处注册如下，新增设备时向相应字典追加条目。
 
@@ -98,7 +99,7 @@ python3 scripts/test_payload_sdk.py -v
 (
   cd ros2_ws/src/flylab_gcs &&
   QT_QPA_PLATFORM=offscreen python3 -m pytest -q \
-    test/test_payload_service.py test/test_payload_panel.py test/test_flashlight_panel.py
+    test/test_payload_service.py test/test_payload_panel.py test/test_flashlight_panel.py test/test_gun_panel.py
 )
 ```
 
