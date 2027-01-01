@@ -9,7 +9,7 @@ enum class EPayloadFireMode : uint8 { Single, Burst, Hold };
 struct FPayloadGunProfile
 {
     int32 MagazineSize = 30;      // 弹容，型号差异点之一。
-    float SecondsPerRound = 0.1f; // 射速：AK-47 约 600 rpm，连射按此间隔逐发。
+    float SecondsPerRound = 0.1f; // 连射间隔（秒）。
     int32 BurstRounds = 3;        // burst 模式单次点射的弹数。
 };
 
@@ -38,6 +38,9 @@ protected:
     FPayloadGunProfile Model{};
 
 private:
+    FPayloadResult HandleFire();
+    FPayloadResult HandleReload();
+
     // 动作处理器共用：返回当前弹药，未挂载或未注册时视为 0。
     int32 CurrentAmmo() const;
     void FireOneRound();

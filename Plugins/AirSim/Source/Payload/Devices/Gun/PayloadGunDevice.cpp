@@ -55,17 +55,7 @@ void UPayloadGunDevice::OnMounted()
 
     RegisterAction(TEXT("fire"), NoParams, [this](const FPayloadValues&) -> FPayloadResult
     {
-        if (bFiring)
-            return { EPayloadErrorCode::DeviceBusy, TEXT("fire") };
-        if (CurrentAmmo() <= 0)
-            return { EPayloadErrorCode::DeviceBusy, TEXT("ammo") };
-        if (FireMode == EPayloadFireMode::Single)
-        {
-            FireOneRound();
-            return {};
-        }
-        StartFiring();
-        return {};
+        return HandleFire();
     });
 
     // 停射幂等：burst 打完后再调、hold 松手事件重复到达均为无害空操作。
@@ -77,14 +67,34 @@ void UPayloadGunDevice::OnMounted()
 
     RegisterAction(TEXT("reload"), NoParams, [this](const FPayloadValues&) -> FPayloadResult
     {
-        StopFiring();  // 换弹前静默停射。
-        // 满弹换弹为无害空操作，直接成功；同步模型，无换弹中状态。
-        FPayloadValue Published;
-        Published.Set<int32>(Model.MagazineSize);
-        Publish(TEXT("ammo"), Published);
-        OnReloaded();
-        return {};
+        return HandleReload();
     });
+}
+
+FPayloadResult UPayloadGunDevice::HandleFire()
+{
+    if (bFiring)
+        return { EPayloadErrorCode::DeviceBusy, TEXT("fire") };
+    if (CurrentAmmo() <= 0)
+        return { EPayloadErrorCode::DeviceBusy, TEXT("ammo") };
+    if (FireMode == EPayloadFireMode::Single)
+    {
+        FireOneRound();
+        return {};
+    }
+    StartFiring();
+    return {};
+}
+
+FPayloadResult UPayloadGunDevice::HandleReload()
+{
+    StopFiring();  // 换弹前静默停射。
+    // 满弹换弹为无害空操作，直接成功；同步模型，无换弹中状态。
+    FPayloadValue Published;
+    Published.Set<int32>(Model.MagazineSize);
+    Publish(TEXT("ammo"), Published);
+    OnReloaded();
+    return {};
 }
 
 void UPayloadGunDevice::OnDetached()

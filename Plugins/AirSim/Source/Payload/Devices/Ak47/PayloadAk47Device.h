@@ -3,10 +3,19 @@
 #include "Payload/Devices/Gun/PayloadGunDevice.h"
 #include "PayloadAk47Device.generated.h"
 
-// AK-47 型号：弹容 30 发即类别默认值，开火/换弹/弹药遥测全部继承枪械
-// 公共行为。后续型号差异（弹容、射速、特效）通过覆盖 GunProfile/OnFired 注入。
+// 型号仅声明参数，动作与遥测继承枪械类别实现。
 UCLASS(Transient)
 class AIRSIM_API UPayloadAk47Device : public UPayloadGunDevice
 {
     GENERATED_BODY()
+
+protected:
+    virtual FPayloadGunProfile GunProfile() const override
+    {
+        FPayloadGunProfile Profile;
+        Profile.MagazineSize = 30;
+        Profile.SecondsPerRound = 0.1f;
+        Profile.BurstRounds = 3;
+        return Profile;
+    }
 };

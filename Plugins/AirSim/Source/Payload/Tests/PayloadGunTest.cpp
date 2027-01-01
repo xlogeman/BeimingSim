@@ -181,7 +181,8 @@ bool FPayloadGunTest::RunTest(const FString&)
         return false;
     Request(Op::Action, TEXT("STALE_INSTANCE"), "{}", "fire");
     Request(Op::Properties, TEXT("STALE_INSTANCE"));
-    TestEqual(TEXT("Ammo preserved across detach"), Ammo(), 30);
+    // 分离后公开查询已失效，直接核对设备保留的内部状态。
+    TestEqual(TEXT("Ammo preserved across detach"), Device->CurrentAmmo(), 30);
     return true;
 }
 #endif
