@@ -59,11 +59,12 @@ bool FPayloadGunTest::RunTest(const FString&)
             ? Snapshot.FindChecked(TEXT("ammo")).Get<int32>() : -1;
     };
 
-    // 能力声明：两个无参动作 + 弹药只读遥测。
+    // 能力声明：开火/停射/换弹动作 + 弹药遥测 + 发射模式属性。
     const auto Caps = Request(Op::Capabilities, TEXT("OK"));
     const auto& Actions = Caps->GetObjectField(TEXT("actions"));
     TestTrue(TEXT("Fire declared"), Actions->HasField(TEXT("fire")));
     TestTrue(TEXT("Reload declared"), Actions->HasField(TEXT("reload")));
+    TestTrue(TEXT("Fire stop declared"), Actions->HasField(TEXT("fire_stop")));
     const auto AmmoSchema = Caps->GetObjectField(TEXT("properties"))->GetObjectField(TEXT("ammo"));
     if (TestNotNull(TEXT("Ammo declared"), AmmoSchema.Get()))
     {
@@ -71,7 +72,25 @@ bool FPayloadGunTest::RunTest(const FString&)
         TestEqual(TEXT("Ammo capacity"), AmmoSchema->GetIntegerField(TEXT("max")), 30);
         TestFalse(TEXT("Ammo read only"), AmmoSchema->GetBoolField(TEXT("writable")));
     }
+    const auto ModeSchema = Caps->GetObjectField(TEXT("properties"))->GetObjectField(TEXT("fire_mode"));
+    if (TestNotNull(TEXT("Fire mode declared"), ModeSchema.Get()))
+    {
+        TestEqual(TEXT("Mode type"), ModeSchema->GetStringField(TEXT("type")), FString(TEXT("string")));
+        TestEqual(TEXT("Mode default"), ModeSchema->GetStringField(TEXT("default")), FString(TEXT("single")));
+        TestTrue(TEXT("Mode writable"), ModeSchema->GetBoolField(TEXT("writable")));
+    }
     TestEqual(TEXT("Ammo starts full"), Ammo(), 30);
+    auto Mode = [&]()
+    {
+        const auto Props = Request(Op::Properties, TEXT("OK"));
+        return Props->GetStringField(TEXT("fire_mode"));
+    };
+    TestEqual(TEXT("Mode starts single"), Mode(), FString(TEXT("single")));
+
+    // 非法模式被设备级校验拒绝，原值保留（含类型错误与白名单外取值）。
+    Request(Op::Set, TEXT("INVALID_PARAMETER"), R"({"fire_mode":"auto"})");
+    Request(Op::Set, TEXT("INVALID_PARAMETER"), R"({"fire_mode":3})");
+    TestEqual(TEXT("Mode unchanged"), Mode(), FString(TEXT("single")));
 
     // 弹药不可写；动作参数必须为空对象；未知动作被拒。
     Request(Op::Set, TEXT("READ_ONLY_PROPERTY"), R"({"ammo":10})");
@@ -95,6 +114,63 @@ bool FPayloadGunTest::RunTest(const FString&)
     Request(Op::Action, TEXT("OK"), "{}", "reload");
     TestEqual(TEXT("Reloaded"), Ammo(), 30);
     Request(Op::Action, TEXT("OK"), "{}", "reload");
+
+    // burst：扳机首响 + 推时两发，共 3 发后自停；循环外推步无副作用。
+    Request(Op::Set, TEXT("OK"), R"({"fire_mode":"burst"})");
+    Request(Op::Action, TEXT("OK"), "{}", "fire");
+    TestEqual(TEXT("Burst first shot"), Ammo(), 29);
+    Device->StepFiring();
+    Device->StepFiring();
+    TestEqual(TEXT("Burst completes"), Ammo(), 27);
+    Device->StepFiring();
+    TestEqual(TEXT("Burst stays stopped"), Ammo(), 27);
+    Request(Op::Action, TEXT("OK"), "{}", "fire_stop");   // 停射幂等
+
+    // 连射中重复触发被拒（DEVICE_BUSY 而非空仓）。
+    Request(Op::Action, TEXT("OK"), "{}", "fire");        // 新一轮点射
+    Request(Op::Action, TEXT("DEVICE_BUSY"), "{}", "fire");
+    Device->StepFiring();
+    Device->StepFiring();
+    TestEqual(TEXT("Second burst done"), Ammo(), 24);
+
+    // 换弹静默停射：补满后循环不再继续。
+    Request(Op::Action, TEXT("OK"), "{}", "fire");
+    TestEqual(TEXT("Burst running"), Ammo(), 23);
+    Request(Op::Action, TEXT("OK"), "{}", "reload");
+    TestEqual(TEXT("Reload refills"), Ammo(), 30);
+    Device->StepFiring();
+    TestEqual(TEXT("Reload stops firing"), Ammo(), 30);
+
+    // 切模式静默停射。
+    Request(Op::Action, TEXT("OK"), "{}", "fire");
+    TestEqual(TEXT("Burst running again"), Ammo(), 29);
+    Request(Op::Set, TEXT("OK"), R"({"fire_mode":"hold"})");
+    Device->StepFiring();
+    TestEqual(TEXT("Mode switch stops firing"), Ammo(), 29);
+
+    // hold：按下即首响，推时连发；停射后推步无副作用，fire_stop 幂等。
+    Request(Op::Action, TEXT("OK"), "{}", "fire");
+    Device->StepFiring();
+    TestEqual(TEXT("Hold firing"), Ammo(), 27);
+    Request(Op::Action, TEXT("OK"), "{}", "fire_stop");
+    Device->StepFiring();
+    TestEqual(TEXT("Hold stopped"), Ammo(), 27);
+    Request(Op::Action, TEXT("OK"), "{}", "fire_stop");
+
+    // burst 在空仓前打不完时自然截断，打空后空仓开火被拒。
+    Request(Op::Set, TEXT("OK"), R"({"fire_mode":"single"})");
+    for (int32 Round = 0; Round < 24; ++Round)
+        Request(Op::Action, TEXT("OK"), "{}", "fire");
+    TestEqual(TEXT("Nearly empty"), Ammo(), 3);
+    Request(Op::Set, TEXT("OK"), R"({"fire_mode":"burst"})");
+    Request(Op::Action, TEXT("OK"), "{}", "fire");        // 2
+    Device->StepFiring();                                 // 1
+    Device->StepFiring();                                 // 0 打空自停
+    Device->StepFiring();                                 // 已停，无副作用
+    TestEqual(TEXT("Burst drains dry"), Ammo(), 0);
+    Request(Op::Action, TEXT("DEVICE_BUSY"), "{}", "fire");
+    Request(Op::Action, TEXT("OK"), "{}", "reload");
+    Request(Op::Set, TEXT("OK"), R"({"fire_mode":"single"})");
 
     // 分离只换宿主：旧实例不可寻址，设备与弹药状态保留。
     auto* Host = World->SpawnActor<AActor>();
