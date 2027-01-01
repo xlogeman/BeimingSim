@@ -25,6 +25,7 @@ namespace
 void UPayloadGunDevice::OnMounted()
 {
     Model = GunProfile();
+    Recoil = UPayloadGunVisualRecoil::Create(GetSlotComponent(), Model.VisualRecoil);
 
     // 弹药为只读遥测：能力声明携带 0..弹容 范围，地面站据此做按钮门控。
     FPayloadPropertyDefinition Ammo;
@@ -97,10 +98,22 @@ FPayloadResult UPayloadGunDevice::HandleReload()
     return {};
 }
 
+void UPayloadGunDevice::OnUnmounted()
+{
+    StopPresentation();
+}
+
 void UPayloadGunDevice::OnDetached()
 {
-    // 分离即视为松开扳机：先停射，其余设备行为照常延续。
+    StopPresentation();
+}
+
+void UPayloadGunDevice::StopPresentation()
+{
     StopFiring();
+    if (auto* Visual = Recoil.Get())
+        Visual->Remove();
+    Recoil.Reset();
 }
 
 void UPayloadGunDevice::OnPropertiesChanged(const FPayloadValues& Changes)
@@ -123,6 +136,8 @@ void UPayloadGunDevice::FireOneRound()
     FPayloadValue Published;
     Published.Set<int32>(RoundsLeft);
     Publish(TEXT("ammo"), Published);
+    if (auto* Visual = Recoil.Get())
+        Visual->Play();
     OnFired(RoundsLeft);
 }
 

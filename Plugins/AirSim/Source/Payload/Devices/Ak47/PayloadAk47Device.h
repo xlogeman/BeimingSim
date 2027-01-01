@@ -16,6 +16,9 @@ protected:
         Profile.MagazineSize = 30;
         Profile.SecondsPerRound = 0.1f;
         Profile.BurstRounds = 3;
+        Profile.VisualRecoil = { 1.5f, 3.f, 0.6f, 0.30f };
+        Profile.VisualRecoil.MaxLiftDegrees = 7.f;
+        Profile.VisualRecoil.LiftBlend = 0.22f;
         return Profile;
     }
 };

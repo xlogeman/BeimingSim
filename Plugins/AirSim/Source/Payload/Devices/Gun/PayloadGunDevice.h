@@ -2,12 +2,14 @@
 
 #include "Payload/Core/PayloadDeviceBase.h"
 #include "TimerManager.h"
+#include "Payload/Devices/Gun/PayloadGunVisualRecoil.h"
 #include "PayloadGunDevice.generated.h"
 
 enum class EPayloadFireMode : uint8 { Single, Burst, Hold };
 
 struct FPayloadGunProfile
 {
+    FGunVisualRecoilProfile VisualRecoil;
     int32 MagazineSize = 30;      // 弹容，型号差异点之一。
     float SecondsPerRound = 0.1f; // 连射间隔（秒）。
     int32 BurstRounds = 3;        // burst 模式单次点射的弹数。
@@ -27,6 +29,7 @@ class AIRSIM_API UPayloadGunDevice : public UPayloadDeviceBase
 protected:
     virtual void OnMounted() override;
     virtual void OnDetached() override;
+    virtual void OnUnmounted() override;
     virtual void OnPropertiesChanged(const FPayloadValues& Changes) override;
 
     // 型号差异化入口：弹容、射速、点射弹数在子类覆盖 GunProfile，开火特效与
@@ -38,6 +41,8 @@ protected:
     FPayloadGunProfile Model{};
 
 private:
+    TWeakObjectPtr<UPayloadGunVisualRecoil> Recoil;
+    void StopPresentation();
     FPayloadResult HandleFire();
     FPayloadResult HandleReload();
 
