@@ -281,8 +281,9 @@ void ACarPawn::Tick(float Delta)
 void ACarPawn::BeginPlay()
 {
     Super::BeginPlay();
-    // BeimingCharacter detects vehicle impacts without a blocking capsule contact.
+    // Block walking characters and expose the chassis to vehicle impact queries.
     GetMesh()->SetCollisionObjectType(ECC_Vehicle);
+    GetMesh()->SetCollisionResponseToChannel(ECC_Pawn, ECR_Block);
     GetMesh()->SetCollisionResponseToChannel(ECC_PhysicsBody, ECR_Block);
     GetMesh()->SetGenerateOverlapEvents(true);
 

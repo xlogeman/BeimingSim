@@ -1,4 +1,5 @@
 #include "BeimingCharacter.h"
+#include "Engine/OverlapResult.h"
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/SkeletalMeshComponent.h"
@@ -17,7 +18,7 @@ ABeimingCharacter::ABeimingCharacter()
     // 胶囊体尺寸与模板人物对齐（高约 1.8m）
     GetCapsuleComponent()->SetCapsuleSize(35.f, 96.f);
 
-    // 非车辆阻挡碰撞走 NotifyHit，车辆由重叠检测触发。
+    // 实际阻挡接触仍由 NotifyHit 兜底。
     GetCapsuleComponent()->SetNotifyRigidBodyCollision(true);
 
     // 朝向跟随镜头（Strafe 模式，与模板 ABP_Unarmed 的方向性动画配套）：
@@ -64,9 +65,9 @@ void ABeimingCharacter::BeginPlay()
     Super::BeginPlay();
 
     GetCharacterMovement()->MaxWalkSpeed = WalkSpeed;
-    GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Vehicle, ECR_Overlap);
+    GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Vehicle, ECR_Block);
     GetCapsuleComponent()->SetGenerateOverlapEvents(true);
-    // CharacterMovement 的接触推力和排斥力也会作用于重叠的车身。
+    // 避免角色行走时主动推动车身。
     GetCharacterMovement()->bEnablePhysicsInteraction = false;
 
     // 外观装配：资产可选，加载失败不致命（保留胶囊体）
@@ -157,21 +158,37 @@ void ABeimingCharacter::Tick(float DeltaTime)
 {
     Super::Tick(DeltaTime);
 
-    // 持续检查，覆盖车辆从低速接触加速到撞击阈值的情况。
-    if (!bIsRagdolled)
+    // 主胶囊阻挡车辆。物理步之前反向扫掠胶囊，避免高速车辆先被运动学胶囊挡停。
+    if (!bIsRagdolled && DeltaTime > 0.f)
     {
-        TArray<UPrimitiveComponent*> Contacts;
-        GetCapsuleComponent()->GetOverlappingComponents(Contacts);
-        for (UPrimitiveComponent* Contact : Contacts)
+        const UCapsuleComponent* Capsule = GetCapsuleComponent();
+        const FVector Start = Capsule->GetComponentLocation();
+        const FQuat Rotation = Capsule->GetComponentQuat();
+        const FCollisionShape Shape = Capsule->GetCollisionShape();
+        TArray<FOverlapResult> Nearby;
+        // 仅筛选附近车身，最终以一帧内的相对运动是否命中为准。
+        GetWorld()->OverlapMultiByObjectType(Nearby, Start, Rotation,
+            FCollisionObjectQueryParams(ECC_Vehicle), Capsule->GetCollisionShape(300.f),
+            FCollisionQueryParams(SCENE_QUERY_STAT(VehicleImpact), false, this));
+        for (const FOverlapResult& Candidate : Nearby)
         {
-            if (Contact && Contact->GetCollisionObjectType() == ECC_Vehicle && Contact->GetOwner())
+            UPrimitiveComponent* Body = Candidate.GetComponent();
+            if (!Body || !Body->GetOwner())
             {
-                const FVector Velocity = Contact->GetOwner()->GetVelocity();
-                if (Velocity.Size() >= RagdollHitSpeed)
-                {
-                    EnterRagdoll(Velocity);
-                    break;
-                }
+                continue;
+            }
+            const FVector Velocity = Body->GetOwner()->GetVelocity();
+            if (Velocity.SizeSquared() < FMath::Square(RagdollHitSpeed))
+            {
+                continue;
+            }
+            FHitResult Impact;
+            const FVector End = Start + (GetVelocity() - Velocity) * DeltaTime;
+            if (Body->SweepComponent(Impact, Start, End, Rotation, Shape)
+                && FVector::DotProduct(Velocity, Impact.Normal) > 0.f)
+            {
+                EnterRagdoll(Velocity);
+                break;
             }
         }
     }
@@ -364,7 +381,7 @@ void ABeimingCharacter::RecoverFromRagdoll()
 
     bIsRagdolled = false;
     GetCapsuleComponent()->SetCollisionProfileName(TEXT("Pawn"));
-    GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Vehicle, ECR_Overlap);
+    GetCapsuleComponent()->SetCollisionResponseToChannel(ECC_Vehicle, ECR_Block);
     // 使用引擎的落点碰撞检查，无法容纳胶囊时保留原位置。
     TeleportTo(StandLocation, GetActorRotation());
     GetCharacterMovement()->SetMovementMode(MOVE_Walking);

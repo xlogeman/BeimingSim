@@ -6,7 +6,7 @@ namespace
 {
     // 与 DefaultEngine.ini 的 DetachedPayload 通道对应（同 BeimingPayload
     // 落体方案）：弹体在此通道上，载具各部件对该通道 Ignore。
-    constexpr ECollisionChannel PayloadChannel = ECC_GameTraceChannel1;
+    constexpr ECollisionChannel ProjectilePayloadChannel = ECC_GameTraceChannel1;
 }
 
 UPayloadGunProjectile::UPayloadGunProjectile()
@@ -32,7 +32,7 @@ UPayloadGunProjectile* UPayloadGunProjectile::Create(UObject* Owner, UStaticMesh
     Projectile->SetMobility(EComponentMobility::Movable);
     Projectile->SetCollisionEnabled(ECollisionEnabled::NoCollision);
     Projectile->SetStaticMesh(Mesh);
-    Projectile->SetCollisionObjectType(PayloadChannel);
+    Projectile->SetCollisionObjectType(ProjectilePayloadChannel);
     Projectile->SetCollisionResponseToAllChannels(ECR_Block);
     Projectile->RegisterComponent();
     if (!Projectile->IsRegistered())
